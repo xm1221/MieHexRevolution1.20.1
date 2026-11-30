@@ -23,10 +23,13 @@ import cn.xm1221.MieHexRevolution.casting.sky.SkyTintZone
 import cn.xm1221.MieLib.config.MielibServerConfig
 import cn.xm1221.MieLib.render.MieRender
 import cn.xm1221.MieLib.render.MieRenderException
+import cn.xm1221.MieLib.render.RenderEntry
 import cn.xm1221.MieLib.render.RenderShape
 import cn.xm1221.MieLib.render.RenderShapeStore
 import cn.xm1221.MieLib.render.RenderStyle
+import cn.xm1221.MieLib.render.WindowMesh
 import net.minecraft.Util
+import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.phys.Vec3
 import java.util.UUID
@@ -51,6 +54,26 @@ abstract class AbstractDraw : SpellAction {
         val targetRight: Vec3,
         val targetUp: Vec3,
         val vistaId: Long,
+        val targetDimension: ResourceLocation? = null,
+    )
+
+    data class ResolvedWindow(
+        val entry: RenderEntry,
+        val window: RenderShape.Window,
+        val gameTime: Long,
+    )
+
+    data class ParsedWindowTarget(
+        val spec: WindowTargetSpec,
+        val source: ResolvedWindow?,
+    )
+
+    data class WindowGeometry(
+        val mesh: WindowMesh,
+        val origin: Vec3,
+        val right: Vec3,
+        val up: Vec3,
+        val isPlanar: Boolean,
     )
 
     protected abstract fun prepare(args: List<Iota>, env: CastingEnvironment): DrawSpec
@@ -137,65 +160,75 @@ abstract class AbstractDraw : SpellAction {
         }
 
         /**
-         * 解析样式列表：`[RGB向量, 不透明度, 粗细, 发光强度, 观者]`，可从后省略，Null 使用默认值。
-         * 粗细允许传 `0`（用于无边框观察窗）。
+         * 解析样式列表：`[RGB向量, 不透明度, 粗细, 发光强度, 观者]`，可从后省略，Null 使用默认值或继承 [fallback]。
+         * 粗细允许传 `0`（用于无边框观察窗）；整个参数传 `Null` 时直接继承 [fallback] 或使用默认样式。
          */
-        fun parseStyle(args: List<Iota>, styleIdx: Int, argc: Int, env: CastingEnvironment): RenderStyle {
-            val list = args.getList(styleIdx, argc).toList()
+        fun parseStyle(
+            args: List<Iota>,
+            styleIdx: Int,
+            argc: Int,
+            env: CastingEnvironment,
+            fallback: RenderStyle? = null,
+        ): RenderStyle {
+            val raw = args[styleIdx]
             val revIdx = argc - 1 - styleIdx
+            if (raw is NullIota) {
+                return fallback?.copy() ?: RenderStyle(pigment = env.pigment)
+            }
+            val list = args.getList(styleIdx, argc).toList()
             if (list.size > 5) {
-                throw MishapInvalidIota.of(args[styleIdx], revIdx, "render_style_list")
+                throw MishapInvalidIota.of(raw, revIdx, "render_style_list")
             }
 
             val rgb = when (val item = list.getOrNull(0)) {
-                null, is NullIota -> null
+                null, is NullIota -> fallback?.rgb
                 is Vec3Iota -> SkyTintZone.normalizeColor(item.vec3)
-                else -> throw MishapInvalidIota.of(args[styleIdx], revIdx, "render_style_list")
+                else -> throw MishapInvalidIota.of(raw, revIdx, "render_style_list")
             }
 
             val alpha = when (val item = list.getOrNull(1)) {
-                null, is NullIota -> 1.0f
+                null, is NullIota -> fallback?.alpha ?: 1.0f
                 is DoubleIota -> {
                     val d = item.double
                     if (!d.isFinite() || d !in 0.0..1.0) {
-                        throw MishapInvalidIota.of(args[styleIdx], revIdx, "render_style_list")
+                        throw MishapInvalidIota.of(raw, revIdx, "render_style_list")
                     }
                     d.toFloat()
                 }
-                else -> throw MishapInvalidIota.of(args[styleIdx], revIdx, "render_style_list")
+                else -> throw MishapInvalidIota.of(raw, revIdx, "render_style_list")
             }
 
             val width = when (val item = list.getOrNull(2)) {
-                null, is NullIota -> 0.06f
+                null, is NullIota -> fallback?.width ?: 0.06f
                 is DoubleIota -> {
                     val d = item.double
                     if (!d.isFinite() || d < 0.0 || d > 2.0) {
-                        throw MishapInvalidIota.of(args[styleIdx], revIdx, "render_style_list")
+                        throw MishapInvalidIota.of(raw, revIdx, "render_style_list")
                     }
                     d.toFloat()
                 }
-                else -> throw MishapInvalidIota.of(args[styleIdx], revIdx, "render_style_list")
+                else -> throw MishapInvalidIota.of(raw, revIdx, "render_style_list")
             }
 
             val glow = when (val item = list.getOrNull(3)) {
-                null, is NullIota -> 1.0f
+                null, is NullIota -> fallback?.glow ?: 1.0f
                 is DoubleIota -> {
                     val d = item.double
                     if (!d.isFinite() || d !in 0.0..4.0) {
-                        throw MishapInvalidIota.of(args[styleIdx], revIdx, "render_style_list")
+                        throw MishapInvalidIota.of(raw, revIdx, "render_style_list")
                     }
                     d.toFloat()
                 }
                 is BooleanIota -> if (item.bool) 1.0f else 0.0f
-                else -> throw MishapInvalidIota.of(args[styleIdx], revIdx, "render_style_list")
+                else -> throw MishapInvalidIota.of(raw, revIdx, "render_style_list")
             }
 
             val viewers: Set<UUID>? = when (val item = list.getOrNull(4)) {
-                null, is NullIota -> null
+                null, is NullIota -> fallback?.viewers
                 is EntityIota -> {
                     val ent = item.entity
                     if (ent !is Player) {
-                        throw MishapInvalidIota.of(args[styleIdx], revIdx, "render_style_list")
+                        throw MishapInvalidIota.of(raw, revIdx, "render_style_list")
                     }
                     setOf(ent.uuid)
                 }
@@ -203,13 +236,13 @@ abstract class AbstractDraw : SpellAction {
                     val set = HashSet<UUID>()
                     for (sub in item.list) {
                         if (sub !is EntityIota || sub.entity !is Player) {
-                            throw MishapInvalidIota.of(args[styleIdx], revIdx, "render_style_list")
+                            throw MishapInvalidIota.of(raw, revIdx, "render_style_list")
                         }
                         set.add(sub.entity.uuid)
                     }
                     set
                 }
-                else -> throw MishapInvalidIota.of(args[styleIdx], revIdx, "render_style_list")
+                else -> throw MishapInvalidIota.of(raw, revIdx, "render_style_list")
             }
 
             return RenderStyle(
@@ -218,22 +251,37 @@ abstract class AbstractDraw : SpellAction {
                 width = width,
                 glow = glow,
                 viewers = viewers,
-                pigment = env.pigment,
+                pigment = fallback?.pigment ?: env.pigment,
             )
         }
 
-        fun parseDuration(args: List<Iota>, idx: Int, argc: Int): Pair<Long, Double> {
-            val sec = args.getDouble(idx, argc)
+        fun parseDuration(
+            args: List<Iota>,
+            idx: Int,
+            argc: Int,
+            fallbackEntry: RenderEntry? = null,
+            fallbackGameTime: Long = 0L,
+        ): Pair<Long, Double> {
+            val raw = args[idx]
             val revIdx = argc - 1 - idx
+            if (raw is NullIota && fallbackEntry != null) {
+                if (fallbackEntry.isPermanent) {
+                    return -1L to PERMANENT_EQUIV_SECONDS
+                }
+                val maxTicks = MielibServerConfig.config.renderMaxDurationSeconds.coerceAtLeast(1) * 20L
+                val remainingTicks = (fallbackEntry.expireGameTime - fallbackGameTime).coerceIn(1L, maxTicks)
+                return remainingTicks to (remainingTicks / 20.0)
+            }
+            val sec = args.getDouble(idx, argc)
             if (!sec.isFinite()) {
-                throw MishapInvalidIota.of(args[idx], revIdx, "render_duration")
+                throw MishapInvalidIota.of(raw, revIdx, "render_duration")
             }
             if (abs(sec + 1.0) < 1.0e-6) {
                 return -1L to PERMANENT_EQUIV_SECONDS
             }
             val maxSec = MielibServerConfig.config.renderMaxDurationSeconds.coerceAtLeast(1).toDouble()
             if (sec <= 0.0 || sec > maxSec) {
-                throw MishapInvalidIota.of(args[idx], revIdx, "render_duration")
+                throw MishapInvalidIota.of(raw, revIdx, "render_duration")
             }
             val ticks = (sec * 20.0).roundToLong().coerceAtLeast(1L)
             return ticks to sec
@@ -308,21 +356,86 @@ abstract class AbstractDraw : SpellAction {
             return rounded
         }
 
+        fun resolveWindowHandle(
+            iota: Iota,
+            rawArg: Iota,
+            revIdx: Int,
+            env: CastingEnvironment,
+        ): ResolvedWindow {
+            if (iota !is RenderIota || iota.data.kind != RenderIota.Kind.WINDOW) {
+                throw MishapInvalidIota.of(rawArg, revIdx, "render_window_handle")
+            }
+            val server = env.world.server
+            for (level in server.allLevels) {
+                val entry = RenderShapeStore.get(level).get(iota.data.id) ?: continue
+                if (entry.isExpired(level.gameTime)) break
+                val window = entry.shape as? RenderShape.Window
+                    ?: throw MishapInvalidIota.of(rawArg, revIdx, "render_window_handle")
+                return ResolvedWindow(entry, window, level.gameTime)
+            }
+            throw MishapInvalidIota.of(rawArg, revIdx, "render_window_handle")
+        }
+
+        private fun validateWindowTargetSource(
+            resolved: ResolvedWindow,
+            env: CastingEnvironment,
+        ) {
+            val w = resolved.window
+            if (w.vistaId >= 0L) {
+                MieRender.getVista(env.world.server, w.vistaId)
+                    ?: throw MishapRenderLimit(MieRenderException.Reason.VISTA_NOT_FOUND, w.vistaId.toString())
+            }
+        }
+
         fun parseWindowTarget(
             args: List<Iota>,
             idx: Int,
             argc: Int,
             env: CastingEnvironment,
-        ): WindowTargetSpec {
+        ): WindowTargetSpec = parseWindowTargetWithSource(args, idx, argc, env).spec
+
+        fun parseWindowTargetWithSource(
+            args: List<Iota>,
+            idx: Int,
+            argc: Int,
+            env: CastingEnvironment,
+            fallbackWindow: ResolvedWindow? = null,
+        ): ParsedWindowTarget {
             val rawArg = args[idx]
-            val targetList = args.getList(idx, argc).toList()
             val revIdx = argc - 1 - idx
+
+            if (rawArg is NullIota) {
+                val src = fallbackWindow
+                    ?: throw MishapInvalidIota.of(rawArg, revIdx, "render_window_target")
+                validateWindowTargetSource(src, env)
+                val w = src.window
+                val targetDim = if (w.vistaId >= 0L) null else (w.targetDimension ?: src.entry.dimension)
+                return ParsedWindowTarget(
+                    spec = WindowTargetSpec(w.targetOrigin, w.targetRight, w.targetUp, w.vistaId, targetDim),
+                    source = src,
+                )
+            }
+
+            if (rawArg is RenderIota) {
+                val src = resolveWindowHandle(rawArg, rawArg, revIdx, env)
+                validateWindowTargetSource(src, env)
+                val w = src.window
+                val targetDim = if (w.vistaId >= 0L) null else (w.targetDimension ?: src.entry.dimension)
+                return ParsedWindowTarget(
+                    spec = WindowTargetSpec(w.targetOrigin, w.targetRight, w.targetUp, w.vistaId, targetDim),
+                    source = src,
+                )
+            }
+
+            val targetList = args.getList(idx, argc).toList()
             if (targetList.size !in 2..3) {
                 throw MishapInvalidIota.of(rawArg, revIdx, "render_window_target")
             }
 
             val targetOrigin: Vec3
             val vistaId: Long
+            val targetDimension: ResourceLocation?
+            var source: ResolvedWindow? = null
             when (val first = targetList[0]) {
                 is Vec3Iota -> {
                     val tOrig = first.vec3
@@ -332,18 +445,105 @@ abstract class AbstractDraw : SpellAction {
                     env.assertVecInRange(tOrig)
                     targetOrigin = tOrig
                     vistaId = -1L
+                    targetDimension = env.world.dimension().location()
                 }
                 is VistaIota -> {
                     vistaId = first.data.sceneId
                     val scene = MieRender.getVista(env.world.server, vistaId)
                         ?: throw MishapRenderLimit(MieRenderException.Reason.VISTA_NOT_FOUND, vistaId.toString())
                     targetOrigin = Vec3(scene.sizeX * 0.5, scene.sizeY * 0.5, scene.sizeZ * 0.5)
+                    targetDimension = null
+                }
+                is RenderIota -> {
+                    val src = resolveWindowHandle(first, rawArg, revIdx, env)
+                    validateWindowTargetSource(src, env)
+                    targetOrigin = src.window.targetOrigin
+                    vistaId = src.window.vistaId
+                    targetDimension = if (vistaId >= 0L) null else (src.window.targetDimension ?: src.entry.dimension)
+                    source = src
                 }
                 else -> throw MishapInvalidIota.of(rawArg, revIdx, "render_window_target")
             }
 
             val (targetRight, targetUp) = parseTargetAxes(targetList, 1, rawArg, revIdx)
-            return WindowTargetSpec(targetOrigin, targetRight, targetUp, vistaId)
+            return ParsedWindowTarget(WindowTargetSpec(targetOrigin, targetRight, targetUp, vistaId, targetDimension), source)
+        }
+
+        fun translateWindowMesh(mesh: WindowMesh, delta: Vec3): WindowMesh = when (mesh) {
+            is WindowMesh.Outline -> WindowMesh.Outline(mesh.points.map { it.add(delta) })
+            is WindowMesh.Triangles -> WindowMesh.Triangles(mesh.points.map { it.add(delta) })
+            is WindowMesh.Grid -> WindowMesh.Grid(mesh.cols, mesh.rows, mesh.points.map { it.add(delta) })
+        }
+
+        fun cloneWindowGeometry(
+            source: RenderShape.Window,
+            newCenter: Vec3?,
+            env: CastingEnvironment,
+        ): WindowGeometry {
+            if (newCenter == null) {
+                env.assertVecInRange(source.origin)
+                for (p in source.mesh.allPoints()) {
+                    env.assertVecInRange(p)
+                }
+                return WindowGeometry(
+                    mesh = source.mesh,
+                    origin = source.origin,
+                    right = source.right,
+                    up = source.up,
+                    isPlanar = source.isPlanar,
+                )
+            }
+            env.assertVecInRange(newCenter)
+            val delta = newCenter.subtract(source.origin)
+            val translated = translateWindowMesh(source.mesh, delta)
+            for (p in translated.allPoints()) {
+                env.assertVecInRange(p)
+            }
+            return WindowGeometry(
+                mesh = translated,
+                origin = newCenter,
+                right = source.right,
+                up = source.up,
+                isPlanar = source.isPlanar,
+            )
+        }
+
+        fun windowMeshArea(mesh: WindowMesh): Double = when (mesh) {
+            is WindowMesh.Outline -> {
+                var area = 0.0
+                val pts = mesh.points
+                for (i in 1 until pts.size - 1) {
+                    area += 0.5 * pts[i].subtract(pts[0]).cross(pts[i + 1].subtract(pts[0])).length()
+                }
+                area
+            }
+            is WindowMesh.Triangles -> {
+                var area = 0.0
+                val pts = mesh.points
+                for (i in pts.indices step 3) {
+                    val e1 = pts[i + 1].subtract(pts[i])
+                    val e2 = pts[i + 2].subtract(pts[i])
+                    area += 0.5 * e1.cross(e2).length()
+                }
+                area
+            }
+            is WindowMesh.Grid -> {
+                var area = 0.0
+                val pts = mesh.points
+                val cols = mesh.cols
+                val rows = mesh.rows
+                for (r in 0 until rows - 1) {
+                    for (c in 0 until cols - 1) {
+                        val p00 = pts[r * cols + c]
+                        val p10 = pts[r * cols + c + 1]
+                        val p11 = pts[(r + 1) * cols + c + 1]
+                        val p01 = pts[(r + 1) * cols + c]
+                        area += 0.5 * p10.subtract(p00).cross(p11.subtract(p00)).length()
+                        area += 0.5 * p11.subtract(p00).cross(p01.subtract(p00)).length()
+                    }
+                }
+                area
+            }
         }
 
         private fun parseTargetAxes(

@@ -37,6 +37,7 @@ import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.DoubleTag
 import net.minecraft.nbt.ListTag
 import net.minecraft.nbt.Tag
+import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.phys.Vec3
 
@@ -138,6 +139,7 @@ class FrameParamSurface(
                 targetRight = windowTarget.targetRight,
                 targetUp = windowTarget.targetUp,
                 vistaId = windowTarget.vistaId,
+                targetDimension = windowTarget.targetDimension,
             )
             kind = RenderIota.Kind.WINDOW
             costPerArea = AbstractDraw.WINDOW_PER_AREA_SEC
@@ -258,6 +260,7 @@ class FrameParamSurface(
                 put("right", writeVec(windowTarget.targetRight))
                 put("up", writeVec(windowTarget.targetUp))
                 putLong("vista", windowTarget.vistaId)
+                windowTarget.targetDimension?.let { putString("targetDim", it.toString()) }
             })
         }
     }
@@ -281,11 +284,17 @@ class FrameParamSurface(
                 }
                 val winTarget = if (tag.contains("winTarget", Tag.TAG_COMPOUND.toInt())) {
                     val wt = tag.getCompound("winTarget")
+                    val targetDim = if (wt.contains("targetDim", Tag.TAG_STRING.toInt())) {
+                        ResourceLocation.tryParse(wt.getString("targetDim"))
+                    } else {
+                        null
+                    }
                     AbstractDraw.WindowTargetSpec(
                         targetOrigin = readVec(wt.getList("orig", Tag.TAG_DOUBLE.toInt())),
                         targetRight = readVec(wt.getList("right", Tag.TAG_DOUBLE.toInt())),
                         targetUp = readVec(wt.getList("up", Tag.TAG_DOUBLE.toInt())),
                         vistaId = wt.getLong("vista"),
+                        targetDimension = targetDim,
                     )
                 } else {
                     null
