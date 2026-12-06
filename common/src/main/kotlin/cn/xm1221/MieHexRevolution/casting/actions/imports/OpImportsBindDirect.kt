@@ -17,6 +17,7 @@ import at.petrak.hexcasting.api.utils.putCompound
 import at.petrak.hexcasting.common.lib.hex.HexEvalSounds
 import cn.xm1221.MieHexRevolution.api.casting.iota.ImportsIota
 import cn.xm1221.MieHexRevolution.api.casting.mishap.MishapTooLargeImport
+import cn.xm1221.MieHexRevolution.api.item.EngravedItems
 import cn.xm1221.MieHexRevolution.util.TrueNameProtection
 import net.minecraft.server.level.ServerPlayer
 
@@ -55,7 +56,8 @@ class OpImportsBindDirect : Action {
         if(IotaType.isTooLargeToSerialize(listOf(res))){
             throw MishapTooLargeImport()
         }
-        userdata.putCompound("imports", IotaType.serialize(ImportsIota(merged)))
+        userdata.putCompound("imports", IotaType.serialize(res))
+        userdata.remove(EngravedItems.USERDATA_IMPORTS_FROM_STAFF)
 
         return OperationResult(
             newImage = image.copy(userData = userdata, stack = stack),

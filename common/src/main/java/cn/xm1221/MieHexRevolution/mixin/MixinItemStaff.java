@@ -2,8 +2,11 @@ package cn.xm1221.MieHexRevolution.mixin;
 
 import at.petrak.hexcasting.common.items.ItemStaff;
 import at.petrak.hexcasting.common.lib.HexAttributes;
+import cn.xm1221.MieHexRevolution.api.item.EngravedItem;
+import cn.xm1221.MieHexRevolution.api.item.EngravedItems;
 import cn.xm1221.MieHexRevolution.util.PlayerRemoteCastData;
 import cn.xm1221.MieHexRevolution.util.RemoteCastDataKeys;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
@@ -23,7 +26,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  *   （ServerPlayer 等）在 fabric intermediary 环境无法匹配的问题。
  */
 @Mixin(ItemStaff.class)
-public abstract class MixinItemStaff {
+public abstract class MixinItemStaff implements EngravedItem {
+
+    @Override
+    public ResourceLocation getEngravedOverlayModel(ItemStack stack) {
+        return EngravedItems.OVERLAY_STAFF;
+    }
 
     @Inject(method = "use", at = @At("HEAD"))
     private void miehex_revolution$clearRemoteCastData(

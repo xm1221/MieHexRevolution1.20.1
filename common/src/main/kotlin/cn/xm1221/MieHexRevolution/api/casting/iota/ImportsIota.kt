@@ -11,6 +11,7 @@ import at.petrak.hexcasting.api.casting.iota.PatternIota
 import at.petrak.hexcasting.api.casting.math.HexPattern
 import at.petrak.hexcasting.api.utils.putCompound
 import at.petrak.hexcasting.common.lib.hex.HexEvalSounds
+import cn.xm1221.MieHexRevolution.api.item.EngravedItems
 import net.minecraft.ChatFormatting
 import net.minecraft.client.gui.Font
 import net.minecraft.nbt.CompoundTag
@@ -78,8 +79,9 @@ import kotlin.time.ExperimentalTime
     override fun execute(vm: CastingVM?, world: ServerLevel?, continuation: SpellContinuation?): CastResult {
         if (vm == null || world == null || continuation == null) return super.execute(vm, world, continuation)
         val img = vm.image
-        val data = img.userData
+        val data = img.userData.copy()
         data.putCompound("imports", IotaType.serialize(this))
+        data.remove(EngravedItems.USERDATA_IMPORTS_FROM_STAFF)
         val newimg = img.copy(userData = data)
         return CastResult(
             cast = this,

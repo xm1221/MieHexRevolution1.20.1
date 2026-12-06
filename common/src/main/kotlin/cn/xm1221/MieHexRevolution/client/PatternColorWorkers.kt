@@ -1,5 +1,6 @@
 package cn.xm1221.MieHexRevolution.client
 
+import at.petrak.hexcasting.api.casting.eval.ResolvedPatternType
 import cn.xm1221.MieHexRevolution.Miehex_revolution
 import cn.xm1221.MieHexRevolution.util.ClientImportKeys
 import cn.xm1221.MieHexRevolution.util.RemoteCastDataKeys
@@ -23,7 +24,8 @@ private const val IMPORT_FADE = 0xFFA7E0
 fun registerPatternColorWorkers() {
     SpellcastingClientEvents.registerGuiServerUpdate(
         Miehex_revolution.id("mark_import_stroke"),
-        SpellcastingClientEvents.GuiServerUpdateListener { gui, _, index ->
+        SpellcastingClientEvents.GuiServerUpdateListener { gui, info, index ->
+            if (info.resolutionType != ResolvedPatternType.EVALUATED) return@GuiServerUpdateListener
             val list = gui.mielib().patterns
             if (index in list.indices) {
                 val pattern = list[index]

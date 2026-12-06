@@ -1,0 +1,150 @@
+{
+  "name": "miehex_revolution.entry.world_render",
+  "category": "hexcasting:patterns/spells",
+  "icon": "minecraft:tinted_glass",
+  "sortnum": 10,
+  "advancement": "hexcasting:root",
+  "read_by_default": true,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "miehex_revolution.page.world_render.intro"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:render_line",
+      "anchor": "miehex_revolution:render_line",
+      "input": "[vec], list, num",
+      "output": "render",
+      "text": "miehex_revolution.page.render_line"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:render_curve",
+      "anchor": "miehex_revolution:render_curve",
+      "input": "[vec], list, num",
+      "output": "render",
+      "text": "miehex_revolution.page.render_curve"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:render_plane",
+      "anchor": "miehex_revolution:render_plane",
+      "input": "[vec], list, num",
+      "output": "render",
+      "text": "miehex_revolution.page.render_plane"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:render_param_curve",
+      "anchor": "miehex_revolution:render_param_curve",
+      "input": "[pat], num, num, num, list, num",
+      "output": "render",
+      "text": "miehex_revolution.page.render_param_curve"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:render_param_surface",
+      "anchor": "miehex_revolution:render_param_surface",
+      "input": "[pat], [num], [num], list, num",
+      "output": "render",
+      "text": "miehex_revolution.page.render_param_surface"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:capture_vista",
+      "anchor": "miehex_revolution:capture_vista",
+      "input": "vec, vec",
+      "output": "vista",
+      "text": "miehex_revolution.page.capture_vista"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:project_vista",
+      "anchor": "miehex_revolution:project_vista",
+      "input": "vista, vec, num, list, num",
+      "output": "render",
+      "text": "miehex_revolution.page.project_vista"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "miehex_revolution.page.world_render.window_intro"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:render_window",
+      "anchor": "miehex_revolution:render_window",
+      "input": "[vec]|render, list|render, list, num",
+      "output": "render",
+      "text": "miehex_revolution.page.render_window"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:render_plane_window",
+      "anchor": "miehex_revolution:render_plane_window",
+      "input": "[vec]|render, list|render, list, num",
+      "output": "render",
+      "text": "miehex_revolution.page.render_plane_window"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:render_param_surface_window",
+      "anchor": "miehex_revolution:render_param_surface_window",
+      "input": "[pat]|render, [num], [num], list|render, list, num",
+      "output": "render",
+      "text": "miehex_revolution.page.render_param_surface_window"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "miehex_revolution.page.world_render.window_clone"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:render_pos",
+      "anchor": "miehex_revolution:render_pos",
+      "input": "render | vista",
+      "output": "vec",
+      "text": "miehex_revolution.page.render_pos"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:render_ttl",
+      "anchor": "miehex_revolution:render_ttl",
+      "input": "render",
+      "output": "num | null",
+      "text": "miehex_revolution.page.render_ttl"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:render_nearby",
+      "anchor": "miehex_revolution:render_nearby",
+      "input": "vec, num",
+      "output": "[render]",
+      "text": "miehex_revolution.page.render_nearby"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:render_mine",
+      "anchor": "miehex_revolution:render_mine",
+      "input": "",
+      "output": "[render]",
+      "text": "miehex_revolution.page.render_mine"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:erase_render",
+      "anchor": "miehex_revolution:erase_render",
+      "input": "render | [render]",
+      "output": "",
+      "text": "miehex_revolution.page.erase_render"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:erase_all_render",
+      "anchor": "miehex_revolution:erase_all_render",
+      "input": "",
+      "output": "",
+      "text": "miehex_revolution.page.erase_all_render"
+    }
+  ]
+}

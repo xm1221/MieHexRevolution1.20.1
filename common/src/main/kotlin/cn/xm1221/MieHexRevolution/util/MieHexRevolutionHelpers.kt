@@ -52,6 +52,9 @@ import kotlin.time.ExperimentalTime
 fun PatternIota.executeWithImports(vm: CastingVM?, world: ServerLevel?, continuation: SpellContinuation?): CastResult? {
     if (vm == null || world == null || continuation == null) return null
     val img = vm.image
+    // Escaping (Consideration / Introspection..Retrospection) must take precedence over imports,
+    // matching CastingVM.executeInner's dispatch order.
+    if (img.escapeNext || img.parenCount > 0) return null
     val userdata = img.userData
     // Fast path: this cast never defined any imports. `CompoundTag.getCompound` returns an empty tag
     // (not null) for a missing key, so we must check containment before deserializing.

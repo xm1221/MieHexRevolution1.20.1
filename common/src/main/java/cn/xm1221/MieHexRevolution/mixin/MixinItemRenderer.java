@@ -1,5 +1,6 @@
 package cn.xm1221.MieHexRevolution.mixin;
 
+import cn.xm1221.MieHexRevolution.client.EngravedItemOverlayRenderer;
 import cn.xm1221.MieHexRevolution.client.pigment.CustomPigmentRenderer;
 import cn.xm1221.MieHexRevolution.item.ItemCustomPigment;
 import cn.xm1221.MieHexRevolution.util.IdeaItemAppearance;
@@ -99,6 +100,9 @@ public abstract class MixinItemRenderer {
             return;
         }
         original.call(faker, displayContext, leftHand, poseStack, buffer,
+                combinedLight, combinedOverlay, effectiveModel);
+        EngravedItemOverlayRenderer.INSTANCE.renderOverlay(
+                faker, displayContext, leftHand, poseStack, buffer,
                 combinedLight, combinedOverlay, effectiveModel);
     }
 

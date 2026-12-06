@@ -21,6 +21,7 @@ import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionActions
 import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionBlocks
 import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionBlockEntities
 import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionFrames
+import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionRecipes
 import cn.xm1221.MieHexRevolution.util.PlayerRemoteCastData
 import cn.xm1221.MieHexRevolution.util.RemoteCastDataKeys
 import net.minecraft.core.Registry
@@ -68,6 +69,7 @@ object Miehex_revolution {
         )
         Miehex_revolutionBlocks.init()
         Miehex_revolutionBlockEntities.init()
+        Miehex_revolutionRecipes.init()
         Miehex_revolutionNetworking.init()
         ImportsParseCompat.init()
         MieHexRevolutionWorkers.init()
