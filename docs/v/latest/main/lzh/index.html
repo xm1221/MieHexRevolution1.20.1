@@ -77,7 +77,7 @@
       <ul class="nav navbar-nav navbar-right">
             <li>
     <a
-      href="https://github.com/xm1221/MieHexRevolution1.20.1/tree/b0657834922f96bda72ece3df3d03166b36a00a6"
+      href="https://github.com/xm1221/MieHexRevolution1.20.1/tree/71221c8600212ace123e1735c3fcf1d467f97405"
         target="_blank"
       class="navbar-link"
       role="button"
@@ -149,7 +149,7 @@
           <li><a href="#items/idea_shard" class="toc-elem spoilered"><img
       title="理念碎片"
       alt="理念碎片"
-      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/b0657834922f96bda72ece3df3d03166b36a00a6/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
+      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/71221c8600212ace123e1735c3fcf1d467f97405/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
       loading="lazy"
       class="item-texture  texture pixelated"
     > 理念碎片</a></li>
@@ -279,6 +279,13 @@
       loading="lazy"
       class="item-texture  texture pixelated"
     > 物品偽裝</a></li>
+          <li><a href="#patterns/spells/world_render" class="toc-elem "><img
+      title="Tinted Glass"
+      alt="Tinted Glass"
+      src="https://hexdoc-dev.github.io/hexdoc-minecraft/v/1.20.1/1.0.dev1/assets/minecraft/textures/block/tinted_glass.png"
+      loading="lazy"
+      class="item-texture  texture "
+    > 世界造像與觀窗</a></li>
       </ul>
     </details>
     <details class="toc-category">
@@ -325,7 +332,7 @@
     <img
       title="理念碎片"
       alt="理念碎片"
-      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/b0657834922f96bda72ece3df3d03166b36a00a6/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
+      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/71221c8600212ace123e1735c3fcf1d467f97405/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
       loading="lazy"
       class="item-texture  texture pixelated"
     >理念碎片<a
@@ -346,7 +353,7 @@
     <img
       title="理念碎片"
       alt="理念碎片"
-      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/b0657834922f96bda72ece3df3d03166b36a00a6/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
+      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/71221c8600212ace123e1735c3fcf1d467f97405/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
       loading="lazy"
       class="item-texture  texture pixelated"
     >
@@ -1873,6 +1880,8 @@
       <p>會融刻印集其二，後入之規，覆前居之序。</p>
   </div>
 <br />
+    <p>取法杖或造物（密文、飾品、造物），合蓄有<span style="color: #8d6acc">刻印集</span>之<span style="color: #b0b">結念繩</span>而造之，即成<span style="color: #8d6acc">刻印之器</span>；易繩復造，則覆舊印。執刻印法杖臨格繪圖之際，自先敷衍其中所銘刻印集而覆舊序；刻印造物施法之先，亦自動適位其刻印集。</p>
+<br />
 </div>
 <div id="patterns/a_imports" class="entry">
     <div class="spoilered">
@@ -3392,6 +3401,926 @@
       >Your browser does not support visualizing patterns. Pattern code: qaawae</canvas>
   </details>
       <p>余抹去副手之物所蒙之偽貌，還其本來。弗受一物。耗紫水玉粉十分之一。</p>
+  </div>
+<br />
+</div>
+<div id="patterns/spells/world_render" class="entry">
+    <h3 class="entry-title page-header">
+    <img
+      title="Tinted Glass"
+      alt="Tinted Glass"
+      src="https://hexdoc-dev.github.io/hexdoc-minecraft/v/1.20.1/1.0.dev1/assets/minecraft/textures/block/tinted_glass.png"
+      loading="lazy"
+      class="item-texture  texture "
+    >世界造像與觀窗<a
+    href="#table-of-contents"
+    class="permalink small"
+    title="Jump to top"
+  ><i class="bi bi-box-arrow-up"></i></a><a
+    href="#patterns/spells/world_render"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h3>
+    <p>諸法可於世間結線、成面、拓景與闢視差之窗，返<span style="color: #8d6acc">造像符</span>或<span style="color: #8d6acc">全息景拓片</span>。</p><p><strong>樣式</strong>為 <span style="color: #8d6acc">[色, 濁度, 闊狹, 輝光, 觀者]</span>（可後略或填 <span style="color: #8d6acc">Null</span>；<span style="color: #8d6acc">闊狹=0</span> 隱框；觀窗濁度可達 1）。</p><p><strong>時限</strong>以秒計，<strong>-1</strong> 為恆久。</p>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_line" class="">
+<h4 class="pattern-title">構繪折線 ([vec], list, num → render)<a
+    href="#patterns/spells/world_render@miehex_revolution:render_line"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Renders</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Palettes</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewde"
+        data-start="east"
+        data-per-world="False"
+      >Your browser does not support visualizing patterns. Pattern code: wedwewde</canvas>
+  </details>
+      <p>聯綴影響範圍內二以上向徑為折線，媒質隨長短時限而耗。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_curve" class="">
+<h4 class="pattern-title">構繪曲線 ([vec], list, num → render)<a
+    href="#patterns/spells/world_render@miehex_revolution:render_curve"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Renders</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Palettes</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewdew"
+        data-start="east"
+        data-per-world="False"
+      >Your browser does not support visualizing patterns. Pattern code: wedwewdew</canvas>
+  </details>
+      <p>依影響範圍內二以上控點結 Catmull-Rom 柔滑曲線。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_plane" class="">
+<h4 class="pattern-title">構繪三角面 ([vec], list, num → render)<a
+    href="#patterns/spells/world_render@miehex_revolution:render_plane"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Renders</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Palettes</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewdee"
+        data-start="east"
+        data-per-world="False"
+      >Your browser does not support visualizing patterns. Pattern code: wedwewdee</canvas>
+  </details>
+      <p>以影響範圍內 3n 頂點構繪三角面片。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_param_curve" class="">
+<h4 class="pattern-title">參數繪線 ([pat], num, num, num, list, num → render)<a
+    href="#patterns/spells/world_render@miehex_revolution:render_param_curve"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Renders</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Palettes</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewdeeq"
+        data-start="east"
+        data-per-world="False"
+      >Your browser does not support visualizing patterns. Pattern code: wedwewdeeq</canvas>
+  </details>
+      <p>依始、終與步數（&gt;=2）遞推 <span style="color: #8d6acc">t</span> 入圖案求頂點，繪參數曲線。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_param_surface" class="">
+<h4 class="pattern-title">參數繪面 ([pat], [num], [num], list, num → render)<a
+    href="#patterns/spells/world_render@miehex_revolution:render_param_surface"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Renders</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Palettes</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewdeee"
+        data-start="east"
+        data-per-world="False"
+      >Your browser does not support visualizing patterns. Pattern code: wedwewdeee</canvas>
+  </details>
+      <p>依 <span style="color: #8d6acc">[u0, u1, 步數]</span> 與 <span style="color: #8d6acc">[v0, v1, 步數]</span> 遞推 <span style="color: #8d6acc">u, v</span> 求值，繪參數曲面。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:capture_vista" class="">
+<h4 class="pattern-title">攝取全息景 (vec, vec → vista)<a
+    href="#patterns/spells/world_render@miehex_revolution:capture_vista"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Renders</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Palettes</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewqaa"
+        data-start="east"
+        data-per-world="False"
+      >Your browser does not support visualizing patterns. Pattern code: wedwewqaa</canvas>
+  </details>
+      <p>攝影響範圍內兩隅方塊之象為<span style="color: #8d6acc">全息景拓片</span>。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:project_vista" class="">
+<h4 class="pattern-title">投映全息景 (vista, vec, num, list, num → render)<a
+    href="#patterns/spells/world_render@miehex_revolution:project_vista"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Renders</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Palettes</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewqaaw"
+        data-start="east"
+        data-per-world="False"
+      >Your browser does not support visualizing patterns. Pattern code: wedwewqaaw</canvas>
+  </details>
+      <p>依所給原點與正倍數，於世間投映<span style="color: #8d6acc">全息景拓片</span>。</p>
+  </div>
+<br />
+    <p><span style="color: #8d6acc">觀窗</span>於任意窗面開真三維視差之境，並可窗中映窗。</p><p><strong>標的</strong>受 <span style="color: #8d6acc">[始點|拓片, 望向]</span>、<span style="color: #8d6acc">[始點|拓片, 右軸, 上軸]</span>（軸長控放縮、逆手性成鏡像）或既有觀窗符。跨維或遠距實景將定時同步拓象。</p>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_window" class="">
+<h4 class="pattern-title">闢觀窗 ([vec]|render, list|render, list, num → render)<a
+    href="#patterns/spells/world_render@miehex_revolution:render_window"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Renders</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Palettes</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewqae"
+        data-start="east"
+        data-per-world="False"
+      >Your browser does not support visualizing patterns. Pattern code: wedwewqae</canvas>
+  </details>
+      <p>以三以上廓點闢任意多邊觀窗；亦受存世觀窗符以摹寫或改形。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_plane_window" class="">
+<h4 class="pattern-title">闢網格觀窗 ([vec]|render, list|render, list, num → render)<a
+    href="#patterns/spells/world_render@miehex_revolution:render_plane_window"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Renders</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Palettes</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewqaee"
+        data-start="east"
+        data-per-world="False"
+      >Your browser does not support visualizing patterns. Pattern code: wedwewqaee</canvas>
+  </details>
+      <p>以 3n 頂點闢任意三角網格觀窗（可作摺疊立體窗），亦支援摹寫與改形。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_param_surface_window" class="">
+<h4 class="pattern-title">闢參數觀窗 ([pat]|render, [num], [num], list|render, list, num → render)<a
+    href="#patterns/spells/world_render@miehex_revolution:render_param_surface_window"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Renders</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Palettes</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewqaed"
+        data-start="east"
+        data-per-world="False"
+      >Your browser does not support visualizing patterns. Pattern code: wedwewqaed</canvas>
+  </details>
+      <p>由圖案對 <span style="color: #8d6acc">(u, v)</span> 求值成參數曲面觀窗；若標的傳窗且形與區均填 <span style="color: #8d6acc">Null</span> 則逕行摹寫。</p>
+  </div>
+<br />
+    <p><strong>摹寫與覆易</strong>：以存世觀窗符充<strong>標的</strong>（或<strong>形</strong>），新窗即現同景。</p><p>餘項填 <span style="color: #8d6acc">Null</span> 即<strong>全盤摹寫</strong>（可跨維度，並承餘時或恆久）。</p><p>非空項逐位覆易：形傳向徑則平移原窗，樣式內各項亦得填 <span style="color: #8d6acc">Null</span> 承襲。</p>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_pos" class="">
+<h4 class="pattern-title">勘測之純化 (render | vista → vec)<a
+    href="#patterns/spells/world_render@miehex_revolution:render_pos"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Renders</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Palettes</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewqa"
+        data-start="east"
+        data-per-world="False"
+      >Your browser does not support visualizing patterns. Pattern code: wedwewqa</canvas>
+  </details>
+      <p>不耗媒質。返造像錨點或全息景之源心向徑。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_ttl" class="">
+<h4 class="pattern-title">朝露之純化 (render → num | null)<a
+    href="#patterns/spells/world_render@miehex_revolution:render_ttl"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Renders</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Palettes</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewqaw"
+        data-start="east"
+        data-per-world="False"
+      >Your browser does not support visualizing patterns. Pattern code: wedwewqaw</canvas>
+  </details>
+      <p>不耗媒質。返造像餘秒；恆久返 <strong>-1</strong>，已逝返 <span style="color: #8d6acc">Null</span>。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_nearby" class="">
+<h4 class="pattern-title">凝視之餾化 (vec, num → [render])<a
+    href="#patterns/spells/world_render@miehex_revolution:render_nearby"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Renders</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Palettes</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewqad"
+        data-start="east"
+        data-per-world="False"
+      >Your browser does not support visualizing patterns. Pattern code: wedwewqad</canvas>
+  </details>
+      <p>不耗媒質。由近及遠返中心 <span style="color: #8d6acc">0–32</span> 格內己可見之造像列序。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_mine" class="">
+<h4 class="pattern-title">工坊之精思 (→ [render])<a
+    href="#patterns/spells/world_render@miehex_revolution:render_mine"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Renders</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Palettes</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewqaq"
+        data-start="east"
+        data-per-world="False"
+      >Your browser does not support visualizing patterns. Pattern code: wedwewqaq</canvas>
+  </details>
+      <p>不耗媒質。返此維度內己所造之全部存世造像符。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:erase_render" class="">
+<h4 class="pattern-title">抹除造像 (render | [render] →)<a
+    href="#patterns/spells/world_render@miehex_revolution:erase_render"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Renders</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Palettes</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewda"
+        data-start="east"
+        data-per-world="False"
+      >Your browser does not support visualizing patterns. Pattern code: wedwewda</canvas>
+  </details>
+      <p>抹除己所執單枚或一組造像符。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:erase_all_render" class="">
+<h4 class="pattern-title">盡除造像<a
+    href="#patterns/spells/world_render@miehex_revolution:erase_all_render"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Renders</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Palettes</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewdaa"
+        data-start="east"
+        data-per-world="False"
+      >Your browser does not support visualizing patterns. Pattern code: wedwewdaa</canvas>
+  </details>
+      <p>盡除己於諸維度所造之全部造像與觀窗。</p>
   </div>
 <br />
 </div>

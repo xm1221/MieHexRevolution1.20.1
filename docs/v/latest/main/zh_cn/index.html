@@ -77,7 +77,7 @@
       <ul class="nav navbar-nav navbar-right">
             <li>
     <a
-      href="https://github.com/xm1221/MieHexRevolution1.20.1/tree/b0657834922f96bda72ece3df3d03166b36a00a6"
+      href="https://github.com/xm1221/MieHexRevolution1.20.1/tree/71221c8600212ace123e1735c3fcf1d467f97405"
         target="_blank"
       class="navbar-link"
       role="button"
@@ -149,7 +149,7 @@
           <li><a href="#items/idea_shard" class="toc-elem spoilered"><img
       title="理念碎片"
       alt="理念碎片"
-      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/b0657834922f96bda72ece3df3d03166b36a00a6/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
+      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/71221c8600212ace123e1735c3fcf1d467f97405/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
       loading="lazy"
       class="item-texture  texture pixelated"
     > 理念碎片</a></li>
@@ -279,6 +279,13 @@
       loading="lazy"
       class="item-texture  texture pixelated"
     > 物品伪装</a></li>
+          <li><a href="#patterns/spells/world_render" class="toc-elem "><img
+      title="遮光玻璃"
+      alt="遮光玻璃"
+      src="https://hexdoc-dev.github.io/hexdoc-minecraft/v/1.20.1/1.0.dev1/assets/minecraft/textures/block/tinted_glass.png"
+      loading="lazy"
+      class="item-texture  texture "
+    > 世界造像与观察窗</a></li>
       </ul>
     </details>
     <details class="toc-category">
@@ -325,7 +332,7 @@
     <img
       title="理念碎片"
       alt="理念碎片"
-      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/b0657834922f96bda72ece3df3d03166b36a00a6/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
+      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/71221c8600212ace123e1735c3fcf1d467f97405/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
       loading="lazy"
       class="item-texture  texture pixelated"
     >理念碎片<a
@@ -346,7 +353,7 @@
     <img
       title="理念碎片"
       alt="理念碎片"
-      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/b0657834922f96bda72ece3df3d03166b36a00a6/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
+      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/71221c8600212ace123e1735c3fcf1d467f97405/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
       loading="lazy"
       class="item-texture  texture pixelated"
     >
@@ -1873,6 +1880,8 @@
       <p>合并两个刻印集，后者会覆盖前者</p>
   </div>
 <br />
+    <p>将法杖或造物（密文、饰品、造物）与写有<span style="color: #8d6acc">刻印集</span>的<span style="color: #b0b">结念绳</span>在合成台中一同合成，便可将其制成<span style="color: #8d6acc">刻印物品</span>——以新的结念绳再次合成即可覆写。手持刻印法杖打开施法界面时，会自动覆盖并适用其中储存的刻印集；刻印造物在施放前亦会自动先适用其刻印集。</p>
+<br />
 </div>
 <div id="patterns/a_imports" class="entry">
     <div class="spoilered">
@@ -3392,6 +3401,926 @@
       >浏览器不支持图案的可视化。图案代码见此：qaawae</canvas>
   </details>
       <p>抹去副手之物上的伪装，还它本来面目。消耗 0.1 份紫水晶粉。</p>
+  </div>
+<br />
+</div>
+<div id="patterns/spells/world_render" class="entry">
+    <h3 class="entry-title page-header">
+    <img
+      title="遮光玻璃"
+      alt="遮光玻璃"
+      src="https://hexdoc-dev.github.io/hexdoc-minecraft/v/1.20.1/1.0.dev1/assets/minecraft/textures/block/tinted_glass.png"
+      loading="lazy"
+      class="item-texture  texture "
+    >世界造像与观察窗<a
+    href="#table-of-contents"
+    class="permalink small"
+    title="Jump to top"
+  ><i class="bi bi-box-arrow-up"></i></a><a
+    href="#patterns/spells/world_render"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h3>
+    <p>此类法术可在世界中构绘折线、曲面、全息景与视差观察窗，返回<span style="color: #8d6acc">造像句柄</span>或<span style="color: #8d6acc">全息景快照</span>。</p><p><strong>样式</strong>为 <span style="color: #8d6acc">[rgb, 不透明度, 粗细, 发光, 观者]</span>（可从后省略或填 <span style="color: #8d6acc">Null</span>；<span style="color: #8d6acc">粗细=0</span> 隐去窗框；观察窗不透明度可达 1）。</p><p><strong>时长</strong>填秒数，<strong>-1</strong> 表示永久。</p>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_line" class="">
+<h4 class="pattern-title">构绘折线 ([vec], list, num → render)<a
+    href="#patterns/spells/world_render@miehex_revolution:render_line"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >渲染方式</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >配色</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewde"
+        data-start="east"
+        data-per-world="False"
+      >浏览器不支持图案的可视化。图案代码见此：wedwewde</canvas>
+  </details>
+      <p>连接影响范围内不少于 2 个顶点构绘折线，消耗随长度与时长增加。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_curve" class="">
+<h4 class="pattern-title">构绘曲线 ([vec], list, num → render)<a
+    href="#patterns/spells/world_render@miehex_revolution:render_curve"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >渲染方式</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >配色</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewdew"
+        data-start="east"
+        data-per-world="False"
+      >浏览器不支持图案的可视化。图案代码见此：wedwewdew</canvas>
+  </details>
+      <p>以影响范围内不少于 2 个控制点构绘 Catmull-Rom 平滑曲线。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_plane" class="">
+<h4 class="pattern-title">构绘三角面 ([vec], list, num → render)<a
+    href="#patterns/spells/world_render@miehex_revolution:render_plane"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >渲染方式</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >配色</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewdee"
+        data-start="east"
+        data-per-world="False"
+      >浏览器不支持图案的可视化。图案代码见此：wedwewdee</canvas>
+  </details>
+      <p>以 3n 个顶点在影响范围内构绘三角面片。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_param_curve" class="">
+<h4 class="pattern-title">参数绘线 ([pat], num, num, num, list, num → render)<a
+    href="#patterns/spells/world_render@miehex_revolution:render_param_curve"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >渲染方式</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >配色</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewdeeq"
+        data-start="east"
+        data-per-world="False"
+      >浏览器不支持图案的可视化。图案代码见此：wedwewdeeq</canvas>
+  </details>
+      <p>按起点、终点与步数（&gt;=2）依次压入 <span style="color: #8d6acc">t</span> 并执行图案求得顶点，构绘参数曲线。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_param_surface" class="">
+<h4 class="pattern-title">参数绘面 ([pat], [num], [num], list, num → render)<a
+    href="#patterns/spells/world_render@miehex_revolution:render_param_surface"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >渲染方式</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >配色</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewdeee"
+        data-start="east"
+        data-per-world="False"
+      >浏览器不支持图案的可视化。图案代码见此：wedwewdeee</canvas>
+  </details>
+      <p>按 <span style="color: #8d6acc">[u0, u1, 步数]</span> 与 <span style="color: #8d6acc">[v0, v1, 步数]</span> 依次压入 <span style="color: #8d6acc">u, v</span> 求值，构绘参数曲面。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:capture_vista" class="">
+<h4 class="pattern-title">摄取全息景 (vec, vec → vista)<a
+    href="#patterns/spells/world_render@miehex_revolution:capture_vista"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >渲染方式</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >配色</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewqaa"
+        data-start="east"
+        data-per-world="False"
+      >浏览器不支持图案的可视化。图案代码见此：wedwewqaa</canvas>
+  </details>
+      <p>捕获影响范围内两对角方块坐标之间的方块快照，返回<span style="color: #8d6acc">全息景快照</span>。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:project_vista" class="">
+<h4 class="pattern-title">投映全息景 (vista, vec, num, list, num → render)<a
+    href="#patterns/spells/world_render@miehex_revolution:project_vista"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >渲染方式</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >配色</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewqaaw"
+        data-start="east"
+        data-per-world="False"
+      >浏览器不支持图案的可视化。图案代码见此：wedwewqaaw</canvas>
+  </details>
+      <p>以指定原点与正缩放倍率在世界中投映一份<span style="color: #8d6acc">全息景快照</span>。</p>
+  </div>
+<br />
+    <p><span style="color: #8d6acc">观察窗</span>可在自由窗面上开启真三维视差视野，并支持窗中见窗。</p><p><strong>观测目标</strong>支持 <span style="color: #8d6acc">[起点|全息景, 朝向]</span>、<span style="color: #8d6acc">[起点|全息景, 右轴, 上轴]</span>（轴长控缩放、反转手性可作镜像）或已有观察窗句柄。跨维度或超视距实景将由服务端定期同步快照。</p>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_window" class="">
+<h4 class="pattern-title">开辟观察窗 ([vec]|render, list|render, list, num → render)<a
+    href="#patterns/spells/world_render@miehex_revolution:render_window"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >渲染方式</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >配色</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewqae"
+        data-start="east"
+        data-per-world="False"
+      >浏览器不支持图案的可视化。图案代码见此：wedwewqae</canvas>
+  </details>
+      <p>以不少于 3 个轮廓点开启任意多边形观察窗；亦可传入已有窗句柄直接复制或改形。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_plane_window" class="">
+<h4 class="pattern-title">开辟网格观察窗 ([vec]|render, list|render, list, num → render)<a
+    href="#patterns/spells/world_render@miehex_revolution:render_plane_window"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >渲染方式</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >配色</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewqaee"
+        data-start="east"
+        data-per-world="False"
+      >浏览器不支持图案的可视化。图案代码见此：wedwewqaee</canvas>
+  </details>
+      <p>以 3n 个顶点开启任意 3D 三角网格观察窗（支持折叠立体窗），亦可复制或改形。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_param_surface_window" class="">
+<h4 class="pattern-title">开辟参数观察窗 ([pat]|render, [num], [num], list|render, list, num → render)<a
+    href="#patterns/spells/world_render@miehex_revolution:render_param_surface_window"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >渲染方式</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >配色</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewqaed"
+        data-start="east"
+        data-per-world="False"
+      >浏览器不支持图案的可视化。图案代码见此：wedwewqaed</canvas>
+  </details>
+      <p>由图案对 <span style="color: #8d6acc">(u, v)</span> 求值构筑参数曲面观察窗；若目标传窗且形状/区间为 <span style="color: #8d6acc">Null</span> 则直接复制。</p>
+  </div>
+<br />
+    <p><strong>复制与覆盖</strong>：将存活观察窗传入<strong>目标</strong>（或<strong>形状</strong>），新窗即显现相同内容。</p><p>其余参数填 <span style="color: #8d6acc">Null</span> 为<strong>完全复制</strong>（支持跨维度与继承剩余时长/永久）。</p><p>非空项按位覆盖：形状传向量则平移原窗，样式内部单项亦可填 <span style="color: #8d6acc">Null</span> 继承。</p>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_pos" class="">
+<h4 class="pattern-title">勘测之纯化 (render | vista → vec)<a
+    href="#patterns/spells/world_render@miehex_revolution:render_pos"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >渲染方式</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >配色</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewqa"
+        data-start="east"
+        data-per-world="False"
+      >浏览器不支持图案的可视化。图案代码见此：wedwewqa</canvas>
+  </details>
+      <p>零消耗。返回造像句柄锚点或全息景快照的源中心坐标。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_ttl" class="">
+<h4 class="pattern-title">朝露之纯化 (render → num | null)<a
+    href="#patterns/spells/world_render@miehex_revolution:render_ttl"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >渲染方式</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >配色</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewqaw"
+        data-start="east"
+        data-per-world="False"
+      >浏览器不支持图案的可视化。图案代码见此：wedwewqaw</canvas>
+  </details>
+      <p>零消耗。返回造像剩余存在秒数；永久返回 <strong>-1</strong>，已失效返回 <span style="color: #8d6acc">Null</span>。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_nearby" class="">
+<h4 class="pattern-title">凝视之馏化 (vec, num → [render])<a
+    href="#patterns/spells/world_render@miehex_revolution:render_nearby"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >渲染方式</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >配色</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewqad"
+        data-start="east"
+        data-per-world="False"
+      >浏览器不支持图案的可视化。图案代码见此：wedwewqad</canvas>
+  </details>
+      <p>零消耗。按由近到远返回中心点 <span style="color: #8d6acc">0–32</span> 格内自身可见的造像列表。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:render_mine" class="">
+<h4 class="pattern-title">工坊之精思 (→ [render])<a
+    href="#patterns/spells/world_render@miehex_revolution:render_mine"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >渲染方式</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >配色</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewqaq"
+        data-start="east"
+        data-per-world="False"
+      >浏览器不支持图案的可视化。图案代码见此：wedwewqaq</canvas>
+  </details>
+      <p>零消耗。返回当前维度内由自己创建的全部有效造像句柄。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:erase_render" class="">
+<h4 class="pattern-title">抹除造像 (render | [render] →)<a
+    href="#patterns/spells/world_render@miehex_revolution:erase_render"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >渲染方式</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >配色</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewda"
+        data-start="east"
+        data-per-world="False"
+      >浏览器不支持图案的可视化。图案代码见此：wedwewda</canvas>
+  </details>
+      <p>抹除单个或一组属于自己的造像句柄。</p>
+  </div>
+<br />
+  <div id="patterns/spells/world_render@miehex_revolution:erase_all_render" class="">
+<h4 class="pattern-title">尽除造像<a
+    href="#patterns/spells/world_render@miehex_revolution:erase_all_render"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >渲染方式</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >配色</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="wedwewdaa"
+        data-start="east"
+        data-per-world="False"
+      >浏览器不支持图案的可视化。图案代码见此：wedwewdaa</canvas>
+  </details>
+      <p>清除自己在所有维度内创建的全部造像与观察窗。</p>
   </div>
 <br />
 </div>
