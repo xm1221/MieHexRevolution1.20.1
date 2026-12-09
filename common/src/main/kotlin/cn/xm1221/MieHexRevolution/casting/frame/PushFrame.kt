@@ -43,17 +43,21 @@ class PushFrame(val iotas: List<Iota>): ContinuationFrame {
     }
 
     override fun size(): Int {
-        return 1
+        var total = 1L
+        for (iota in iotas) {
+            total += iota.size().toLong()
+            if (total >= Int.MAX_VALUE) return Int.MAX_VALUE
+        }
+        return total.toInt()
     }
 
     companion object {
         @JvmField
         val TYPE: ContinuationFrame.Type<PushFrame> = object : ContinuationFrame.Type<PushFrame> {
             override fun deserializeFromNBT(tag: CompoundTag, world: ServerLevel): PushFrame {
-               val iota = IotaType.deserialize(tag,world) as ListIota
-                return PushFrame(iota.list.toList())
+                val list = (IotaType.deserialize(tag, world) as? ListIota)?.list?.toList() ?: emptyList()
+                return PushFrame(list)
             }
-
         }
     }
 }

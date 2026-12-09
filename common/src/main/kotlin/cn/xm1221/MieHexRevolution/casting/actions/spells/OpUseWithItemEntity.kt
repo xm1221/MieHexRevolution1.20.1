@@ -7,41 +7,48 @@ import at.petrak.hexcasting.api.casting.getBlockPos
 import at.petrak.hexcasting.api.casting.getItemEntity
 import at.petrak.hexcasting.api.casting.iota.Iota
 import at.petrak.hexcasting.api.casting.mishaps.MishapBadCaster
-import at.petrak.hexcasting.api.casting.mishaps.MishapBadLocation
 import at.petrak.hexcasting.ktxt.UseOnContext
 import net.minecraft.core.Direction
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.Vec3
 
-class OpUseWithItemEntity() : SpellAction {
+class OpUseWithItemEntity : SpellAction {
     override val argc: Int
         get() = 2
 
     override fun execute(
         args: List<Iota>,
-        env: CastingEnvironment
+        env: CastingEnvironment,
     ): SpellAction.Result {
-        val vec = args.getBlockPos(0,argc)
-        val itemstack =args.getItemEntity(1,argc).item
-        val VEC = Vec3(vec.x.toDouble(), vec.y.toDouble(), vec.z.toDouble())
+        val vec = args.getBlockPos(0, argc)
+        val itemEntity = args.getItemEntity(1, argc)
         val caster = env.castingEntity
-        //val blockstate = env.world.getBlockState(vec)
-        if(caster !is ServerPlayer) {
+        if (caster !is ServerPlayer) {
             throw MishapBadCaster()
         }
-        if(!env.isVecInRange(VEC)){
-            throw MishapBadLocation(VEC)
-        }
+        env.assertPosInRangeForEditing(vec)
+        env.assertEntityInRange(itemEntity)
         return SpellAction.Result(
-            effect = object: RenderedSpell {
+            effect = object : RenderedSpell {
                 override fun cast(env: CastingEnvironment) {
-                        itemstack.useOn(
-                            UseOnContext(
-                                env.world, caster, env.otherHand, itemstack,
-                                BlockHitResult(VEC, Direction.NORTH, vec, false)
-                            )
-                        )
+                    if (itemEntity.isRemoved) return
+                    val itemstack = itemEntity.item
+                    if (itemstack.isEmpty) return
+                    itemstack.useOn(
+                        UseOnContext(
+                            env.world,
+                            caster,
+                            env.otherHand,
+                            itemstack,
+                            BlockHitResult(Vec3.atCenterOf(vec), Direction.NORTH, vec, false),
+                        ),
+                    )
+                    if (itemstack.isEmpty) {
+                        itemEntity.discard()
+                    } else {
+                        itemEntity.setItem(itemstack)
+                    }
                 }
             },
             cost = 0,

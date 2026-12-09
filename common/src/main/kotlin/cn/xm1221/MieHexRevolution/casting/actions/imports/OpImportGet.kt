@@ -25,6 +25,6 @@ class OpImportGet: Action {
             if(iota is ImportsIota) importsIota = iota
         }
         stack.add(importsIota)
-        return OperationResult(image.copy(stack= stack),listOf(),continuation, HexEvalSounds.NORMAL_EXECUTE)
+        return OperationResult(image.withUsedOp().copy(stack = stack), listOf(), continuation, HexEvalSounds.NORMAL_EXECUTE)
     }
 }

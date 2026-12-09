@@ -13,13 +13,12 @@ class OpRawPattern: Action {
         image: CastingImage,
         continuation: SpellContinuation
     ): OperationResult {
-        val userdata = image.userData
-        if(userdata.contains("run_raw") && userdata.getBoolean("run_raw")) {
+        val userdata = image.userData.copy()
+        if (userdata.contains("run_raw") && userdata.getBoolean("run_raw")) {
             userdata.putBoolean("run_raw", false)
+        } else {
+            userdata.putBoolean("run_raw", true)
         }
-        else{
-            userdata.putBoolean("run_raw",true)
-        }
-        return OperationResult(image.copy(userData = userdata).withUsedOp(),listOf(),continuation, HexEvalSounds.NORMAL_EXECUTE)
+        return OperationResult(image.copy(userData = userdata).withUsedOp(), listOf(), continuation, HexEvalSounds.NORMAL_EXECUTE)
     }
 }

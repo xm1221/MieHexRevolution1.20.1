@@ -369,6 +369,12 @@ abstract class AbstractDraw : SpellAction {
             for (level in server.allLevels) {
                 val entry = RenderShapeStore.get(level).get(iota.data.id) ?: continue
                 if (entry.isExpired(level.gameTime)) break
+                val viewers = entry.style.viewers
+                val casterUuid = env.castingEntity?.uuid
+                val allowed = viewers == null || (casterUuid != null && (casterUuid == entry.owner || casterUuid in viewers))
+                if (!allowed) {
+                    throw MishapInvalidIota.of(rawArg, revIdx, "render_window_handle")
+                }
                 val window = entry.shape as? RenderShape.Window
                     ?: throw MishapInvalidIota.of(rawArg, revIdx, "render_window_handle")
                 return ResolvedWindow(entry, window, level.gameTime)

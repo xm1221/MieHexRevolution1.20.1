@@ -52,6 +52,19 @@ class IdeaBlockEntity(
     }
 
     /**
+     * 放置在世界中、且方块实体已有材质（例如破坏回收或中键拾取）时，
+     * 补齐方块状态中的 [IdeaBlock.LIGHT] 并通知客户端与光照引擎。
+     */
+    fun syncBlockStateAfterPlacement() {
+        val level = level ?: return
+        if (level.isClientSide) return
+        syncLightState(level)
+        val updated = level.getBlockState(worldPosition)
+        level.sendBlockUpdated(worldPosition, updated, updated, Block.UPDATE_CLIENTS)
+        level.lightEngine.checkBlock(worldPosition)
+    }
+
+    /**
      * 把材质挡多少光写进方块状态（[IdeaBlock.LIGHT]）。
      *
      * <p>必须走 `setBlock`：状态换了才会带上区块数据重新送到客户端、并触发网格与光照重算。
@@ -210,6 +223,8 @@ class IdeaBlockEntity(
 
     override fun saveAdditional(tag: CompoundTag) {
         super.saveAdditional(tag)
-        tag.put("Material", NbtUtils.writeBlockState(material))
+        if (hasCustomMaterial) {
+            tag.put("Material", NbtUtils.writeBlockState(material))
+        }
     }
 }

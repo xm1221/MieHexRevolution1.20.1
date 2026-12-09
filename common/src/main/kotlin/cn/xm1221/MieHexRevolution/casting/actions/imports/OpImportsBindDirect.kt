@@ -60,7 +60,7 @@ class OpImportsBindDirect : Action {
         userdata.remove(EngravedItems.USERDATA_IMPORTS_FROM_STAFF)
 
         return OperationResult(
-            newImage = image.copy(userData = userdata, stack = stack),
+            newImage = image.withUsedOp().copy(userData = userdata, stack = stack),
             sideEffects = listOf(),
             newContinuation = continuation,
             sound = HexEvalSounds.NORMAL_EXECUTE,

@@ -17,7 +17,6 @@ import java.util.IdentityHashMap
  */
 object CustomPigmentRenderer {
 
-    private const val VERTEX_STRIDE = 8
     private const val QUAD_SEED = 42L
 
     private val quadCache = IdentityHashMap<BakedModel, List<BakedQuad>>()
@@ -79,9 +78,11 @@ object CustomPigmentRenderer {
         val vSpan = sprite.v1 - v0
 
         val src = quad.vertices
+        val stride = src.size / 4
+        if (stride < 6) return quad
         val dst = src.copyOf()
         for (i in 0 until 4) {
-            val base = i * VERTEX_STRIDE
+            val base = i * stride
             val u = Float.fromBits(src[base + 4])
             val v = Float.fromBits(src[base + 5])
             val normU = if (uSpan != 0f) ((u - u0) / uSpan).coerceIn(0f, 1f) else 0f

@@ -2,6 +2,7 @@ package cn.xm1221.MieHexRevolution.api.casting.iota
 
 import at.petrak.hexcasting.api.casting.eval.CastResult
 import at.petrak.hexcasting.api.casting.eval.ResolvedPatternType
+import at.petrak.hexcasting.api.casting.eval.sideeffects.OperatorSideEffect
 import at.petrak.hexcasting.api.casting.eval.vm.CastingVM
 import at.petrak.hexcasting.api.casting.eval.vm.SpellContinuation
 import at.petrak.hexcasting.api.casting.iota.GarbageIota
@@ -9,8 +10,10 @@ import at.petrak.hexcasting.api.casting.iota.Iota
 import at.petrak.hexcasting.api.casting.iota.IotaType
 import at.petrak.hexcasting.api.casting.iota.PatternIota
 import at.petrak.hexcasting.api.casting.math.HexPattern
+import at.petrak.hexcasting.api.casting.mishaps.Mishap
 import at.petrak.hexcasting.api.utils.putCompound
 import at.petrak.hexcasting.common.lib.hex.HexEvalSounds
+import cn.xm1221.MieHexRevolution.api.casting.mishap.MishapTooLargeImport
 import cn.xm1221.MieHexRevolution.api.item.EngravedItems
 import net.minecraft.ChatFormatting
 import net.minecraft.client.gui.Font
@@ -64,12 +67,12 @@ import kotlin.time.ExperimentalTime
     override fun getType(): IotaType<ImportsIota> = Type
 
     override fun size(): Int {
-        var size = 0
+        var total = 1L + imports.size.toLong()
         for (i in imports.values) {
-            size += i.size()
+            total += i.size().toLong()
+            if (total >= Int.MAX_VALUE) return Int.MAX_VALUE
         }
-        size += size+1
-        return size
+        return total.toInt()
     }
 
     override fun depth(): Int = 1 + (imports.values.maxOfOrNull { it.depth() } ?: 0)
@@ -78,6 +81,21 @@ import kotlin.time.ExperimentalTime
 
     override fun execute(vm: CastingVM?, world: ServerLevel?, continuation: SpellContinuation?): CastResult {
         if (vm == null || world == null || continuation == null) return super.execute(vm, world, continuation)
+        if (IotaType.isTooLargeToSerialize(listOf(this))) {
+            return CastResult(
+                cast = this,
+                continuation = continuation,
+                newData = null,
+                sideEffects = listOf(
+                    OperatorSideEffect.DoMishap(
+                        MishapTooLargeImport(),
+                        Mishap.Context(null, null),
+                    ),
+                ),
+                resolutionType = ResolvedPatternType.ERRORED,
+                sound = HexEvalSounds.MISHAP,
+            )
+        }
         val img = vm.image
         val data = img.userData.copy()
         data.putCompound("imports", IotaType.serialize(this))
@@ -133,7 +151,7 @@ import kotlin.time.ExperimentalTime
                     .withFont(ResourceLocation.tryParse("minecraft:illageralt"))
                     .withColor(TextColor.fromRgb(color()))
                     .withHoverEvent(HoverEvent(HoverEvent.Action.SHOW_TEXT, body))
-                val res = Component.literal( "SGILIS").withStyle(style)
+                val res = Component.literal("SIGILS").withStyle(style)
                 if(count>0){
                     val com = Component.literal(" x$count").withStyle(Style.EMPTY.withFont(ResourceLocation.tryParse("minecraft:default")))
                     res.append(com)

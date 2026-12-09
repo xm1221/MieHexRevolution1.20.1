@@ -75,7 +75,7 @@ class OpRenderParamCurve : Action {
             .pushFrame(FrameEvaluate(code, true))
 
         return OperationResult(
-            image.copy(stack = baseStack + DoubleIota(tStart)),
+            image.withUsedOp().copy(stack = baseStack + DoubleIota(tStart)),
             sideEffects = emptyList(),
             newContinuation = newCont,
             sound = HexEvalSounds.THOTH,

@@ -28,10 +28,13 @@ class OpMobTargetSet: SpellAction {
     ): SpellAction.Result {
         val target = args.getLivingEntityButNotArmorStand(0,argc)
         val target1 =args.getLivingEntityButNotArmorStand(1,argc)
-        if(!env.isEntityInRange(target)){
+        if (!env.isEntityInRange(target)) {
             throw MishapEntityTooFarAway(target)
         }
-        if(target is ServerPlayer) {
+        if (target.level() !== target1.level()) {
+            throw MishapEntityTooFarAway(target1)
+        }
+        if (target is ServerPlayer) {
             throw MishapOthersName(target)
         }
         var cost = MediaConstants.CRYSTAL_UNIT

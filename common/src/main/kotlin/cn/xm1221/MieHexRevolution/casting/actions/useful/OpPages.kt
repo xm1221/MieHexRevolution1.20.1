@@ -8,35 +8,25 @@ import at.petrak.hexcasting.api.casting.mishaps.MishapBadCaster
 import at.petrak.hexcasting.api.casting.mishaps.MishapBadOffhandItem
 import at.petrak.hexcasting.common.items.storage.ItemSpellbook
 
-class OpPages: ConstMediaAction {
+class OpPages : ConstMediaAction {
     override val argc: Int
         get() = 1
 
     override fun execute(
         args: List<Iota>,
-        env: CastingEnvironment
+        env: CastingEnvironment,
     ): List<Iota> {
-        val caster =env.castingEntity
-        if(caster!=null){
-            val idx=args.getInt(0, argc)
-            var book = caster.getItemInHand(env.otherHand)
-            var item = book.item
-            if(item is ItemSpellbook){
-                for( i in 0 until idx){
-                    ItemSpellbook.rotatePageIdx(book,true)
+        val caster = env.castingEntity ?: throw MishapBadCaster()
+        val idx = args.getInt(0, argc)
+        val book = caster.getItemInHand(env.otherHand)
+        if (book.item is ItemSpellbook) {
+            if (idx > 0) {
+                repeat(idx.coerceAtMost(ItemSpellbook.MAX_PAGES)) {
+                    ItemSpellbook.rotatePageIdx(book, true)
                 }
-                return listOf()
             }
-            book = caster.getItemInHand(env.otherHand)
-            item = book.item
-            if(item is ItemSpellbook){
-                for( i in 0 until idx){
-                    ItemSpellbook.rotatePageIdx(book,true)
-                }
-                return listOf()
-            }
-            throw MishapBadOffhandItem.Companion.of(book,"spellbook")
+            return listOf()
         }
-        throw MishapBadCaster()
+        throw MishapBadOffhandItem.of(book, "spellbook")
     }
 }

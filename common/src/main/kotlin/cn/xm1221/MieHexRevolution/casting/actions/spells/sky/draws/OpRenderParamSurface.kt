@@ -74,7 +74,7 @@ class OpRenderParamSurface : Action {
             .pushFrame(FrameEvaluate(code, true))
 
         return OperationResult(
-            image.copy(stack = baseStack + DoubleIota(uStart) + DoubleIota(vStart)),
+            image.withUsedOp().copy(stack = baseStack + DoubleIota(uStart) + DoubleIota(vStart)),
             sideEffects = emptyList(),
             newContinuation = newCont,
             sound = HexEvalSounds.THOTH,

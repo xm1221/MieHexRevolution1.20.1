@@ -173,6 +173,7 @@
   "hexcasting.action.miehex_revolution:erase_all_render": "俱殁",
   "hexcasting.iota.miehex_revolution:render.desc": "造像句柄",
   "hexcasting.iota.miehex_revolution:vista.desc": "全息景快照",
+  "hexcasting.iota.miehex_revolution:imports.desc": "刻印集",
   "hexcasting.mishap.invalid_value.class.render_iota": "一个造像句柄",
   "hexcasting.mishap.invalid_value.class.vista_iota": "一个全息景快照",
   "hexcasting.mishap.invalid_value.render_style_list": "样式列表 [rgb, 透明度, 粗细, 发光, 观者]",

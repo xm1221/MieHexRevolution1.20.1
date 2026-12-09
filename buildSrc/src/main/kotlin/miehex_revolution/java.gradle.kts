@@ -100,6 +100,7 @@ tasks {
             // 报一堆 "unmappable character" 然后让整个 build 挂掉。
             encoding = "UTF-8"
             charSet = "UTF-8"
+            docEncoding = "UTF-8"
             addStringOption("Xdoclint:none", "-quiet")
         }
     }

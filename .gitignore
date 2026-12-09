@@ -27,6 +27,7 @@ __gradle_version__.py
 
 # Cloudflare Pages 部署（总项目 hexbook）
 deploy/
+.wrangler/
 .wrangler-tools/
 .npm-cache/
 

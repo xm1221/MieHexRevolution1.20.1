@@ -160,18 +160,20 @@ fun BlockAkashicRecord.getMaps(world: ServerLevel, pos: BlockPos): Map<HexPatter
     val todo = ArrayDeque<BlockPos>()
     todo.add(pos)
     seen.add(pos)
-    while (todo.isNotEmpty()) {
+    while (todo.isNotEmpty() && result.size < ImportsIota.MAX_IMPORTS) {
         val here = todo.removeFirst()
         for (dir in Direction.values()) {
             val neighbor = here.relative(dir)
             if (neighbor.distSqr(pos) > (AKASHIC_SEARCH_RANGE * AKASHIC_SEARCH_RANGE).toDouble()) continue
             if (!seen.add(neighbor)) continue
+            if (!world.isLoaded(neighbor)) continue
             val tile = world.getBlockEntity(neighbor)
             if (tile is BlockEntityAkashicBookshelf) {
                 val pattern = tile.pattern
                 val tag = tile.iotaTag
                 if (pattern != null && tag != null) {
                     result[pattern] = IotaType.deserialize(tag, world)
+                    if (result.size >= ImportsIota.MAX_IMPORTS) break
                 }
             }
             if (world.getBlockState(neighbor).block is AkashicFloodfiller) {

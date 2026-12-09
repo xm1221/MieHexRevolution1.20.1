@@ -173,6 +173,7 @@
   "hexcasting.action.miehex_revolution:erase_all_render": "Erase All Renders",
   "hexcasting.iota.miehex_revolution:render.desc": "Render Handle",
   "hexcasting.iota.miehex_revolution:vista.desc": "Vista Snapshot",
+  "hexcasting.iota.miehex_revolution:imports.desc": "Sigils",
   "hexcasting.mishap.invalid_value.class.render_iota": "a render handle",
   "hexcasting.mishap.invalid_value.class.vista_iota": "a vista snapshot",
   "hexcasting.mishap.invalid_value.render_style_list": "a render style list [rgb, alpha, width, glow, viewers]",

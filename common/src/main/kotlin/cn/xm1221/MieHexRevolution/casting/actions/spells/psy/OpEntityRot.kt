@@ -4,26 +4,31 @@ import at.petrak.hexcasting.api.casting.RenderedSpell
 import at.petrak.hexcasting.api.casting.castables.SpellAction
 import at.petrak.hexcasting.api.casting.eval.CastingEnvironment
 import at.petrak.hexcasting.api.casting.getEntity
-import at.petrak.hexcasting.api.casting.getLivingEntityButNotArmorStand
 import at.petrak.hexcasting.api.casting.iota.Iota
 import at.petrak.hexcasting.api.casting.mishaps.MishapBadCaster
+import at.petrak.hexcasting.api.casting.mishaps.MishapOthersName
+import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.LivingEntity
 
-class OpEntityRot: SpellAction {
+class OpEntityRot : SpellAction {
     override val argc: Int
         get() = 1
 
     override fun execute(
         args: List<Iota>,
-        env: CastingEnvironment
+        env: CastingEnvironment,
     ): SpellAction.Result {
-        val target = args.getEntity(0,argc)
+        val target = args.getEntity(0, argc)
         val caster = env.castingEntity ?: throw MishapBadCaster()
+        env.assertEntityInRange(target)
+        if (target is ServerPlayer && target != caster) {
+            throw MishapOthersName(target)
+        }
         return SpellAction.Result(
-            effect = object : RenderedSpell{
+            effect = object : RenderedSpell {
                 override fun cast(env: CastingEnvironment) {
                     target.yHeadRot = caster.yHeadRot
-                    if(target is LivingEntity) {
+                    if (target is LivingEntity) {
                         target.yHeadRotO = caster.yHeadRotO
                     }
                     target.xRotO = caster.xRotO
@@ -32,10 +37,9 @@ class OpEntityRot: SpellAction {
                     target.yRot = caster.yRot
                     target.setYBodyRot(caster.yBodyRot)
                 }
-
             },
             cost = 0,
-            particles = listOf()
+            particles = listOf(),
         )
     }
 }

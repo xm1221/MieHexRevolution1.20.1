@@ -18,10 +18,10 @@ object ImportWorker: CastingVMWorker(false,10) {
         call: CastingVMCall,
         vm: CastingVM
     ): CastingVMCall {
-        if (iota is PatternIota){
-            val result = iota.executeWithImports(vm,world,cont)
+        if (iota is PatternIota) {
+            val result = iota.executeWithImports(vm, world, cont)
             if (result != null) {
-                call.setResult(result)
+                call.cancel(result)
             }
         }
         return call

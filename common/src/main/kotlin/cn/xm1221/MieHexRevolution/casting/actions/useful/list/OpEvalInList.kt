@@ -39,7 +39,7 @@ class OpEvalInList: Action{
         val pushFrame = PushFrame(ostack)
         val newcont=   continuation.pushFrame(pushFrame).pushFrame(FrameFinishEval).pushFrame(frameEvaluate)
         return OperationResult(
-            image.copy(stack = cstack),
+            image.withUsedOp().copy(stack = cstack),
             sideEffects = listOf(),
             newContinuation = newcont,
             sound = HexEvalSounds.HERMES,

@@ -34,7 +34,7 @@ side = "BOTH"
 [[dependencies.miehex_revolution]]
 modId = "cloth_config"
 mandatory = true
-versionRange = "[${versions.cloth_config},)"
+versionRange = "[${versions.clothConfig},)"
 ordering = "NONE"
 side = "BOTH"
 

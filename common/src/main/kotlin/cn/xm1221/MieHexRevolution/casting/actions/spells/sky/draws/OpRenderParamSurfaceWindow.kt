@@ -108,7 +108,7 @@ class OpRenderParamSurfaceWindow : Action {
                 }
             }
             return OperationResult(
-                image.copy(stack = stack.toList()),
+                image.withUsedOp().copy(stack = stack.toList()),
                 sideEffects = listOf(
                     OperatorSideEffect.ConsumeMedia(cost),
                     OperatorSideEffect.AttemptSpell(spell),
@@ -154,7 +154,7 @@ class OpRenderParamSurfaceWindow : Action {
             .pushFrame(FrameEvaluate(code, true))
 
         return OperationResult(
-            image.copy(stack = baseStack + DoubleIota(uStart) + DoubleIota(vStart)),
+            image.withUsedOp().copy(stack = baseStack + DoubleIota(uStart) + DoubleIota(vStart)),
             sideEffects = emptyList(),
             newContinuation = newCont,
             sound = HexEvalSounds.THOTH,

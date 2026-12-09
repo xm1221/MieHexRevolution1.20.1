@@ -66,9 +66,6 @@ object IdeaItemAppearance {
 
     private const val QUAD_SEED: Long = 42L
 
-    /** `DefaultVertexFormat.BLOCK` 的步长：x, y, z, color, u, v, light, normal。 */
-    private const val VERTEX_STRIDE = 8
-
     /**
      * 描边取结晶贴图上的哪一点（贴图内像素坐标 0..16，不是 0..1 比例）。
      *
@@ -304,6 +301,8 @@ object IdeaItemAppearance {
         val key = quad
         shellCache[key]?.let { return it }
         val source = quad.vertices
+        val stride = source.size / 4
+        if (stride < 6) return quad
         val flipped = IntArray(source.size)
         // 法线只能取 BakedQuad.direction：烘焙出的顶点数组只有 pos/color/uv，法线那一格恒为 0。
         // 它由 FaceBakery 从绕序算出，没有 cullface 的面（cross 等）也有值。
@@ -312,9 +311,9 @@ object IdeaItemAppearance {
         val biasY = facing.stepY * SHELL_BIAS
         val biasZ = facing.stepZ * SHELL_BIAS
         for (index in 0 until 4) {
-            val from = (3 - index) * VERTEX_STRIDE
-            val to = index * VERTEX_STRIDE
-            System.arraycopy(source, from, flipped, to, VERTEX_STRIDE)
+            val from = (3 - index) * stride
+            val to = index * stride
+            System.arraycopy(source, from, flipped, to, stride)
             // 逆序之后能画出来的是“背着镜头”那一面，沿它的外法线推就是往更远处推。
             flipped[to] = (Float.fromBits(source[from]) + biasX).toRawBits()
             flipped[to + 1] = (Float.fromBits(source[from + 1]) + biasY).toRawBits()
@@ -349,6 +348,8 @@ object IdeaItemAppearance {
             var maxZ = -Float.MAX_VALUE
             for (quad in quads) {
                 val data = quad.vertices
+                val stride = data.size / 4
+                if (stride < 3) continue
                 var index = 0
                 while (index + 2 < data.size) {
                     val x = Float.fromBits(data[index])
@@ -360,7 +361,7 @@ object IdeaItemAppearance {
                     if (y > maxY) maxY = y
                     if (z < minZ) minZ = z
                     if (z > maxZ) maxZ = z
-                    index += VERTEX_STRIDE
+                    index += stride
                 }
             }
             centreX = (minX + maxX) * 0.5f

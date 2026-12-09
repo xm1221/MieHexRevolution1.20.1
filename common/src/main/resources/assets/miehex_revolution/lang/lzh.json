@@ -173,6 +173,7 @@
   "hexcasting.action.miehex_revolution:erase_all_render": "盡除造像",
   "hexcasting.iota.miehex_revolution:render.desc": "造像符",
   "hexcasting.iota.miehex_revolution:vista.desc": "全息景拓片",
+  "hexcasting.iota.miehex_revolution:imports.desc": "刻印集",
   "hexcasting.mishap.invalid_value.class.render_iota": "一造像符",
   "hexcasting.mishap.invalid_value.class.vista_iota": "一全息景拓片",
   "hexcasting.mishap.invalid_value.render_style_list": "樣式列序 [色, 濁度, 闊狹, 輝光, 觀者]",
