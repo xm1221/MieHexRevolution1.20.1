@@ -4,19 +4,30 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 1.0.3.7+0.11.4 - 2026-12-12
 
 ### Added
 
-- Engraved Items (`EngravedItem` API & `EngravedItems` helpers): combine any `ItemStaff` or `ItemPackagedHex` (Cypher, Trinket, Artifact) with a `Thought-Knot` storing an `ImportsIota` (`Sigils`) to bind the sigils onto the item (recrafting with a new knot overwrites).
-- Engraved staves automatically apply/overwrite their sigils onto `CastingImage` when opening the casting grid (including shift-reset); engraved packaged hexes pre-apply their sigils before execution.
-- Model-level overlay rendering (`EngravedItemOverlayRenderer`) with Thought-Knot cord & sigil textures, `Engraved <Item>` naming, and Shift-expandable tag-only tooltips.
-- Almighty Staff (`almightly_staff:all_in_one`) compatibility: storing an `ImportsIota` on the active page automatically applies/clears it like an engraved staff without requiring crafting.
+- **World Rendering & Parallax Windows** (`world_render`, powered by MieLib `0.0.4+1.20.1-SNAPSHOT`):
+  - Added 16 new patterns: `Render Line`, `Render Curve`, `Render Plane`, `Render Parametric Curve`, `Render Parametric Surface`, `Capture Vista`, `Project Vista`, `Render Window`, `Render Mesh Window`, `Render Parametric Window`, `Surveyor's Purification`, `Ephemera's Purification`, `Gaze's Distillation`, `Atelier's Reflection`, `Erase Render`, and `Erase All Renders`.
+  - Added `RenderIota` and `VistaIota` iota types, `FrameParamCurve` / `FrameParamSurface` continuation frames, `MishapRenderLimit`, window cloning/overrides, and cross-dimension/distant snapshot support.
+- **Engraved Items** (`EngravedItem` API, `EngravedItems` helpers, and `engrave_item` recipe):
+  - Combine any `ItemStaff` or `ItemPackagedHex` (Cypher, Trinket, Artifact) with a `Thought-Knot` storing an `ImportsIota` (`Sigils`) to bind the sigils onto the item (recrafting with a new knot overwrites).
+  - Engraved staves automatically apply/overwrite their sigils onto `CastingImage` when opening the casting grid (including shift-reset); engraved packaged hexes pre-apply their sigils before execution.
+  - Model-level overlay rendering (`EngravedItemOverlayRenderer`) with Thought-Knot cord & sigil textures, `Engraved <Item>` naming, and Shift-expandable tag-only tooltips.
+  - Almighty Staff (`almightly_staff:all_in_one`) compatibility: storing an `ImportsIota` on the active page automatically applies/clears it like an engraved staff without requiring crafting.
+- Added creative mode tab registration (`Miehex_revolutionCreativeTabs`) for MieHex:Revolution items.
+
+### Changed
+
+- Moved the Raw Pigment (`custom_pigment`) Patchouli entry to the Great Work (`hexcasting:greatwork`) category and marked `sky_tint` and `world_render` entries as requiring Enlightenment (`hexcasting:enlightenment`).
+- Polished `zh_cn`, `lzh`, and `en_us` localizations and Patchouli book signatures/layout (`world_render.json`, `imports.json`).
 
 ### Fixed
 
 - Escaping (`Consideration` / `Introspection`–`Retrospection`) now takes precedence over active `ImportsIota` bindings, and escaped/undone/failed strokes are no longer highlighted as fired imports.
 - Switching from an engraved staff to a normal staff now exits the staff's active `ImportsIota` while preserving manually executed or bound (`imports/bind_direct`) `ImportsIota`s.
+- Isolated optional HexParse compatibility into `HexParseSigilsBridge`, fixed Forge `mods.toml` `clothConfig` property expansion and `fabric.mod.json` links, and resolved multiple action/mixin/chunk-loader/monitor/idea-shard edge cases.
 
 ## 0.0.1
 
