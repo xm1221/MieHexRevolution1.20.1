@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- **World Rendering & Parallax Windows** (`world_render`, powered by MieLib `0.0.4+1.20.1-SNAPSHOT`):
+- **World Rendering & Parallax Windows** (`world_render`, powered by MieLib `0.0.4+1.20.1`):
   - Added 16 new patterns: `Render Line`, `Render Curve`, `Render Plane`, `Render Parametric Curve`, `Render Parametric Surface`, `Capture Vista`, `Project Vista`, `Render Window`, `Render Mesh Window`, `Render Parametric Window`, `Surveyor's Purification`, `Ephemera's Purification`, `Gaze's Distillation`, `Atelier's Reflection`, `Erase Render`, and `Erase All Renders`.
   - Added `RenderIota` and `VistaIota` iota types, `FrameParamCurve` / `FrameParamSurface` continuation frames, `MishapRenderLimit`, window cloning/overrides, and cross-dimension/distant snapshot support.
 - **Engraved Items** (`EngravedItem` API, `EngravedItems` helpers, and `engrave_item` recipe):
