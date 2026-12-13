@@ -41,7 +41,7 @@ object Miehex_revolutionClientConfig {
 
     @Config(name = Miehex_revolution.MODID)
     class GlobalConfig : GlobalData() {
-        @Category("server")
+        @Category("client")
         @TransitiveObject
         val client = ClientConfig()
 

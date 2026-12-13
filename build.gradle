@@ -43,12 +43,13 @@ subprojects {
         // Only https://xm1221.github.io/maven supplies cn.xm1221.MieLib (1.21 artifacts
         // live there; the group is exclusive so other repositories are not queried).
         exclusiveContent {
-            forRepository {
+            forRepositories(
+                mavenLocal(),
                 maven {
                     name = "xm1221Maven"
                     url = "https://xm1221.github.io/maven"
                 }
-            }
+            )
             filter {
                 includeGroup "cn.xm1221.MieLib"
             }

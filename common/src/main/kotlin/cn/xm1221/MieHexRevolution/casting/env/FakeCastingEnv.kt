@@ -54,12 +54,13 @@ class FakeCastingEnv(val env: CastingEnvironment,val target: LivingEntity): Cast
     }
 
     override fun getUsableStacks(mode: StackDiscoveryMode?): List<ItemStack?>? {
-        return getUsableStacksForPlayer(mode, env.castingHand,env.castingEntity as ServerPlayer);
+        val casterPlayer = env.castingEntity as? ServerPlayer ?: return env.getUsableStacks(mode)
+        return getUsableStacksForPlayer(mode, env.castingHand, casterPlayer)
     }
 
-
     override fun getPrimaryStacks(): List<HeldItemInfo?>? {
-      return  getPrimaryStacksForPlayer(env.castingHand, env.castingEntity as ServerPlayer)
+        val casterPlayer = env.castingEntity as? ServerPlayer ?: return env.primaryStacks
+        return getPrimaryStacksForPlayer(env.castingHand, casterPlayer)
     }
 
     override fun replaceItem(
@@ -86,8 +87,10 @@ class FakeCastingEnv(val env: CastingEnvironment,val target: LivingEntity): Cast
     }
 
     override fun printMessage(message: Component?) {
-        target.sendSystemMessage(message)
-       return env.printMessage(message)
+        if (message != null) {
+            target.sendSystemMessage(message)
+        }
+        return env.printMessage(message)
     }
 
     override fun getExecutionColor(): Int {

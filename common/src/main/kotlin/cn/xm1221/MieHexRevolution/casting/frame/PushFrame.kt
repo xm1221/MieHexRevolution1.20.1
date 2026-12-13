@@ -43,7 +43,14 @@ class PushFrame(val iotas: List<Iota>) : ContinuationFrame {
         )
     }
 
-    override fun size(): Int = 1
+    override fun size(): Int {
+        var total = 1L
+        for (iota in iotas) {
+            total += iota.size().toLong()
+            if (total >= Int.MAX_VALUE) return Int.MAX_VALUE
+        }
+        return total.toInt()
+    }
 
     companion object {
         private val LIST_CODEC = ListIota.TYPE.codec()

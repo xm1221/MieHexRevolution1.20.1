@@ -2,8 +2,11 @@ package cn.xm1221.MieHexRevolution.mixin;
 
 import at.petrak.hexcasting.common.items.ItemStaff;
 import at.petrak.hexcasting.common.lib.HexAttributes;
+import cn.xm1221.MieHexRevolution.api.item.EngravedItem;
+import cn.xm1221.MieHexRevolution.api.item.EngravedItems;
 import cn.xm1221.MieHexRevolution.util.PlayerRemoteCastData;
 import cn.xm1221.MieHexRevolution.util.RemoteCastDataKeys;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
@@ -25,7 +28,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * - 客户端只清执行色（那边没有 PlayerRemoteCastData 表，清不到也无所谓），服务端清真正的目标。
  */
 @Mixin(ItemStaff.class)
-public abstract class MixinItemStaff {
+public abstract class MixinItemStaff implements EngravedItem {
+
+    @Override
+    public ResourceLocation getEngravedOverlayModel(ItemStack stack) {
+        return EngravedItems.OVERLAY_STAFF;
+    }
 
     @Inject(method = "use", at = @At("HEAD"))
     private void miehex_revolution$clearRemoteCastData(

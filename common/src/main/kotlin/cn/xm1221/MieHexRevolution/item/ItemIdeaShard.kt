@@ -63,37 +63,50 @@ class ItemIdeaShard(properties: Properties): IotaHolderItem, ItemMediaHolder(pro
     }
 
     override fun useOn(context: UseOnContext): InteractionResult {
-        if(context.level.isClientSide){
+        val stack = context.itemInHand
+        val customTag = stack.get(DataComponents.CUSTOM_DATA)?.copyTag()
+        if (readIota(stack) == null || customTag?.contains("spell") != true) {
+            return InteractionResult.PASS
+        }
+        if (context.level.isClientSide) {
             return InteractionResult.SUCCESS
         }
-        val stack = context.itemInHand
-        val world = context.level as ServerLevel
+        val world = context.level as? ServerLevel ?: return InteractionResult.PASS
+        val player = context.player as? ServerPlayer ?: return InteractionResult.PASS
         val data = readIota(stack) ?: return InteractionResult.PASS
-        val env = IdeaCastingEnv(context.player, world, stack, data, context.hand)
+        val spell = readSpell(stack)
+        if (spell.isEmpty()) return InteractionResult.PASS
+        val env = IdeaCastingEnv(player, world, stack, data, context.hand)
         val vm = CastingVM.empty(env)
-        vm.queueExecuteAndWrapIotas(readSpell(stack), world)
+        vm.queueExecuteAndWrapIotas(spell, world)
         stack.shrink(1)
         return InteractionResult.CONSUME
     }
 
     override fun use(level: Level, player: Player, usedHand: InteractionHand): InteractionResultHolder<ItemStack> {
         val stack = player.getItemInHand(usedHand)
-        if(stack.item is ItemIdeaShard){
-            val context = UseOnContext(player, usedHand,
-                BlockHitResult(player.position(), Direction.NORTH, player.blockPosition(), false)
+        if (stack.item is ItemIdeaShard) {
+            val context = UseOnContext(
+                player,
+                usedHand,
+                BlockHitResult(player.position(), Direction.NORTH, player.blockPosition(), false),
             )
-            useOn(context)
-            return InteractionResultHolder.success(stack)
+            val result = useOn(context)
+            return if (result.consumesAction()) {
+                InteractionResultHolder.sidedSuccess(stack, level.isClientSide)
+            } else {
+                InteractionResultHolder.pass(stack)
+            }
         }
         return super.use(level, player, usedHand)
     }
 
     fun readSpell(stack: ItemStack): List<Iota> {
-        val spell = IotaNbt.deserialize(stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.get("spell"))
-        if(spell is ListIota){
+        val spell = IotaNbt.deserialize(stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.get("spell")) ?: return emptyList()
+        if (spell is ListIota) {
             return spell.list.toList()
         }
-        return listOfNotNull(spell)
+        return listOf(spell)
     }
 
     fun writeSpell(stack: ItemStack,data:Iota) {

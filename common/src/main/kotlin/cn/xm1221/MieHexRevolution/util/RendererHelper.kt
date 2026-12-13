@@ -49,19 +49,40 @@ object RendererHelper {
         return current
     }
 
-    /** 源物品本身带伪装时取它最终的外观，所以永远只有一层。 */
+    /** 源物品本身带伪装时取它最终的外观，所以永远只有一层，并剥离非外观的大体积负载组件。 */
     fun setDisguise(target: ItemStack, source: ItemStack, registries: HolderLookup.Provider?): Boolean {
         if (target.isEmpty || source.isEmpty) return false
         if (registries == null) return false
         val appearance = getFaker(source, registries)
         if (appearance.isEmpty) return false
-        val saved = appearance.save(registries) as? CompoundTag ?: return false
+        val sanitized = sanitizeAppearance(appearance)
+        val saved = sanitized.save(registries) as? CompoundTag ?: return false
         val faker = CompoundTag()
         faker.put(ITEM_TAG, saved)
         val tag = customTag(target) ?: CompoundTag()
         tag.put(FAKER_TAG, faker)
         target.set(DataComponents.CUSTOM_DATA, CustomData.of(tag))
         return true
+    }
+
+    private fun sanitizeAppearance(appearance: ItemStack): ItemStack {
+        val copy = appearance.copyWithCount(appearance.count)
+        copy.remove(DataComponents.CONTAINER)
+        copy.remove(DataComponents.BUNDLE_CONTENTS)
+        copy.remove(DataComponents.WRITTEN_BOOK_CONTENT)
+        copy.remove(DataComponents.WRITABLE_BOOK_CONTENT)
+        copy.remove(cn.xm1221.MieHexRevolution.registry.MieHexRevolutionDataComponents.ENGRAVED_IMPORTS.get())
+        val beData = copy.get(DataComponents.BLOCK_ENTITY_DATA)
+        if (beData != null) {
+            val beTag = beData.copyTag()
+            beTag.remove("Items")
+            if (beTag.isEmpty) {
+                copy.remove(DataComponents.BLOCK_ENTITY_DATA)
+            } else {
+                CustomData.set(DataComponents.BLOCK_ENTITY_DATA, copy, beTag)
+            }
+        }
+        return copy
     }
 
     fun clearDisguise(target: ItemStack): Boolean {

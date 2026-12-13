@@ -21,7 +21,10 @@ class OpImportsFromAkashic: ConstMediaAction {
         args: List<Iota>,
         env: CastingEnvironment
     ): List<Iota> {
-        val pos = args.getBlockPos(0,argc)
+        val pos = args.getBlockPos(0, argc)
+        if (!env.world.isLoaded(pos)) {
+            throw MishapNoAkashicRecord(pos)
+        }
         val record = env.world.getBlockState(pos).block
         if (record !is BlockAkashicRecord) {
             throw MishapNoAkashicRecord(pos)

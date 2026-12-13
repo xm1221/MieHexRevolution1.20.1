@@ -3,6 +3,7 @@ package cn.xm1221.MieHexRevolution.api.casting.iota
 import at.petrak.hexcasting.api.casting.eval.CastResult
 import at.petrak.hexcasting.api.casting.eval.CastingEnvironment
 import at.petrak.hexcasting.api.casting.eval.ResolvedPatternType
+import at.petrak.hexcasting.api.casting.eval.sideeffects.OperatorSideEffect
 import at.petrak.hexcasting.api.casting.eval.vm.CastingVM
 import at.petrak.hexcasting.api.casting.eval.vm.ImageComponentType
 import at.petrak.hexcasting.api.casting.eval.vm.SpellContinuation
@@ -10,7 +11,9 @@ import at.petrak.hexcasting.api.casting.iota.Iota
 import at.petrak.hexcasting.api.casting.iota.IotaType
 import at.petrak.hexcasting.api.casting.iota.PatternIota
 import at.petrak.hexcasting.api.casting.math.HexPattern
+import at.petrak.hexcasting.api.casting.mishaps.Mishap
 import at.petrak.hexcasting.common.lib.hex.HexEvalSounds
+import cn.xm1221.MieHexRevolution.api.casting.mishap.MishapTooLargeImport
 import com.mojang.serialization.Codec
 import com.mojang.serialization.MapCodec
 import com.mojang.serialization.codecs.RecordCodecBuilder
@@ -57,12 +60,12 @@ class ImportsIota(val imports: Map<HexPattern, Iota>) : Iota(Supplier { Type }) 
         that is ImportsIota && this.imports == that.imports
 
     override fun size(): Int {
-        var size = 0
+        var total = 1L + imports.size.toLong()
         for (i in imports.values) {
-            size += i.size()
+            total += i.size().toLong()
+            if (total >= Int.MAX_VALUE) return Int.MAX_VALUE
         }
-        size += size + 1
-        return size
+        return total.toInt()
     }
 
     override fun depth(): Int = 1 + (imports.values.maxOfOrNull { it.depth() } ?: 0)
@@ -70,7 +73,22 @@ class ImportsIota(val imports: Map<HexPattern, Iota>) : Iota(Supplier { Type }) 
     override fun subIotas(): Iterable<Iota> = imports.values
 
     override fun execute(vm: CastingVM, world: ServerLevel, continuation: SpellContinuation): CastResult {
-        val newimg = vm.image.withComponent(COMPONENT, this)
+        if (IotaType.isTooLargeToSerialize(listOf(this))) {
+            return CastResult(
+                cast = this,
+                continuation = continuation,
+                newData = null,
+                sideEffects = listOf(
+                    OperatorSideEffect.DoMishap(
+                        MishapTooLargeImport(),
+                        Mishap.Context(null, null),
+                    ),
+                ),
+                resolutionType = ResolvedPatternType.ERRORED,
+                sound = HexEvalSounds.MISHAP.get(),
+            )
+        }
+        val newimg = vm.image.withComponent(COMPONENT, this).withoutComponent(STAFF_ENGRAVED_IMPORTS)
         return CastResult(
             cast = this,
             continuation = continuation,
@@ -100,7 +118,7 @@ class ImportsIota(val imports: Map<HexPattern, Iota>) : Iota(Supplier { Type }) 
             .withFont(ResourceLocation.tryParse("minecraft:illageralt"))
             .withColor(TextColor.fromRgb(Type.color()))
             .withHoverEvent(HoverEvent(HoverEvent.Action.SHOW_TEXT, body))
-        val res = Component.literal("SGILIS").withStyle(style)
+        val res = Component.literal("SIGILS").withStyle(style)
         if (imports.isNotEmpty()) {
             res.append(
                 Component.literal(" x${imports.size}")
@@ -179,6 +197,14 @@ class ImportsIota(val imports: Map<HexPattern, Iota>) : Iota(Supplier { Type }) 
          */
         @JvmField
         val RAW_COMPONENT: ImageComponentType<Boolean> =
+            ImageComponentType(Codec.BOOL, ByteBufCodecs.BOOL.cast(), false)
+
+        /**
+         * Tracks whether the current cast's imports came from an engraved staff rather than
+         * in-cast binding/execution, so switching to a non-engraved staff clears them cleanly.
+         */
+        @JvmField
+        val STAFF_ENGRAVED_IMPORTS: ImageComponentType<Boolean> =
             ImageComponentType(Codec.BOOL, ByteBufCodecs.BOOL.cast(), false)
     }
 

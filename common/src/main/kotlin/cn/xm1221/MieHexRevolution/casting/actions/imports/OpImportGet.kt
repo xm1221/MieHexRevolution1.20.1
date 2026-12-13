@@ -16,6 +16,6 @@ class OpImportGet: Action {
     ): OperationResult {
         val importsIota = image.getComponent(ImportsIota.COMPONENT) ?: ImportsIota(emptyMap())
         val stack = image.stack.appended(importsIota)
-        return OperationResult(image.copy(stack = stack), listOf(), continuation, HexEvalSounds.NORMAL_EXECUTE.get())
+        return OperationResult(image.withUsedOp().copy(stack = stack), listOf(), continuation, HexEvalSounds.NORMAL_EXECUTE.get())
     }
 }

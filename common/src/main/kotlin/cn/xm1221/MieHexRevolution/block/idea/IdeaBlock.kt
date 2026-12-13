@@ -137,7 +137,12 @@ abstract class IdeaBlock(properties: BlockBehaviour.Properties) : Block(properti
         if (level.isClientSide) return
         val be = level.getBlockEntity(pos) as? IdeaBlockEntity ?: return
         // 物品自带 BlockEntityTag（破坏回收或创造模式中键拾取）时以它为准。
-        if (be.hasCustomMaterial) return
+        if (be.hasCustomMaterial) {
+            be.syncBlockStateAfterPlacement()
+            syncDoorPartner(level, pos, be.material)
+            refreshNeighbourConnections(level, pos, be.material)
+            return
+        }
         val player = placer as? Player ?: return
         val offhand = player.getItemInHand(InteractionHand.OFF_HAND)
         val facing = Direction.orderedByNearest(player).firstOrNull() ?: Direction.UP
@@ -189,11 +194,6 @@ abstract class IdeaBlock(properties: BlockBehaviour.Properties) : Block(properti
 
     // === 掉落 / 多格方块 ===
 
-    override fun playerWillDestroy(level: Level, pos: BlockPos, state: BlockState, player: Player): BlockState {
-        if (!level.isClientSide) removeDoorPartner(level, pos)
-        return super.playerWillDestroy(level, pos, state, player)
-    }
-
     /**
      * 挖掘掉落：把材质一起带进掉落物。
      *
@@ -223,6 +223,9 @@ abstract class IdeaBlock(properties: BlockBehaviour.Properties) : Block(properti
 
     override fun onRemove(state: BlockState, level: Level, pos: BlockPos, newState: BlockState, moved: Boolean) {
         if (state.block !== newState.block) {
+            if (!level.isClientSide && !moved) {
+                removeDoorPartner(level, pos)
+            }
             level.removeBlockEntity(pos)
             super.onRemove(state, level, pos, newState, moved)
         }
@@ -369,6 +372,7 @@ abstract class IdeaBlock(properties: BlockBehaviour.Properties) : Block(properti
         val half = material.getValue(DoorBlock.HALF)
         val partnerHalf = if (half == DoubleBlockHalf.LOWER) DoubleBlockHalf.UPPER else DoubleBlockHalf.LOWER
         val partnerPos = pos.relative(if (partnerHalf == DoubleBlockHalf.UPPER) Direction.UP else Direction.DOWN)
+        if (level.getBlockState(partnerPos).block !is IdeaBlock) return
         val partner = level.getBlockEntity(partnerPos) as? IdeaBlockEntity ?: return
         val partnerMaterial = partner.material
         if (partnerMaterial.block !is DoorBlock) return

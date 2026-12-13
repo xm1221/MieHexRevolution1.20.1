@@ -5,6 +5,7 @@ import at.petrak.hexcasting.common.lib.HexAttributes
 import at.petrak.hexcasting.common.lib.HexRegistries
 import dev.architectury.event.CompoundEventResult
 import dev.architectury.event.events.common.InteractionEvent
+import dev.architectury.event.events.common.LifecycleEvent
 import dev.architectury.event.events.common.PlayerEvent
 import dev.architectury.platform.Platform
 import net.minecraft.core.registries.BuiltInRegistries
@@ -12,9 +13,11 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
+import cn.xm1221.MieHexRevolution.casting.actions.spells.OpWorldLoader
 import cn.xm1221.MieHexRevolution.compat.parse.ImportsParseCompat
 import cn.xm1221.MieHexRevolution.config.Miehex_revolutionServerConfig
 import cn.xm1221.MieHexRevolution.networking.Miehex_revolutionNetworking
+import cn.xm1221.MieHexRevolution.registry.MieHexRevolutionDataComponents
 import cn.xm1221.MieHexRevolution.registry.MieHexRevolutionIotas
 import cn.xm1221.MieHexRevolution.registry.MieHexRevolutionImageComponents
 import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionActions
@@ -22,6 +25,8 @@ import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionBlocks
 import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionBlockEntities
 import cn.xm1221.MieHexRevolution.registry.MieHexRevolutionWorkers
 import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionFrames
+import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionRecipes
+import cn.xm1221.MieHexRevolution.util.HexMonitorRecords
 import cn.xm1221.MieHexRevolution.util.PlayerRemoteCastData
 import cn.xm1221.MieHexRevolution.util.RemoteCastDataKeys
 import net.minecraft.core.Registry
@@ -70,9 +75,12 @@ object Miehex_revolution {
         )
         Miehex_revolutionBlocks.init()
         Miehex_revolutionBlockEntities.init()
+        MieHexRevolutionDataComponents.init()
+        Miehex_revolutionRecipes.init()
         Miehex_revolutionNetworking.init()
         ImportsParseCompat.init()
         MieHexRevolutionWorkers.init()
+        OpWorldLoader.init()
         registerRemoteCastLifecycle()
     }
 
@@ -101,9 +109,18 @@ object Miehex_revolution {
         }
         PlayerEvent.PLAYER_QUIT.register { player ->
             PlayerRemoteCastData.clear(player)
+            HexMonitorRecords.clearPlayer(player)
         }
         PlayerEvent.PLAYER_RESPAWN.register { player, _, _ ->
             PlayerRemoteCastData.clear(player)
+            HexMonitorRecords.clearPlayer(player)
+        }
+        PlayerEvent.CHANGE_DIMENSION.register { player, _, _ ->
+            PlayerRemoteCastData.clear(player)
+            HexMonitorRecords.clearPlayer(player)
+        }
+        LifecycleEvent.SERVER_STOPPING.register {
+            HexMonitorRecords.clearAll()
         }
     }
 

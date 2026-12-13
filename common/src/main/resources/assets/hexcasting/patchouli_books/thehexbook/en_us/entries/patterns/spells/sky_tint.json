@@ -3,7 +3,7 @@
   "category": "hexcasting:patterns/spells",
   "icon": "minecraft:light_blue_stained_glass_pane",
   "sortnum": 8,
-  "advancement": "hexcasting:root",
+  "advancement": "hexcasting:enlightenment",
   "read_by_default": true,
   "pages": [
     {

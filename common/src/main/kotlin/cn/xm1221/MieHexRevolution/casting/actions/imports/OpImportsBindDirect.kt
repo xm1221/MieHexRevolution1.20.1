@@ -55,7 +55,9 @@ class OpImportsBindDirect : Action {
         }
 
         return OperationResult(
-            newImage = image.copy(stack = TreeList.from(stack)).withComponent(ImportsIota.COMPONENT, res),
+            newImage = image.withUsedOp().copy(stack = TreeList.from(stack))
+                .withComponent(ImportsIota.COMPONENT, res)
+                .withoutComponent(ImportsIota.STAFF_ENGRAVED_IMPORTS),
             sideEffects = listOf(),
             newContinuation = continuation,
             sound = HexEvalSounds.NORMAL_EXECUTE.get(),

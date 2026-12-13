@@ -34,6 +34,18 @@ import cn.xm1221.MieHexRevolution.casting.actions.spells.psy.OpEntityRot
 import cn.xm1221.MieHexRevolution.casting.actions.spells.psy.OpMobTargetGet
 import cn.xm1221.MieHexRevolution.casting.actions.spells.psy.OpMobTargetSet
 import cn.xm1221.MieHexRevolution.casting.actions.spells.sky.OpSkyTint
+import cn.xm1221.MieHexRevolution.casting.actions.spells.sky.draws.OpCaptureVista
+import cn.xm1221.MieHexRevolution.casting.actions.spells.sky.draws.OpEraseRender
+import cn.xm1221.MieHexRevolution.casting.actions.spells.sky.draws.OpProjectVista
+import cn.xm1221.MieHexRevolution.casting.actions.spells.sky.draws.OpRenderCurve
+import cn.xm1221.MieHexRevolution.casting.actions.spells.sky.draws.OpRenderLine
+import cn.xm1221.MieHexRevolution.casting.actions.spells.sky.draws.OpRenderParamCurve
+import cn.xm1221.MieHexRevolution.casting.actions.spells.sky.draws.OpRenderParamSurface
+import cn.xm1221.MieHexRevolution.casting.actions.spells.sky.draws.OpRenderParamSurfaceWindow
+import cn.xm1221.MieHexRevolution.casting.actions.spells.sky.draws.OpRenderPlane
+import cn.xm1221.MieHexRevolution.casting.actions.spells.sky.draws.OpRenderPlaneWindow
+import cn.xm1221.MieHexRevolution.casting.actions.spells.sky.draws.OpRenderProbes
+import cn.xm1221.MieHexRevolution.casting.actions.spells.sky.draws.OpRenderWindow
 import cn.xm1221.MieHexRevolution.casting.actions.useful.OpMax
 import cn.xm1221.MieHexRevolution.casting.actions.useful.OpMin
 import cn.xm1221.MieHexRevolution.casting.actions.useful.OpPages
@@ -102,6 +114,23 @@ object Miehex_revolutionActions : Miehex_revolutionRegistrar<ActionRegistryEntry
     val ITEM_DISGUISE = make("item/disguise", HexDir.NORTH_WEST, "wwqawqw", OpItemDisguise.Target)
     val ITEM_DISGUISE_SELF = make("item/disguise/self", HexDir.NORTH_EAST, "wewdeww", OpItemDisguise.Self)
     val ITEM_DISGUISE_CLEAR = make("item/disguise/clear", HexDir.WEST, "qaawae", OpItemDisguise.Clear)
+
+    val RENDER_LINE = make("render_line", HexDir.EAST, "wedwewde", OpRenderLine())
+    val RENDER_CURVE = make("render_curve", HexDir.EAST, "wedwewdew", OpRenderCurve())
+    val RENDER_PLANE = make("render_plane", HexDir.EAST, "wedwewdee", OpRenderPlane())
+    val RENDER_PARAM_CURVE = make("render_param_curve", HexDir.EAST, "wedwewdeeq", OpRenderParamCurve())
+    val RENDER_PARAM_SURFACE = make("render_param_surface", HexDir.EAST, "wedwewdeee", OpRenderParamSurface())
+    val CAPTURE_VISTA = make("capture_vista", HexDir.EAST, "wedwewqaa", OpCaptureVista())
+    val PROJECT_VISTA = make("project_vista", HexDir.EAST, "wedwewqaaw", OpProjectVista())
+    val RENDER_WINDOW = make("render_window", HexDir.EAST, "wedwewqae", OpRenderWindow())
+    val RENDER_PLANE_WINDOW = make("render_plane_window", HexDir.EAST, "wedwewqaee", OpRenderPlaneWindow())
+    val RENDER_PARAM_SURFACE_WINDOW = make("render_param_surface_window", HexDir.EAST, "wedwewqaed", OpRenderParamSurfaceWindow())
+    val RENDER_POS = make("render_pos", HexDir.EAST, "wedwewqa", OpRenderProbes.Pos)
+    val RENDER_TTL = make("render_ttl", HexDir.EAST, "wedwewqaw", OpRenderProbes.Ttl)
+    val RENDER_NEARBY = make("render_nearby", HexDir.EAST, "wedwewqad", OpRenderProbes.Nearby)
+    val RENDER_MINE = make("render_mine", HexDir.EAST, "wedwewqaq", OpRenderProbes.Mine)
+    val ERASE_RENDER = make("erase_render", HexDir.EAST, "wedwewda", OpEraseRender.Single)
+    val ERASE_ALL_RENDER = make("erase_all_render", HexDir.EAST, "wedwewdaa", OpEraseRender.All)
 
     private fun make(name: String, startDir: HexDir, signature: String, action: Action) =
         make(name, startDir, signature) { action }

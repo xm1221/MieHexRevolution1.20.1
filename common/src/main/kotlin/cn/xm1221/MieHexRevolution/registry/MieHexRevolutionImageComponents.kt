@@ -18,6 +18,7 @@ object MieHexRevolutionImageComponents : Miehex_revolutionRegistrar<ImageCompone
 ) {
     val IMPORTS = make("imports", ImportsIota.COMPONENT)
     val IMPORTS_RAW = make("imports_raw", ImportsIota.RAW_COMPONENT)
+    val STAFF_ENGRAVED_IMPORTS = make("staff_engraved_imports", ImportsIota.STAFF_ENGRAVED_IMPORTS)
 
     private fun make(name: String, type: ImageComponentType<*>) = register(name) { type }
 }

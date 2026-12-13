@@ -13,11 +13,12 @@
     "AccessorPridePigmentType",
     "AccessorUUIDPigmentProvider",
     "MixinDatagenMain",
+    "MixinItemPackagedHex",
+    "MixinItemStack",
     "MixinItemStaff",
     "MixinOpTheCoolerWrite",
     "MixinOpWrite",
-    "MixinPlayerSyncedData",
-    "ServerPlayerMixin"
+    "MixinPlayerSyncedData"
   ],
   "plugin": "cn.xm1221.MieHexRevolution.mixin.Miehex_revolutionMixinConfigPlugin",
   "injectors": {
