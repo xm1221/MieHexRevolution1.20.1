@@ -16,6 +16,7 @@ import org.apache.logging.log4j.Logger
 import cn.xm1221.MieHexRevolution.casting.actions.spells.OpWorldLoader
 import cn.xm1221.MieHexRevolution.compat.parse.ImportsParseCompat
 import cn.xm1221.MieHexRevolution.config.Miehex_revolutionServerConfig
+import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmRuntime
 import cn.xm1221.MieHexRevolution.networking.Miehex_revolutionNetworking
 import cn.xm1221.MieHexRevolution.registry.MieHexRevolutionIotas
 import cn.xm1221.MieHexRevolution.registry.MieHexRevolutionWorkers
@@ -77,6 +78,7 @@ object Miehex_revolution {
         ImportsParseCompat.init()
         MieHexRevolutionWorkers.init()
         OpWorldLoader.init()
+        IdeaRealmRuntime.init()
         InteractionEvent.RIGHT_CLICK_ITEM.register { player, hand ->
             if (player.isShiftKeyDown && player.getItemInHand(hand).`is`(HexTags.Items.STAVES)
                 && player.getAttributeValue(HexAttributes.FEEBLE_MIND) <= 0.0

@@ -1,8 +1,10 @@
 package cn.xm1221.MieHexRevolution
 
 import cn.xm1221.MieHexRevolution.api.item.EngravedItems
+import cn.xm1221.MieHexRevolution.client.ideawork.HexGenesisVfxRenderer
 import cn.xm1221.MieHexRevolution.client.registerPatternColorWorkers
 import cn.xm1221.MieHexRevolution.config.Miehex_revolutionClientConfig
+import cn.xm1221.ideawork.api.vfx.VfxRendererRegistry
 import dev.architectury.event.events.client.ClientTooltipEvent
 import me.shedaniel.autoconfig.AutoConfig
 import net.minecraft.client.gui.screens.Screen
@@ -11,6 +13,7 @@ object Miehex_revolutionClient {
     fun init() {
         Miehex_revolutionClientConfig.init()
         registerPatternColorWorkers()
+        VfxRendererRegistry.register(HexGenesisVfxRenderer)
         ClientTooltipEvent.ITEM.register { stack, lines, _ ->
             EngravedItems.buildTooltipLines(stack, lines, Screen.hasShiftDown())
         }

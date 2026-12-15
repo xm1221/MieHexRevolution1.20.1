@@ -1,0 +1,32 @@
+{
+  "name": "miehex_revolution.entry.idea_realm",
+  "category": "hexcasting:patterns/great_spells",
+  "icon": "miehex_revolution:idea_full",
+  "sortnum": 9,
+  "advancement": "hexcasting:enlightenment",
+  "read_by_default": false,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "miehex_revolution.page.idea_realm.intro"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:realm/create",
+      "anchor": "miehex_revolution:realm/create",
+      "input": "num, bool",
+      "output": "realm",
+      "hex_size": 6,
+      "text": "miehex_revolution.page.realm/create"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:realm/create_noise",
+      "anchor": "miehex_revolution:realm/create_noise",
+      "input": "noise, bool",
+      "output": "realm",
+      "hex_size": 6,
+      "text": "miehex_revolution.page.realm/create_noise"
+    }
+  ]
+}

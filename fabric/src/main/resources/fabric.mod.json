@@ -51,7 +51,8 @@
     "architectury": ">=${versions.architectury}",
     "hexcasting": ">=${versions.hexcasting}",
     "cloth-config": ">=${versions.clothConfig}",
-    "mielib": ">=${versions.mielib}"
+    "mielib": ">=${versions.mielib}",
+    "ideawork": ">=${versions.ideawork}"
   },
   "suggests": {
     "modmenu": ">=${versions.modMenu}"

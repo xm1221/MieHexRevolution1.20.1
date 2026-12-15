@@ -59,12 +59,42 @@ object Miehex_revolutionServerConfig {
         var dummyServerConfigOption: Int = 64
             private set
 
+        @Tooltip
+        var maxPersistentRealmsPerPlayer: Int = 2
+            private set
+
+        @Tooltip
+        var maxEphemeralRealmsPerPlayer: Int = 2
+            private set
+
+        @Tooltip
+        var defaultEphemeralLifetimeTicks: Int = 20 * 60 * 10
+            private set
+
+        @Tooltip
+        var maxFiniteGenesisRadius: Int = 48
+            private set
+
+        @Tooltip
+        var enableInfiniteNoiseRealms: Boolean = true
+            private set
+
         fun encode(buf: FriendlyByteBuf) {
             buf.writeInt(dummyServerConfigOption)
+            buf.writeVarInt(maxPersistentRealmsPerPlayer)
+            buf.writeVarInt(maxEphemeralRealmsPerPlayer)
+            buf.writeVarInt(defaultEphemeralLifetimeTicks)
+            buf.writeVarInt(maxFiniteGenesisRadius)
+            buf.writeBoolean(enableInfiniteNoiseRealms)
         }
 
         fun decode(buf: FriendlyByteBuf): ServerConfig {
             dummyServerConfigOption = buf.readInt()
+            maxPersistentRealmsPerPlayer = buf.readVarInt().coerceAtLeast(1)
+            maxEphemeralRealmsPerPlayer = buf.readVarInt().coerceAtLeast(1)
+            defaultEphemeralLifetimeTicks = buf.readVarInt().coerceAtLeast(100)
+            maxFiniteGenesisRadius = buf.readVarInt().coerceIn(8, 64)
+            enableInfiniteNoiseRealms = buf.readBoolean()
             return this
         }
     }

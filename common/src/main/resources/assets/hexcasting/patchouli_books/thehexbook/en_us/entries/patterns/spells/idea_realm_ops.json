@@ -1,0 +1,86 @@
+{
+  "name": "miehex_revolution.entry.idea_realm_ops",
+  "category": "hexcasting:patterns/spells",
+  "icon": "minecraft:ender_eye",
+  "sortnum": 11,
+  "advancement": "hexcasting:enlightenment",
+  "read_by_default": true,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "miehex_revolution.page.idea_realm_ops.intro"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:realm/teleport",
+      "anchor": "miehex_revolution:realm/teleport",
+      "input": "entity, realm | null",
+      "output": "",
+      "text": "miehex_revolution.page.realm/teleport"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:realm/banish",
+      "anchor": "miehex_revolution:realm/banish",
+      "input": "entity, num",
+      "output": "",
+      "text": "miehex_revolution.page.realm/banish"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:realm/destroy",
+      "anchor": "miehex_revolution:realm/destroy",
+      "input": "realm",
+      "output": "",
+      "text": "miehex_revolution.page.realm/destroy"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:realm/contract",
+      "anchor": "miehex_revolution:realm/contract",
+      "input": "realm, player | null, bool",
+      "output": "",
+      "text": "miehex_revolution.page.realm/contract"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:realm/current",
+      "anchor": "miehex_revolution:realm/current",
+      "input": "",
+      "output": "realm | null",
+      "text": "miehex_revolution.page.realm/current"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:realm/genesis_island",
+      "anchor": "miehex_revolution:realm/genesis_island",
+      "input": "vector, num, num",
+      "output": "",
+      "text": "miehex_revolution.page.realm/genesis_island"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:realm/materialize_vista",
+      "anchor": "miehex_revolution:realm/materialize_vista",
+      "input": "vista, vector, bool",
+      "output": "",
+      "text": "miehex_revolution.page.realm/materialize_vista"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:realm/genesis_noise",
+      "anchor": "miehex_revolution:realm/genesis_noise",
+      "input": "noise, vector, num",
+      "output": "",
+      "text": "miehex_revolution.page.realm/genesis_noise"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:realm/preview_noise",
+      "anchor": "miehex_revolution:realm/preview_noise",
+      "input": "noise, vector, num, num",
+      "output": "render",
+      "text": "miehex_revolution.page.realm/preview_noise"
+    }
+  ]
+}

@@ -48,12 +48,14 @@ caelus = "3.1.0+1.20"
 hexParse = "1.20.1-1.11.2"
 
 mielib = "0.0.4+1.20.1"
+ideawork = "0.1.1+1.20.1"
 
 # other dependencies
 
 asm = "9.5"
 shadow = "7.1.2"
 modPublish = "1.0.0"
+junit = "5.10.2"
 
 [bundles]
 asm = ["asm", "asm-analysis", "asm-commons", "asm-tree", "asm-util"]
@@ -109,6 +111,10 @@ mielib-common = { module = "cn.xm1221.MieLib:mielib-common", version.ref = "miel
 mielib-fabric = { module = "cn.xm1221.MieLib:mielib-fabric", version.ref = "mielib" }
 mielib-forge  = { module = "cn.xm1221.MieLib:mielib-forge", version.ref = "mielib" }
 
+ideawork-common = { module = "cn.xm1221.ideawork:ideawork-common", version.ref = "ideawork" }
+ideawork-fabric = { module = "cn.xm1221.ideawork:ideawork-fabric", version.ref = "ideawork" }
+ideawork-forge  = { module = "cn.xm1221.ideawork:ideawork-forge", version.ref = "ideawork" }
+
 caelus = { module="top.theillusivec4.caelus:caelus-forge", version.ref="caelus" }
 
 inline-fabric = { module="com.samsthenerd.inline:inline-fabric", version.ref="inline" }
@@ -122,6 +128,8 @@ asm-util     = { module="org.ow2.asm:asm-util", version.ref="asm" }
 
 
 serializationHooks = { module="io.github.tropheusj:serialization-hooks", version.ref="serializationHooks" }
+junit-jupiter = { module="org.junit.jupiter:junit-jupiter", version.ref="junit" }
+junit-platform-launcher = { module="org.junit.platform:junit-platform-launcher", version="1.10.2" }
 
 [plugins]
 kotlin-jvm = { id="org.jetbrains.kotlin.jvm", version.ref="kotlin" }

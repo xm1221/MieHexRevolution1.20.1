@@ -56,6 +56,20 @@ repositories {
             includeGroup("cn.xm1221.MieLib")
         }
         forRepository {
+            maven {
+                name = "xm1221Maven"
+                url = uri("https://xm1221.github.io/maven")
+            }
+        }
+        forRepository {
+            mavenLocal()
+        }
+    }
+    exclusiveContent {
+        filter {
+            includeGroup("cn.xm1221.ideawork")
+        }
+        forRepository {
             mavenLocal()
         }
         forRepository {

@@ -52,3 +52,10 @@ versionRange = "[${versions.mielib},)"
 ordering = "AFTER"
 side = "BOTH"
 
+[[dependencies.miehex_revolution]]
+modId = "ideawork"
+mandatory = true
+versionRange = "[${versions.ideawork},)"
+ordering = "AFTER"
+side = "BOTH"
+

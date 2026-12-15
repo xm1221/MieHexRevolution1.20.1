@@ -51,6 +51,9 @@ dependencies {
     modApi(libs.mielib.fabric) { isTransitive = false }
     include(libs.mielib.fabric)
 
+    modApi(libs.ideawork.fabric) { isTransitive = false }
+    include(libs.ideawork.fabric)
+
     modApi(libs.fabric.api)
     modImplementation(libs.fabric.loader)
 

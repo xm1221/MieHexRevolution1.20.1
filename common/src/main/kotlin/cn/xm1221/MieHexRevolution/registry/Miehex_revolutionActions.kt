@@ -6,6 +6,18 @@ import at.petrak.hexcasting.api.casting.math.HexDir
 import at.petrak.hexcasting.api.casting.math.HexPattern
 import at.petrak.hexcasting.common.lib.HexRegistries
 import at.petrak.hexcasting.common.lib.hex.HexActions
+import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpGenesisIsland
+import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpGenesisNoise
+import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpMaterializeVista
+import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpNoiseAlgebra
+import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpPreviewNoise
+import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpRealmBanish
+import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpRealmContract
+import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpRealmCreate
+import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpRealmCreateNoise
+import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpRealmCurrent
+import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpRealmDestroy
+import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpRealmTeleport
 import cn.xm1221.MieHexRevolution.casting.actions.imports.OpImportGet
 import cn.xm1221.MieHexRevolution.casting.actions.imports.OpImportsBind
 import cn.xm1221.MieHexRevolution.casting.actions.imports.OpImportsBindDirect
@@ -117,6 +129,35 @@ object Miehex_revolutionActions : Miehex_revolutionRegistrar<ActionRegistryEntry
     val RENDER_MINE = make("render_mine", HexDir.EAST, "wedwewqaq", OpRenderProbes.Mine)
     val ERASE_RENDER = make("erase_render", HexDir.EAST, "wedwewda", OpEraseRender.Single)
     val ERASE_ALL_RENDER = make("erase_all_render", HexDir.EAST, "wedwewdaa", OpEraseRender.All)
+
+    // IdeaWork Realms & Genesis
+    val REALM_CREATE = make("realm/create", HexDir.NORTH_EAST, "qeqewwqw", OpRealmCreate())
+    val REALM_CREATE_NOISE = make("realm/create_noise", HexDir.NORTH_EAST, "qeqewwqe", OpRealmCreateNoise())
+    val REALM_TELEPORT = make("realm/teleport", HexDir.NORTH_EAST, "qeqeww", OpRealmTeleport())
+    val REALM_BANISH = make("realm/banish", HexDir.NORTH_EAST, "qeqewew", OpRealmBanish())
+    val REALM_DESTROY = make("realm/destroy", HexDir.NORTH_EAST, "qeqewq", OpRealmDestroy())
+    val REALM_CONTRACT = make("realm/contract", HexDir.NORTH_EAST, "qeqewe", OpRealmContract())
+    val REALM_CURRENT = make("realm/current", HexDir.NORTH_EAST, "qeqewwe", OpRealmCurrent())
+    val REALM_GENESIS_ISLAND = make("realm/genesis_island", HexDir.NORTH_EAST, "qeqewqw", OpGenesisIsland())
+    val REALM_MATERIALIZE_VISTA = make("realm/materialize_vista", HexDir.NORTH_EAST, "qeqewqe", OpMaterializeVista())
+    val REALM_GENESIS_NOISE = make("realm/genesis_noise", HexDir.NORTH_EAST, "qeqeweq", OpGenesisNoise())
+    val REALM_PREVIEW_NOISE = make("realm/preview_noise", HexDir.NORTH_EAST, "qeqewee", OpPreviewNoise())
+
+    // Noise Field Algebra
+    val NOISE_CONST = make("noise/const", HexDir.SOUTH_EAST, "eqeqw", OpNoiseAlgebra.Const)
+    val NOISE_Y_GRAD = make("noise/y_grad", HexDir.SOUTH_EAST, "eqeqww", OpNoiseAlgebra.YGrad)
+    val NOISE_SIMPLEX2D = make("noise/simplex2d", HexDir.SOUTH_EAST, "eqeqwq", OpNoiseAlgebra.Simplex2D)
+    val NOISE_SIMPLEX3D = make("noise/simplex3d", HexDir.SOUTH_EAST, "eqeqwe", OpNoiseAlgebra.Simplex3D)
+    val NOISE_SPHERE = make("noise/sphere", HexDir.SOUTH_EAST, "eqeqwww", OpNoiseAlgebra.Sphere)
+    val NOISE_TORUS = make("noise/torus", HexDir.SOUTH_EAST, "eqeqwwq", OpNoiseAlgebra.Torus)
+    val NOISE_ADD = make("noise/add", HexDir.SOUTH_EAST, "eqeqwwe", OpNoiseAlgebra.Add)
+    val NOISE_MUL = make("noise/mul", HexDir.SOUTH_EAST, "eqeqwqw", OpNoiseAlgebra.Mul)
+    val NOISE_SCALE = make("noise/scale", HexDir.SOUTH_EAST, "eqeqwqe", OpNoiseAlgebra.Scale)
+    val NOISE_BIAS = make("noise/bias", HexDir.SOUTH_EAST, "eqeqwew", OpNoiseAlgebra.Bias)
+    val NOISE_MIN = make("noise/min", HexDir.SOUTH_EAST, "eqeqweq", OpNoiseAlgebra.Min)
+    val NOISE_MAX = make("noise/max", HexDir.SOUTH_EAST, "eqeqwee", OpNoiseAlgebra.Max)
+    val NOISE_CLAMP = make("noise/clamp", HexDir.SOUTH_EAST, "eqeqwwqw", OpNoiseAlgebra.Clamp)
+    val NOISE_WARP = make("noise/warp", HexDir.SOUTH_EAST, "eqeqwwew", OpNoiseAlgebra.Warp)
 
     private fun make(name: String, startDir: HexDir, signature: String, action: Action) =
         make(name, startDir, signature) { action }

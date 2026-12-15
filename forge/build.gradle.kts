@@ -74,6 +74,9 @@ dependencies {
     modApi(libs.mielib.forge) { isTransitive = false }
     include(libs.mielib.forge)
 
+    modApi(libs.ideawork.forge) { isTransitive = false }
+    include(libs.ideawork.forge)
+
     forge(libs.forge)
     modApi(libs.architectury.forge)
 

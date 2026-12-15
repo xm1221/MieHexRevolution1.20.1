@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- **IdeaWork Integration (`ideawork` `0.1.1+1.20.1` bundled hard dependency) — Idea Realms & Staged Genesis**:
+  - Added `RealmIota` (`❖`) and `NoiseIota` (`≈`), `MishapRealmOperation`, 5 custom `dimension_type`s (`idea_night`, `idea_twilight`, `idea_day`, `idea_end`, `idea_nether`), `IdeaRealmSavedData` persistence, and `IdeaRealmRuntime` (pigment sky tint sync + ephemeral expiry + restart custom stem restoration).
+  - Added `HexGenesisVfxRenderer` bridging IdeaWork's 5 genesis VFX presets to Hex Casting Conjure particles tinted with the caster's pigment RGB.
+  - Added 11 Realm & Genesis spells (`realm/create`, `realm/create_noise`, `realm/teleport`, `realm/banish`, `realm/destroy`, `realm/contract`, `realm/current`, `realm/genesis_island`, `realm/materialize_vista`, `realm/genesis_noise`, `realm/preview_noise`) and 14 Noise Field algebra actions (`noise/*`).
+  - Added richness-based Media scaling for offhand seed items and real-block `VistaIota` materialization, synced server quota/limits config, action tags for Great Spells, Patchouli book entries, and `en_us` / `zh_cn` / `lzh` localizations.
+
 ## 1.0.3.7+0.11.4 - 2026-12-12
 
 ### Added

@@ -19,6 +19,7 @@ dependencies {
     modApi(libs.hexcasting.common)
 
     modApi(libs.mielib.common) { isTransitive = false }
+    modApi(libs.ideawork.common) { isTransitive = false }
 
     modApi(libs.clothConfig.common)
 
@@ -28,4 +29,12 @@ dependencies {
         implementation(it)
         annotationProcessor(it)
     }
+
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.kotlin.stdlib)
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
