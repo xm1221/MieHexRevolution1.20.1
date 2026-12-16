@@ -9,7 +9,7 @@ import at.petrak.hexcasting.api.casting.getBool
 import at.petrak.hexcasting.api.casting.iota.Iota
 import cn.xm1221.MieHexRevolution.api.casting.iota.RealmIota
 import cn.xm1221.MieHexRevolution.api.casting.mishap.MishapRealmOperation
-import cn.xm1221.MieHexRevolution.casting.actions.ideawork.RealmActionSupport.getNoise
+import cn.xm1221.MieHexRevolution.casting.actions.ideawork.RealmActionSupport.getRealmBlueprint
 import cn.xm1221.MieHexRevolution.casting.actions.spells.sky.draws.AbstractDraw
 import cn.xm1221.MieHexRevolution.config.Miehex_revolutionServerConfig
 import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmRuntime
@@ -27,27 +27,31 @@ import net.minecraft.Util
 import net.minecraft.world.phys.Vec3
 
 /**
- * Great Spell: `[NoiseIota, Bool(ephemeral)] -> [RealmIota]`
- * Creates an infinite mathematical dimension driven by a stateless [NoiseExpr] DensityFunction.
+ * Great Spell: `[RealmBlueprint, Bool(ephemeral)] -> [RealmIota]`
+ * Assembles and mounts a custom infinite (or void fallback) dimension from a 6-channel [RealmBlueprint].
  */
-class OpRealmCreateNoise : SpellAction {
+class OpRealmCreateBlueprint : SpellAction {
     override val argc: Int get() = 2
 
     override fun execute(args: List<Iota>, env: CastingEnvironment): SpellAction.Result {
         val cfg = Miehex_revolutionServerConfig.config
-        if (!cfg.enableInfiniteNoiseRealms) {
+        val bp = args.getRealmBlueprint(0, argc).blueprint
+        val isInfiniteWorld = !bp.isVoid
+        if (isInfiniteWorld && !cfg.enableInfiniteNoiseRealms) {
             throw MishapRealmOperation(MishapRealmOperation.Reason.INFINITE_DISABLED)
         }
-        val noise = args.getNoise(0, argc)
         val ephemeral = args.getBool(1, argc)
         val owner = env.castingEntity?.uuid ?: Util.NIL_UUID
         val server = env.world.server
 
         RealmActionSupport.checkQuota(server, owner, ephemeral)
-        val palette = RealmPalette.fromEnv(env)
-        val nodes = noise.expr.nodeCount.toDouble()
-        val baseDust = (if (ephemeral) 50.0 else 250.0) + nodes * nodes * 0.5
-        val cost = AbstractDraw.dustToMedia(baseDust * palette.richnessMultiplier)
+        val palette = RealmPalette.fromPigmentOnly(env)
+        val baseDust = if (bp.isVoid) {
+            if (ephemeral) 50.0 else 250.0
+        } else {
+            (if (ephemeral) 80.0 else 350.0) + bp.mountedCount() * 15.0 + bp.totalStamps() * 4.0
+        }
+        val cost = AbstractDraw.dustToMedia(baseDust)
         val center = env.castingEntity?.position() ?: Vec3.atCenterOf(env.world.sharedSpawnPos)
 
         return SpellAction.Result(
@@ -56,7 +60,11 @@ class OpRealmCreateNoise : SpellAction {
 
                 override fun cast(env: CastingEnvironment, image: CastingImage): CastingImage {
                     val actualOwner = env.castingEntity?.uuid ?: Util.NIL_UUID
-                    val dimId = IdeaRealmRuntime.nextRealmId(server, actualOwner, if (ephemeral) "n_eph" else "n_inf")
+                    val dimId = IdeaRealmRuntime.nextRealmId(
+                        server,
+                        actualOwner,
+                        if (ephemeral) "bp_eph" else "bp_inf",
+                    )
                     val lifetime = if (ephemeral) DimensionLifetime.EPHEMERAL else DimensionLifetime.PERSISTENT
 
                     val spec = DimensionSpec.builder(dimId)
@@ -66,7 +74,7 @@ class OpRealmCreateNoise : SpellAction {
                         .preset(DimensionPreset.VOID)
                         .mountImmediately(true)
                         .customStemFactory { srv ->
-                            IdeaStemBuilder.buildInfiniteNoiseStem(srv, palette, noise.expr)
+                            IdeaStemBuilder.buildBlueprintStem(srv, palette, bp)
                         }
                         .build()
 
@@ -80,19 +88,21 @@ class OpRealmCreateNoise : SpellAction {
                     } else {
                         -1L
                     }
+                    val dimTypeId = bp.skyPreset?.dimensionTypeId
+                        ?: if (bp.isVoid) RealmPalette.DIM_TYPE_TWILIGHT else RealmPalette.DIM_TYPE_DAY
                     IdeaRealmSavedData.get(server).put(
                         IdeaRealmSavedData.RealmMeta(
                             dimId = dimId,
                             ownerUuid = actualOwner,
-                            presetIndex = -1,
+                            presetIndex = if (bp.isVoid) IdeaStemBuilder.PRESET_VOID else -1,
                             ephemeral = ephemeral,
-                            infinite = true,
+                            infinite = isInfiniteWorld,
                             primaryRgb = palette.primaryRgb,
                             secondaryRgb = palette.secondaryRgb,
                             skyTintStrength = 0.78,
-                            seedItemId = palette.seedItemId,
-                            dimensionTypeId = palette.dimensionTypeId,
-                            noiseExprTag = noise.expr.toTag(),
+                            seedItemId = null,
+                            dimensionTypeId = dimTypeId,
+                            blueprintTag = bp.toTag(),
                             worldSeed = server.overworld().seed xor dimId.hashCode().toLong(),
                             ephemeralExpireServerTick = expireTick,
                         ),
@@ -119,11 +129,11 @@ class OpRealmCreateNoise : SpellAction {
                     val iota = RealmIota(
                         RealmIota.Data(
                             dimId = dimId,
-                            presetIndex = -1,
+                            presetIndex = if (bp.isVoid) IdeaStemBuilder.PRESET_VOID else -1,
                             ephemeral = ephemeral,
                             ownerUuid = actualOwner,
                             colorRgb = palette.primaryRgb,
-                            infinite = true,
+                            infinite = isInfiniteWorld,
                         ),
                     )
                     return image.copy(stack = image.stack + iota)

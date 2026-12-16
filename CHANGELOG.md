@@ -8,11 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- **IdeaWork Integration (`ideawork` `0.1.1+1.20.1` bundled hard dependency) — Idea Realms & Staged Genesis**:
-  - Added `RealmIota` (`❖`) and `NoiseIota` (`≈`), `MishapRealmOperation`, 5 custom `dimension_type`s (`idea_night`, `idea_twilight`, `idea_day`, `idea_end`, `idea_nether`), `IdeaRealmSavedData` persistence, and `IdeaRealmRuntime` (pigment sky tint sync + ephemeral expiry + restart custom stem restoration).
+- **IdeaWork Integration (`ideawork` `0.1.1+1.20.1` bundled hard dependency) — Idea Realms, 6-Channel Blueprints & Staged Genesis**:
+  - Added `RealmIota` (`❖`), `NoiseMapIota` (`≈`), and `RealmBlueprintIota` (`❖`), `MishapRealmOperation`, 5 custom `dimension_type`s (`idea_night`, `idea_twilight`, `idea_day`, `idea_end`, `idea_nether`), `IdeaRealmSavedData` persistence, and `IdeaRealmRuntime` (pigment sky tint sync + ephemeral expiry + restart custom stem restoration).
+  - Replaced free-form `NoiseExpr` trees with a 6-channel 2D fBm `NoiseMap` + `RealmBlueprint` system wired into native MC 1.20.1 `NoiseRouter` (`flatCache`, derived `depth`), `MultiNoiseBiomeSource`, and Overworld `SurfaceRules` with per-slot defaults and void fallback, plus smoothstep `NoiseStamp` local shaping.
+  - Added dual-layer Inline + `ClientTooltipComponent` preview rendering (`NoisePreviewTextureCache` LRU `DynamicTexture`s for 2D heatmaps/contours/stamps and 3D isometric terrain + 6-slot status) across both chat hover tooltips and inventory Iota-holder items (`MixinItemStack`).
   - Added `HexGenesisVfxRenderer` bridging IdeaWork's 5 genesis VFX presets to Hex Casting Conjure particles tinted with the caster's pigment RGB.
-  - Added 11 Realm & Genesis spells (`realm/create`, `realm/create_noise`, `realm/teleport`, `realm/banish`, `realm/destroy`, `realm/contract`, `realm/current`, `realm/genesis_island`, `realm/materialize_vista`, `realm/genesis_noise`, `realm/preview_noise`) and 14 Noise Field algebra actions (`noise/*`).
-  - Added richness-based Media scaling for offhand seed items and real-block `VistaIota` materialization, synced server quota/limits config, action tags for Great Spells, Patchouli book entries, and `en_us` / `zh_cn` / `lzh` localizations.
+  - Added 10 Realm & Genesis spells (`realm/create_blueprint` — Cleave the Heavens / 开天, `realm/teleport`, `realm/banish`, `realm/destroy`, `realm/contract`, `realm/current`, `realm/genesis_island`, `realm/materialize_vista`, `realm/genesis_noise`, `realm/preview_noise`) and 8 NoiseMap/Blueprint actions (`noise/create`, `noise/scale`, `noise/stamp`, `realm/blueprint`, `realm/blueprint_void`, `realm/blueprint_slot`, `realm/blueprint_sea`, `realm/blueprint_sky`).
+  - Blueprint realms (`realm/create_blueprint`) always use native Overworld multi-biome `SurfaceRules` without reading offhand seed items (non-block items like foci/spellbooks/staves no longer trigger terracotta fallback in local genesis either). Added adaptive contrast stretching for NoiseMap previews, explicit `seaLevel` / `skyPreset` selection on `RealmBlueprint`, fixed high Media pricing, synced server quota/limits config, action tags for Great Spells, Patchouli book entries, and `en_us` / `zh_cn` / `lzh` localizations.
 
 ## 1.0.3.7+0.11.4 - 2026-12-12
 

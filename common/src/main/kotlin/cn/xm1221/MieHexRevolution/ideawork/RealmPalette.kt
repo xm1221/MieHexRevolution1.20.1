@@ -21,8 +21,7 @@ import net.minecraft.world.level.block.state.BlockState
 import kotlin.math.max
 
 /**
- * Resolves realm palette, physical atmosphere, and richness-based Media cost multipliers
- * from the caster's Pigment and optional offhand Seed Item.
+ * Resolves realm palette and physical atmosphere from the caster's Pigment and optional offhand Seed Item.
  */
 data class RealmPalette(
     val primaryRgb: Int,
@@ -38,9 +37,13 @@ data class RealmPalette(
     val dimensionTypeId: ResourceLocation,
     val biomeKey: ResourceKey<Biome>,
     val seedItemId: ResourceLocation?,
-    val richnessMultiplier: Double,
 ) {
     companion object {
+        const val SEED_OVERRIDE_PERSISTENT_DUST = 500.0
+        const val SEED_OVERRIDE_EPHEMERAL_DUST = 100.0
+        const val SEED_OVERRIDE_LOCAL_DUST = 50.0
+        const val REAL_BLOCK_MATERIALIZE_DUST = 0.5
+
         val DIM_TYPE_NIGHT = ResourceLocation("miehex_revolution", "idea_night")
         val DIM_TYPE_TWILIGHT = ResourceLocation("miehex_revolution", "idea_twilight")
         val DIM_TYPE_DAY = ResourceLocation("miehex_revolution", "idea_day")
@@ -98,6 +101,14 @@ data class RealmPalette(
             return fromColorsAndSeed(primaryRgb, secondaryRgb, seedStack)
         }
 
+        fun fromPigmentOnly(env: CastingEnvironment): RealmPalette {
+            val pigment = env.pigment
+            val rawColors = PigmentColorExtractor.extractColors(pigment.item, pigment.owner)
+            val primaryRgb = (rawColors.firstOrNull() ?: 0xB388FF) and 0xFFFFFF
+            val secondaryRgb = (rawColors.getOrNull(1) ?: primaryRgb) and 0xFFFFFF
+            return fromColorsAndSeed(primaryRgb, secondaryRgb, ItemStack.EMPTY)
+        }
+
         fun fromMeta(
             primaryRgb: Int,
             secondaryRgb: Int,
@@ -133,7 +144,6 @@ data class RealmPalette(
                     dimensionTypeId = DIM_TYPE_TWILIGHT,
                     biomeKey = Biomes.PLAINS,
                     seedItemId = null,
-                    richnessMultiplier = 1.0,
                 )
             }
 
@@ -145,12 +155,11 @@ data class RealmPalette(
                 return it
             }
 
-            // Arbitrary non-EntityBlock solid BlockItem: scale Media cost by block richness
+            // Arbitrary non-EntityBlock solid BlockItem
             if (item is BlockItem) {
                 val block = item.block
                 if (block !is EntityBlock && block !is IdeaBlock && block != Blocks.AIR) {
                     val state = block.defaultBlockState()
-                    val richness = blockRichnessMultiplier(state)
                     val dimType = if (state.lightEmission >= 8) DIM_TYPE_DAY else DIM_TYPE_NIGHT
                     return RealmPalette(
                         primaryRgb = primaryRgb,
@@ -166,27 +175,25 @@ data class RealmPalette(
                         dimensionTypeId = dimType,
                         biomeKey = Biomes.THE_VOID,
                         seedItemId = itemId,
-                        richnessMultiplier = richness,
                     )
                 }
             }
 
-            // Fallback to pigment terracotta realm
+            // Non-block items (focus, spellbook, staff, etc.) never override terrain
             return RealmPalette(
                 primaryRgb = primaryRgb,
                 secondaryRgb = secondaryRgb,
                 dyeColor = dye,
-                coreBlock = Blocks.STONE.defaultBlockState(),
-                subsurfaceBlock = tintedTerracotta,
-                surfaceBlock = tintedTerracotta,
+                coreBlock = Blocks.DEEPSLATE.defaultBlockState(),
+                subsurfaceBlock = Blocks.STONE.defaultBlockState(),
+                surfaceBlock = Blocks.GRASS_BLOCK.defaultBlockState(),
                 accentBlock = tintedGlass,
                 lightBlock = Blocks.SEA_LANTERN.defaultBlockState(),
                 fluidBlock = Blocks.AIR.defaultBlockState(),
                 seaLevel = -64,
                 dimensionTypeId = DIM_TYPE_TWILIGHT,
-                biomeKey = Biomes.THE_VOID,
-                seedItemId = itemId,
-                richnessMultiplier = 1.2,
+                biomeKey = Biomes.PLAINS,
+                seedItemId = null,
             )
         }
 
@@ -213,7 +220,6 @@ data class RealmPalette(
                 dimensionTypeId = DIM_TYPE_DAY,
                 biomeKey = Biomes.MEADOW,
                 seedItemId = itemId,
-                richnessMultiplier = 1.0,
             )
 
             Items.END_STONE, Items.CHORUS_FRUIT, Items.CHORUS_FLOWER, Items.ENDER_PEARL,
@@ -229,7 +235,6 @@ data class RealmPalette(
                 dimensionTypeId = DIM_TYPE_END,
                 biomeKey = Biomes.END_HIGHLANDS,
                 seedItemId = itemId,
-                richnessMultiplier = 1.8,
             )
 
             Items.NETHERRACK, Items.MAGMA_BLOCK, Items.BLAZE_POWDER, Items.CRIMSON_NYLIUM,
@@ -249,7 +254,6 @@ data class RealmPalette(
                 dimensionTypeId = DIM_TYPE_NETHER,
                 biomeKey = Biomes.NETHER_WASTES,
                 seedItemId = itemId,
-                richnessMultiplier = 1.6,
             )
 
             Items.ICE, Items.PACKED_ICE, Items.BLUE_ICE, Items.SNOW_BLOCK -> RealmPalette(
@@ -264,7 +268,6 @@ data class RealmPalette(
                 dimensionTypeId = DIM_TYPE_DAY,
                 biomeKey = Biomes.FROZEN_PEAKS,
                 seedItemId = itemId,
-                richnessMultiplier = 1.4,
             )
 
             Items.AMETHYST_SHARD, Items.AMETHYST_BLOCK, Items.QUARTZ, Items.QUARTZ_BLOCK,
@@ -280,7 +283,6 @@ data class RealmPalette(
                 dimensionTypeId = DIM_TYPE_NIGHT,
                 biomeKey = Biomes.THE_VOID,
                 seedItemId = itemId,
-                richnessMultiplier = 2.5,
             )
 
             Items.SAND, Items.SANDSTONE, Items.RED_SAND -> RealmPalette(
@@ -295,19 +297,43 @@ data class RealmPalette(
                 dimensionTypeId = DIM_TYPE_DAY,
                 biomeKey = Biomes.DESERT,
                 seedItemId = itemId,
-                richnessMultiplier = 1.1,
             )
 
             else -> null
+        }
+
+        private fun isValidSeedItem(item: Item): Boolean {
+            if (item in CURATED_SEED_ITEMS) return true
+            if (item is BlockItem) {
+                val block = item.block
+                return block !is EntityBlock && block !is IdeaBlock && block != Blocks.AIR
+            }
+            return false
+        }
+
+        private val CURATED_SEED_ITEMS: Set<Item> by lazy {
+            setOf(
+                Items.GRASS_BLOCK, Items.MOSS_BLOCK, Items.OAK_SAPLING, Items.BIRCH_SAPLING,
+                Items.SPRUCE_SAPLING, Items.JUNGLE_SAPLING, Items.ACACIA_SAPLING, Items.DARK_OAK_SAPLING,
+                Items.CHERRY_SAPLING, Items.AZALEA,
+                Items.END_STONE, Items.CHORUS_FRUIT, Items.CHORUS_FLOWER, Items.ENDER_PEARL,
+                Items.PURPUR_BLOCK,
+                Items.NETHERRACK, Items.MAGMA_BLOCK, Items.BLAZE_POWDER, Items.CRIMSON_NYLIUM,
+                Items.WARPED_NYLIUM, Items.BLACKSTONE,
+                Items.ICE, Items.PACKED_ICE, Items.BLUE_ICE, Items.SNOW_BLOCK,
+                Items.AMETHYST_SHARD, Items.AMETHYST_BLOCK, Items.QUARTZ, Items.QUARTZ_BLOCK,
+                Items.PRISMARINE,
+                Items.SAND, Items.SANDSTONE, Items.RED_SAND,
+            )
         }
 
         private fun findOffhandSeed(env: CastingEnvironment): ItemStack {
             val living = env.castingEntity as? LivingEntity
             if (living != null) {
                 val off = living.offhandItem
-                if (!off.isEmpty) return off
+                return if (!off.isEmpty && isValidSeedItem(off.item)) off else ItemStack.EMPTY
             }
-            return env.getHeldItemToOperateOn { !it.isEmpty }?.stack ?: ItemStack.EMPTY
+            return env.getHeldItemToOperateOn { !it.isEmpty && isValidSeedItem(it.item) }?.stack ?: ItemStack.EMPTY
         }
 
         fun nearestDyeColor(rgb: Int): DyeColor {
@@ -328,51 +354,6 @@ data class RealmPalette(
                 }
             }
             return best
-        }
-
-        fun blockRichnessMultiplier(state: BlockState): Double {
-            val block = state.block
-            if (block == Blocks.AIR || block is IdeaBlock) return 1.0
-            val id = BuiltInRegistries.BLOCK.getKey(block)
-            @Suppress("DEPRECATION")
-            val hardness = block.defaultDestroyTime()
-            @Suppress("DEPRECATION")
-            val resistance = block.explosionResistance
-            return computeRichness(id.path, hardness, resistance)
-        }
-
-        fun blockRichnessCostDust(state: BlockState): Double {
-            if (state.isAir) return 0.0
-            return 0.02 * blockRichnessMultiplier(state)
-        }
-
-        /**
-         * Pure JVM richness scoring helper based on block id semantics, hardness, and blast resistance.
-         * Valuable blocks are never banned; instead, they dramatically increase Media cost.
-         */
-        fun computeRichness(
-            blockPath: String,
-            destroyTime: Float,
-            explosionResistance: Float,
-        ): Double {
-            val path = blockPath.lowercase()
-            val tierBoost = when {
-                "netherite" in path || "ancient_debris" in path || "beacon" in path || "dragon_egg" in path -> 180.0
-                "diamond" in path || "emerald" in path -> 80.0
-                "gold" in path || "gilded" in path -> 36.0
-                "iron" in path || "lapis" in path || "redstone_block" in path || "redstone_ore" in path -> 16.0
-                "copper" in path || "coal" in path || "ore" in path || "obsidian" in path || "crying_obsidian" in path -> 8.0
-                "amethyst" in path || "quartz" in path || "prismarine" in path || "purpur" in path || "shroomlight" in path || "sea_lantern" in path || "glowstone" in path -> 3.0
-                "bedrock" in path || "barrier" in path || "command" in path || "spawner" in path -> 250.0
-                else -> 1.0
-            }
-            val hardScore = when {
-                destroyTime < 0f -> 200.0
-                destroyTime > 5.0f -> 1.0 + (destroyTime - 5.0) * 0.6
-                else -> 1.0 + max(0f, destroyTime) * 0.1
-            }
-            val resScore = 1.0 + (max(0f, explosionResistance).coerceAtMost(1200f) / 120.0)
-            return max(tierBoost, hardScore * resScore).coerceIn(1.0, 300.0)
         }
     }
 }

@@ -2,7 +2,6 @@ package cn.xm1221.MieHexRevolution.ideawork.noise
 
 import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmSavedData
 import cn.xm1221.MieHexRevolution.ideawork.RealmPalette
-import cn.xm1221.ideawork.api.dimension.DimensionPreset
 import net.minecraft.core.Holder
 import net.minecraft.core.HolderSet
 import net.minecraft.core.registries.Registries
@@ -11,7 +10,8 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
 import net.minecraft.world.level.biome.Biome
 import net.minecraft.world.level.biome.Biomes
-import net.minecraft.world.level.biome.FixedBiomeSource
+import net.minecraft.world.level.biome.MultiNoiseBiomeSource
+import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterLists
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.dimension.BuiltinDimensionTypes
 import net.minecraft.world.level.dimension.DimensionType
@@ -22,7 +22,6 @@ import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings
 import net.minecraft.world.level.levelgen.NoiseRouter
 import net.minecraft.world.level.levelgen.NoiseSettings
-import net.minecraft.world.level.levelgen.SurfaceRules
 import net.minecraft.world.level.levelgen.flat.FlatLayerInfo
 import net.minecraft.world.level.levelgen.flat.FlatLevelGeneratorSettings
 import net.minecraft.world.level.levelgen.structure.StructureSet
@@ -30,23 +29,10 @@ import java.util.Optional
 
 /**
  * Constructs fresh [LevelStem] instances for MieHexRevolution realms (both finite void realms with
- * custom `idea_*` [DimensionType]s and infinite [NoiseExpr]-backed [NoiseBasedChunkGenerator] realms).
+ * custom `idea_*` [DimensionType]s and 6-channel [RealmBlueprint]-backed [NoiseBasedChunkGenerator]s).
  */
 object IdeaStemBuilder {
     const val PRESET_VOID = 0
-    const val PRESET_FLAT = 1
-    const val PRESET_OVERWORLD = 2
-    const val PRESET_NETHER = 3
-    const val PRESET_END = 4
-
-    fun presetFromIndex(index: Int): DimensionPreset? = when (index) {
-        PRESET_VOID -> DimensionPreset.VOID
-        PRESET_FLAT -> DimensionPreset.FLAT
-        PRESET_OVERWORLD -> DimensionPreset.OVERWORLD_LIKE
-        PRESET_NETHER -> DimensionPreset.NETHER_LIKE
-        PRESET_END -> DimensionPreset.END_LIKE
-        else -> null
-    }
 
     fun buildFiniteVoidStem(
         server: MinecraftServer,
@@ -61,64 +47,108 @@ object IdeaStemBuilder {
         return LevelStem(typeHolder, FlatLevelSource(settings))
     }
 
-    fun buildInfiniteNoiseStem(
+    fun buildBlueprintStem(
         server: MinecraftServer,
         palette: RealmPalette,
-        expr: NoiseExpr,
+        blueprint: RealmBlueprint,
     ): LevelStem {
-        val typeHolder = resolveDimensionType(server, palette.dimensionTypeId)
-        val biomeHolder = resolveBiome(server, palette.biomeKey)
-        val isShortHeight = palette.dimensionTypeId == RealmPalette.DIM_TYPE_END ||
-            palette.dimensionTypeId == RealmPalette.DIM_TYPE_NETHER
-        val noiseSettings = if (isShortHeight) {
-            NoiseSettings.create(0, 256, 1, 2)
-        } else {
-            NoiseSettings.create(-64, 384, 1, 2)
+        val heightMap = blueprint.heightMap
+        if (blueprint.isVoid || heightMap == null) {
+            val voidTypeId = blueprint.skyPreset?.dimensionTypeId ?: RealmPalette.DIM_TYPE_TWILIGHT
+            return buildFiniteVoidStem(server, voidTypeId, palette.biomeKey)
         }
+        val effectiveDimTypeId = blueprint.skyPreset?.dimensionTypeId ?: RealmPalette.DIM_TYPE_DAY
+
+        val registries = server.registryAccess()
+        val overworldSettings = registries
+            .registryOrThrow(Registries.NOISE_SETTINGS)
+            .getOrThrow(NoiseGeneratorSettings.OVERWORLD)
+        val paramLists = registries.registryOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST)
+        val biomeSource = MultiNoiseBiomeSource.createFromPreset(
+            paramLists.getHolderOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD),
+        )
+
+        val fallback = overworldSettings.noiseRouter()
         val zero = DensityFunctions.zero()
+
+        val cachedHeight = NoiseMapDensityFunctions.cached2D(heightMap, NoiseChannel.HEIGHT)
+        val terrainDensity = NoiseMapDensityFunctions.terrainDensity(cachedHeight)
+        val derivedDepth = NoiseMapDensityFunctions.derivedDepth(cachedHeight)
+
+        val temperature = blueprint.channels[NoiseChannel.TEMPERATURE]
+            ?.let { NoiseMapDensityFunctions.cached2D(it, NoiseChannel.TEMPERATURE) }
+            ?: fallback.temperature()
+        val vegetation = blueprint.channels[NoiseChannel.HUMIDITY]
+            ?.let { NoiseMapDensityFunctions.cached2D(it, NoiseChannel.HUMIDITY) }
+            ?: fallback.vegetation()
+        val continents = blueprint.channels[NoiseChannel.CONTINENTS]
+            ?.let { NoiseMapDensityFunctions.cached2D(it, NoiseChannel.CONTINENTS) }
+            ?: fallback.continents()
+        val erosion = blueprint.channels[NoiseChannel.EROSION]
+            ?.let { NoiseMapDensityFunctions.cached2D(it, NoiseChannel.EROSION) }
+            ?: fallback.erosion()
+        val ridges = blueprint.channels[NoiseChannel.WEIRDNESS]
+            ?.let { NoiseMapDensityFunctions.cached2D(it, NoiseChannel.WEIRDNESS) }
+            ?: fallback.ridges()
+
         val router = NoiseRouter(
             zero, // barrierNoise
             zero, // fluidLevelFloodednessNoise
             zero, // fluidLevelSpreadNoise
             zero, // lavaNoise
-            zero, // temperature
-            zero, // vegetation
-            zero, // continents
-            zero, // erosion
-            zero, // depth
-            zero, // ridges
-            zero, // initialDensityWithoutJaggedness
-            NoiseExprDensityFunction(expr), // finalDensity
+            temperature,
+            vegetation,
+            continents,
+            erosion,
+            derivedDepth,
+            ridges,
+            terrainDensity, // initialDensityWithoutJaggedness
+            terrainDensity, // finalDensity
             zero, // veinToggle
             zero, // veinRidged
             zero, // veinGap
         )
-        val surfaceRule = SurfaceRules.sequence(
-            SurfaceRules.ifTrue(SurfaceRules.ON_FLOOR, SurfaceRules.state(palette.surfaceBlock)),
-            SurfaceRules.ifTrue(SurfaceRules.UNDER_FLOOR, SurfaceRules.state(palette.subsurfaceBlock)),
-        )
+
+        val typeHolder = resolveDimensionType(server, effectiveDimTypeId)
+        val isShortHeight = effectiveDimTypeId == RealmPalette.DIM_TYPE_END ||
+            effectiveDimTypeId == RealmPalette.DIM_TYPE_NETHER
+        val noiseSettings = if (isShortHeight) {
+            NoiseSettings.create(0, 256, 1, 2)
+        } else {
+            overworldSettings.noiseSettings()
+        }
+
+        val isDry = blueprint.seaLevel <= -64
+        val defaultBlock = overworldSettings.defaultBlock()
+        val defaultFluid = if (isDry) Blocks.AIR.defaultBlockState() else overworldSettings.defaultFluid()
+        val surfaceRule = overworldSettings.surfaceRule()
+        val seaLevel = if (isDry) -64 else blueprint.seaLevel
+
         val genSettings = NoiseGeneratorSettings(
             noiseSettings,
-            palette.coreBlock,
-            palette.fluidBlock,
+            defaultBlock,
+            defaultFluid,
             router,
             surfaceRule,
-            emptyList(),
-            palette.seaLevel,
-            true,
+            overworldSettings.spawnTarget(),
+            seaLevel,
+            false,
             false,
             false,
             false,
         )
-        return LevelStem(typeHolder, NoiseBasedChunkGenerator(FixedBiomeSource(biomeHolder), Holder.direct(genSettings)))
+        return LevelStem(typeHolder, NoiseBasedChunkGenerator(biomeSource, Holder.direct(genSettings)))
     }
 
     fun resolveForRestart(server: MinecraftServer, dimensionId: ResourceLocation): LevelStem? {
         val meta = IdeaRealmSavedData.get(server).get(dimensionId) ?: return null
         val palette = RealmPalette.fromMeta(meta.primaryRgb, meta.secondaryRgb, meta.seedItemId)
-        if (meta.infinite && meta.noiseExprTag != null) {
-            val expr = NoiseExpr.fromTag(meta.noiseExprTag) ?: return null
-            return buildInfiniteNoiseStem(server, palette, expr)
+        if (meta.blueprintTag != null) {
+            val blueprint = RealmBlueprint.fromTag(meta.blueprintTag) ?: return null
+            return buildBlueprintStem(server, palette, blueprint)
+        }
+        if (meta.infinite) {
+            return buildFiniteVoidStem(server, meta.dimensionTypeId, palette.biomeKey)
         }
         // Only override VOID preset (PRESET_VOID == 0) with custom idea_* DimensionType;
         // other IdeaWork presets keep IdeaWork's built-in DimensionStemFactory.

@@ -8,7 +8,7 @@ import at.petrak.hexcasting.api.casting.getIntBetween
 import at.petrak.hexcasting.api.casting.getVec3
 import at.petrak.hexcasting.api.casting.iota.Iota
 import cn.xm1221.MieHexRevolution.Miehex_revolution
-import cn.xm1221.MieHexRevolution.casting.actions.ideawork.RealmActionSupport.getNoise
+import cn.xm1221.MieHexRevolution.casting.actions.ideawork.RealmActionSupport.getNoiseMap
 import cn.xm1221.MieHexRevolution.casting.actions.spells.sky.draws.AbstractDraw
 import cn.xm1221.MieHexRevolution.ideawork.RealmPalette
 import cn.xm1221.ideawork.IdeaWork
@@ -20,17 +20,19 @@ import cn.xm1221.ideawork.api.worldgen.StageCompileContext
 import cn.xm1221.ideawork.api.worldgen.WorldBlueprint
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.ResourceLocation
-import net.minecraft.world.phys.Vec3
+import kotlin.math.floor
+import kotlin.math.max
 
 /**
- * `[NoiseIota, Vec(origin), Num(radius 3..40)] -> []`
- * Evaluates a [NoiseExpr] inside a finite sphere and materializes core + surface stages.
+ * `[NoiseMap, Vec(origin), Num(radius 3..40)] -> []`
+ * Evaluates a [NoiseMap] using absolute world XZ coordinates inside a finite disk and
+ * materializes core/subsurface + surface terrain stages.
  */
 class OpGenesisNoise : SpellAction {
     override val argc: Int get() = 3
 
     override fun execute(args: List<Iota>, env: CastingEnvironment): SpellAction.Result {
-        val noise = args.getNoise(0, argc)
+        val map = args.getNoiseMap(0, argc).map
         val originVec = args.getVec3(1, argc)
         env.assertVecInRange(originVec)
         val radius = args.getIntBetween(2, 3, 40, argc)
@@ -38,14 +40,17 @@ class OpGenesisNoise : SpellAction {
 
         val palette = RealmPalette.fromEnv(env)
         val rD = radius.toDouble()
-        val complexity = 1.0 + noise.expr.nodeCount * 0.08
-        val cost = AbstractDraw.dustToMedia((8.0 + 0.012 * rD * rD * rD) * complexity * palette.richnessMultiplier)
+        val complexity = 1.0 + map.stamps.size * 0.08
+        val cost = AbstractDraw.dustToMedia(
+            (8.0 + 0.012 * rD * rD * rD) * complexity + if (palette.seedItemId != null) RealmPalette.SEED_OVERRIDE_LOCAL_DUST else 0.0,
+        )
 
         return SpellAction.Result(
             effect = object : RenderedSpell {
                 override fun cast(env: CastingEnvironment) {
-                    val expr = noise.expr
                     val rSq = radius * radius
+                    val yMin = origin.y - radius
+                    val yMax = origin.y + radius
 
                     val coreStage = object : GenerationStage {
                         override val id: String = "noise_core"
@@ -58,14 +63,20 @@ class OpGenesisNoise : SpellAction {
                             val out = ArrayList<BlockPlacement>()
                             for (dx in -radius..radius) {
                                 for (dz in -radius..radius) {
-                                    for (dy in -radius..radius) {
-                                        if (dx * dx + dy * dy + dz * dz > rSq) continue
-                                        if (expr.eval(dx.toDouble(), dy.toDouble(), dz.toDouble()) > 0.0) {
-                                            val aboveSolid = expr.eval(dx.toDouble(), (dy + 1).toDouble(), dz.toDouble()) > 0.0
-                                            if (aboveSolid) {
-                                                out.add(BlockPlacement(origin.offset(dx, dy, dz), palette.coreBlock))
-                                            }
+                                    if (dx * dx + dz * dz > rSq) continue
+                                    val wx = origin.x + dx
+                                    val wz = origin.z + dz
+                                    val sampled = map.sample(wx.toDouble(), wz.toDouble(), -64.0, 319.0)
+                                    val topY = floor(sampled).toInt().coerceAtMost(yMax)
+                                    if (topY <= yMin) continue
+                                    val botY = max(yMin, topY - radius)
+                                    for (wy in botY until topY) {
+                                        val blockState = if (wy >= topY - 2) {
+                                            palette.subsurfaceBlock
+                                        } else {
+                                            palette.coreBlock
                                         }
+                                        out.add(BlockPlacement(BlockPos(wx, wy, wz), blockState))
                                     }
                                 }
                             }
@@ -84,15 +95,13 @@ class OpGenesisNoise : SpellAction {
                             val out = ArrayList<BlockPlacement>()
                             for (dx in -radius..radius) {
                                 for (dz in -radius..radius) {
-                                    for (dy in -radius..radius) {
-                                        if (dx * dx + dy * dy + dz * dz > rSq) continue
-                                        if (expr.eval(dx.toDouble(), dy.toDouble(), dz.toDouble()) > 0.0) {
-                                            val aboveSolid = expr.eval(dx.toDouble(), (dy + 1).toDouble(), dz.toDouble()) > 0.0
-                                            if (!aboveSolid) {
-                                                out.add(BlockPlacement(origin.offset(dx, dy, dz), palette.surfaceBlock))
-                                            }
-                                        }
-                                    }
+                                    if (dx * dx + dz * dz > rSq) continue
+                                    val wx = origin.x + dx
+                                    val wz = origin.z + dz
+                                    val sampled = map.sample(wx.toDouble(), wz.toDouble(), -64.0, 319.0)
+                                    val topY = floor(sampled).toInt().coerceAtMost(yMax)
+                                    if (topY < yMin) continue
+                                    out.add(BlockPlacement(BlockPos(wx, topY, wz), palette.surfaceBlock))
                                 }
                             }
                             return out
@@ -107,7 +116,7 @@ class OpGenesisNoise : SpellAction {
                         .build()
 
                     val dimId = env.world.dimension().location()
-                    val timeline = GenesisTimeline.builder(dimId, origin, expr.hashCode().toLong())
+                    val timeline = GenesisTimeline.builder(dimId, origin, map.seed)
                         .addVfxAt(0, BuiltinVfxPresets.GENESIS_RIFT, radius.toFloat(), 40, colorRgb = palette.primaryRgb)
                         .addBlueprintAt(10, blueprint, radius)
                         .addVfxAt(55, BuiltinVfxPresets.GENESIS_BLOOM, radius.toFloat() * 0.7f, 45, colorRgb = palette.secondaryRgb)

@@ -27,7 +27,15 @@ public class Miehex_revolutionMixinConfigPlugin implements IMixinConfigPlugin {
     public void onLoad(String mixinPackage) {}
 
     @Override
-    public String getRefMapperConfig() { return null; }
+    public String getRefMapperConfig() {
+        // 开发环境（Fabric/Forge）直接运行在 Mojmap（named）下；Forge 开发环境的 refmap remapper
+        // 只会从 SRG 映射到 Mojmap，无法处理 common 产出的 intermediary（class_638 等）refmap。
+        // 仅在非开发环境（正式打包 jar）启用 refmap，避免全局 disableRefMap 误伤 inline 等依赖。
+        if (Boolean.getBoolean("fabric.development")) {
+            return null;
+        }
+        return "miehex_revolution-common.refmap.json";
+    }
 
     @Override
     public void acceptTargets(Set<String> myTargets, Set<String> otherTargets) {}

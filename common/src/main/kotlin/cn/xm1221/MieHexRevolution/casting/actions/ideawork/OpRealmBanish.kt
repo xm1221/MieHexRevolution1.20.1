@@ -47,7 +47,7 @@ class OpRealmBanish : SpellAction {
 
         RealmActionSupport.checkQuota(server, owner, ephemeral = true)
         val palette = RealmPalette.fromEnv(env)
-        val cost = AbstractDraw.dustToMedia((15.0 + duration * 0.08) * palette.richnessMultiplier)
+        val cost = AbstractDraw.dustToMedia(15.0 + duration * 0.08)
         val originPos = target.position()
 
         return SpellAction.Result(
@@ -83,7 +83,7 @@ class OpRealmBanish : SpellAction {
                             skyTintStrength = 0.85,
                             seedItemId = palette.seedItemId,
                             dimensionTypeId = palette.dimensionTypeId,
-                            noiseExprTag = null,
+                            blueprintTag = null,
                             worldSeed = server.overworld().seed xor dimId.hashCode().toLong(),
                             ephemeralExpireServerTick = server.tickCount.toLong() + duration + 40L,
                         ),

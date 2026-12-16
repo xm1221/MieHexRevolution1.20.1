@@ -4,7 +4,8 @@ import at.petrak.hexcasting.api.casting.eval.CastingEnvironment
 import at.petrak.hexcasting.api.casting.iota.Iota
 import at.petrak.hexcasting.api.casting.mishaps.MishapInvalidIota
 import at.petrak.hexcasting.api.casting.mishaps.MishapNotEnoughArgs
-import cn.xm1221.MieHexRevolution.api.casting.iota.NoiseIota
+import cn.xm1221.MieHexRevolution.api.casting.iota.NoiseMapIota
+import cn.xm1221.MieHexRevolution.api.casting.iota.RealmBlueprintIota
 import cn.xm1221.MieHexRevolution.api.casting.iota.RealmIota
 import cn.xm1221.MieHexRevolution.api.casting.mishap.MishapRealmOperation
 import cn.xm1221.MieHexRevolution.config.Miehex_revolutionServerConfig
@@ -25,10 +26,16 @@ internal object RealmActionSupport {
         throw MishapInvalidIota.ofType(x, if (argc == 0) idx else argc - (idx + 1), "realm_iota")
     }
 
-    fun List<Iota>.getNoise(idx: Int, argc: Int = 0): NoiseIota {
+    fun List<Iota>.getNoiseMap(idx: Int, argc: Int = 0): NoiseMapIota {
         val x = this.getOrElse(idx) { throw MishapNotEnoughArgs(idx + 1, this.size) }
-        if (x is NoiseIota) return x
-        throw MishapInvalidIota.ofType(x, if (argc == 0) idx else argc - (idx + 1), "noise_iota")
+        if (x is NoiseMapIota) return x
+        throw MishapInvalidIota.ofType(x, if (argc == 0) idx else argc - (idx + 1), "noise_map_iota")
+    }
+
+    fun List<Iota>.getRealmBlueprint(idx: Int, argc: Int = 0): RealmBlueprintIota {
+        val x = this.getOrElse(idx) { throw MishapNotEnoughArgs(idx + 1, this.size) }
+        if (x is RealmBlueprintIota) return x
+        throw MishapInvalidIota.ofType(x, if (argc == 0) idx else argc - (idx + 1), "realm_blueprint_iota")
     }
 
     fun checkOwnerOrOp(env: CastingEnvironment, ownerUuid: UUID) {

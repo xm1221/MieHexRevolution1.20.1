@@ -43,7 +43,9 @@ class OpGenesisIsland : SpellAction {
         val origin = BlockPos.containing(originVec)
         val palette = RealmPalette.fromEnv(env)
         val rD = radius.toDouble()
-        val cost = AbstractDraw.dustToMedia((5.0 + 0.015 * rD * rD * rD) * palette.richnessMultiplier)
+        val cost = AbstractDraw.dustToMedia(
+            5.0 + 0.015 * rD * rD * rD + if (palette.seedItemId != null) RealmPalette.SEED_OVERRIDE_LOCAL_DUST else 0.0,
+        )
 
         return SpellAction.Result(
             effect = object : RenderedSpell {

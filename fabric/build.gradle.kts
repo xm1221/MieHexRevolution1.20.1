@@ -75,7 +75,7 @@ dependencies {
     modImplementation(libs.cardinalComponents)
     modLocalRuntime(libs.serializationHooks)
     modLocalRuntime(libs.trinkets)
-    modLocalRuntime(libs.inline.fabric) { isTransitive = false }
+    modImplementation(libs.inline.fabric) { isTransitive = false }
     // hexparse is a soft dependency: dev-runtime only, not declared as a hard requirement
     modLocalRuntime(libs.hexparse.fabric)
 

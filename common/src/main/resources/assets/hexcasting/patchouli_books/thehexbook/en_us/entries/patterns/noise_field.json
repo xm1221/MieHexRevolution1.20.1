@@ -12,115 +12,67 @@
     },
     {
       "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:noise/const",
-      "anchor": "miehex_revolution:noise/const",
-      "input": "num",
-      "output": "noise",
-      "text": "miehex_revolution.page.noise/const"
-    },
-    {
-      "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:noise/y_grad",
-      "anchor": "miehex_revolution:noise/y_grad",
-      "input": "num, num",
-      "output": "noise",
-      "text": "miehex_revolution.page.noise/y_grad"
-    },
-    {
-      "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:noise/simplex2d",
-      "anchor": "miehex_revolution:noise/simplex2d",
-      "input": "num, num",
-      "output": "noise",
-      "text": "miehex_revolution.page.noise/simplex2d"
-    },
-    {
-      "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:noise/simplex3d",
-      "anchor": "miehex_revolution:noise/simplex3d",
-      "input": "num, num",
-      "output": "noise",
-      "text": "miehex_revolution.page.noise/simplex3d"
-    },
-    {
-      "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:noise/sphere",
-      "anchor": "miehex_revolution:noise/sphere",
-      "input": "vector, num",
-      "output": "noise",
-      "text": "miehex_revolution.page.noise/sphere"
-    },
-    {
-      "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:noise/torus",
-      "anchor": "miehex_revolution:noise/torus",
-      "input": "vector, num, num",
-      "output": "noise",
-      "text": "miehex_revolution.page.noise/torus"
-    },
-    {
-      "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:noise/add",
-      "anchor": "miehex_revolution:noise/add",
-      "input": "noise, noise",
-      "output": "noise",
-      "text": "miehex_revolution.page.noise/add"
-    },
-    {
-      "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:noise/mul",
-      "anchor": "miehex_revolution:noise/mul",
-      "input": "noise, noise",
-      "output": "noise",
-      "text": "miehex_revolution.page.noise/mul"
+      "op_id": "miehex_revolution:noise/create",
+      "anchor": "miehex_revolution:noise/create",
+      "input": "num, num, num",
+      "output": "noise_map",
+      "text": "miehex_revolution.page.noise/create"
     },
     {
       "type": "hexcasting:pattern",
       "op_id": "miehex_revolution:noise/scale",
       "anchor": "miehex_revolution:noise/scale",
-      "input": "noise, num",
-      "output": "noise",
+      "input": "noise_map, num",
+      "output": "noise_map",
       "text": "miehex_revolution.page.noise/scale"
     },
     {
       "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:noise/bias",
-      "anchor": "miehex_revolution:noise/bias",
-      "input": "noise, num",
-      "output": "noise",
-      "text": "miehex_revolution.page.noise/bias"
+      "op_id": "miehex_revolution:noise/stamp",
+      "anchor": "miehex_revolution:noise/stamp",
+      "input": "noise_map, vector, num, num, bool",
+      "output": "noise_map",
+      "text": "miehex_revolution.page.noise/stamp"
     },
     {
       "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:noise/min",
-      "anchor": "miehex_revolution:noise/min",
-      "input": "noise, noise",
-      "output": "noise",
-      "text": "miehex_revolution.page.noise/min"
+      "op_id": "miehex_revolution:realm/blueprint",
+      "anchor": "miehex_revolution:realm/blueprint",
+      "input": "",
+      "output": "blueprint",
+      "text": "miehex_revolution.page.realm/blueprint"
     },
     {
       "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:noise/max",
-      "anchor": "miehex_revolution:noise/max",
-      "input": "noise, noise",
-      "output": "noise",
-      "text": "miehex_revolution.page.noise/max"
+      "op_id": "miehex_revolution:realm/blueprint_void",
+      "anchor": "miehex_revolution:realm/blueprint_void",
+      "input": "",
+      "output": "blueprint",
+      "text": "miehex_revolution.page.realm/blueprint_void"
     },
     {
       "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:noise/clamp",
-      "anchor": "miehex_revolution:noise/clamp",
-      "input": "noise, num, num",
-      "output": "noise",
-      "text": "miehex_revolution.page.noise/clamp"
+      "op_id": "miehex_revolution:realm/blueprint_slot",
+      "anchor": "miehex_revolution:realm/blueprint_slot",
+      "input": "blueprint, num, noise_map | null",
+      "output": "blueprint",
+      "text": "miehex_revolution.page.realm/blueprint_slot"
     },
     {
       "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:noise/warp",
-      "anchor": "miehex_revolution:noise/warp",
-      "input": "noise, noise, num",
-      "output": "noise",
-      "text": "miehex_revolution.page.noise/warp"
+      "op_id": "miehex_revolution:realm/blueprint_sea",
+      "anchor": "miehex_revolution:realm/blueprint_sea",
+      "input": "blueprint, num",
+      "output": "blueprint",
+      "text": "miehex_revolution.page.realm/blueprint_sea"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:realm/blueprint_sky",
+      "anchor": "miehex_revolution:realm/blueprint_sky",
+      "input": "blueprint, num | null",
+      "output": "blueprint",
+      "text": "miehex_revolution.page.realm/blueprint_sky"
     }
   ]
 }

@@ -8,12 +8,16 @@ import at.petrak.hexcasting.api.casting.eval.vm.CastingImage
 import at.petrak.hexcasting.api.casting.getIntBetween
 import at.petrak.hexcasting.api.casting.getVec3
 import at.petrak.hexcasting.api.casting.iota.Iota
+import at.petrak.hexcasting.api.casting.mishaps.MishapInvalidIota
+import cn.xm1221.MieHexRevolution.api.casting.iota.NoiseMapIota
+import cn.xm1221.MieHexRevolution.api.casting.iota.RealmBlueprintIota
 import cn.xm1221.MieHexRevolution.api.casting.iota.RenderIota
 import cn.xm1221.MieHexRevolution.api.casting.mishap.MishapRenderLimit
-import cn.xm1221.MieHexRevolution.casting.actions.ideawork.RealmActionSupport.getNoise
 import cn.xm1221.MieHexRevolution.casting.actions.spells.sky.draws.AbstractDraw
 import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmRuntime
 import cn.xm1221.MieHexRevolution.ideawork.RealmPalette
+import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
+import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseMap
 import cn.xm1221.MieLib.render.MieRender
 import cn.xm1221.MieLib.render.MieRenderException
 import cn.xm1221.MieLib.render.RenderShape
@@ -22,14 +26,18 @@ import net.minecraft.Util
 import net.minecraft.world.phys.Vec3
 
 /**
- * `[NoiseIota, Vec(origin), Num(radius 2..24), Num(durationSec 1..120)] -> [RenderIota]`
- * Samples a 16x16 surface mesh of the [NoiseExpr] isosurface and projects it as a [RenderIota].
+ * `[NoiseMap | RealmBlueprint, Vec(origin), Num(radius 2..24), Num(durationSec 1..120)] -> [RenderIota]`
+ * Samples a 16x16 world-coordinate surface mesh and projects it as a holographic [RenderIota].
  */
 class OpPreviewNoise : SpellAction {
     override val argc: Int get() = 4
 
     override fun execute(args: List<Iota>, env: CastingEnvironment): SpellAction.Result {
-        val noise = args.getNoise(0, argc)
+        val targetMap: NoiseMap? = when (val arg0 = args[0]) {
+            is NoiseMapIota -> arg0.map
+            is RealmBlueprintIota -> arg0.blueprint.heightMap
+            else -> throw MishapInvalidIota.ofType(arg0, argc - 1, "noise_map_or_blueprint")
+        }
         val origin = args.getVec3(1, argc)
         env.assertVecInRange(origin)
         val radius = args.getIntBetween(2, 2, 24, argc)
@@ -38,20 +46,22 @@ class OpPreviewNoise : SpellAction {
         val grid = 16
         val points = ArrayList<Vec3>(grid * grid)
         val step = (2.0 * radius) / (grid - 1).toDouble()
-        val expr = noise.expr
+
+        val isHeightLike = targetMap != null && (
+            targetMap.channelHint == NoiseChannel.HEIGHT ||
+                (targetMap.channelHint == null && targetMap.maxVal > 4.0)
+            )
 
         for (rz in 0 until grid) {
-            val dz = -radius + rz * step
+            val wz = origin.z - radius + rz * step
             for (rx in 0 until grid) {
-                val dx = -radius + rx * step
-                var hitY = 0.0
-                for (dy in radius downTo -radius) {
-                    if (expr.eval(dx, dy.toDouble(), dz) > 0.0) {
-                        hitY = dy.toDouble()
-                        break
-                    }
+                val wx = origin.x - radius + rx * step
+                val y = when {
+                    targetMap == null -> origin.y
+                    isHeightLike -> targetMap.sample(wx, wz, -64.0, 319.0)
+                    else -> origin.y + targetMap.sample(wx, wz, -2.0, 2.0) * (radius * 0.45)
                 }
-                points.add(Vec3(origin.x + dx, origin.y + hitY, origin.z + dz))
+                points.add(Vec3(wx, y, wz))
             }
         }
 

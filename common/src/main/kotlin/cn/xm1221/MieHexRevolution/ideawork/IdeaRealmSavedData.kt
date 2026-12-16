@@ -9,8 +9,9 @@ import net.minecraft.world.level.saveddata.SavedData
 import java.util.UUID
 
 /**
- * Overworld-anchored [SavedData] storing MieHexRevolution realm metadata so infinite [NoiseExpr]
- * stems, pigment sky tint colors, and ephemeral auto-expiry survive server restarts and ticks.
+ * Overworld-anchored [SavedData] storing MieHexRevolution realm metadata so persistent
+ * [cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint] stems, pigment sky tint colors,
+ * and ephemeral auto-expiry survive server restarts and ticks.
  */
 class IdeaRealmSavedData : SavedData() {
     data class RealmMeta(
@@ -24,7 +25,7 @@ class IdeaRealmSavedData : SavedData() {
         val skyTintStrength: Double,
         val seedItemId: ResourceLocation?,
         val dimensionTypeId: ResourceLocation,
-        val noiseExprTag: CompoundTag?,
+        val blueprintTag: CompoundTag?,
         val worldSeed: Long,
         val ephemeralExpireServerTick: Long,
     ) {
@@ -39,7 +40,7 @@ class IdeaRealmSavedData : SavedData() {
             putDouble(KEY_TINT_STRENGTH, skyTintStrength)
             if (seedItemId != null) putString(KEY_SEED_ITEM, seedItemId.toString())
             putString(KEY_DIM_TYPE, dimensionTypeId.toString())
-            if (noiseExprTag != null) put(KEY_NOISE, noiseExprTag.copy())
+            if (blueprintTag != null) put(KEY_BLUEPRINT, blueprintTag.copy())
             putLong(KEY_WORLD_SEED, worldSeed)
             putLong(KEY_EXPIRE_TICK, ephemeralExpireServerTick)
         }
@@ -55,7 +56,7 @@ class IdeaRealmSavedData : SavedData() {
             private const val KEY_TINT_STRENGTH = "tintStrength"
             private const val KEY_SEED_ITEM = "seedItem"
             private const val KEY_DIM_TYPE = "dimType"
-            private const val KEY_NOISE = "noise"
+            private const val KEY_BLUEPRINT = "blueprint"
             private const val KEY_WORLD_SEED = "seed"
             private const val KEY_EXPIRE_TICK = "expireTick"
 
@@ -70,8 +71,8 @@ class IdeaRealmSavedData : SavedData() {
                 } else {
                     null
                 }
-                val noiseTag = if (tag.contains(KEY_NOISE, Tag.TAG_COMPOUND.toInt())) {
-                    tag.getCompound(KEY_NOISE).copy()
+                val bpTag = if (tag.contains(KEY_BLUEPRINT, Tag.TAG_COMPOUND.toInt())) {
+                    tag.getCompound(KEY_BLUEPRINT).copy()
                 } else {
                     null
                 }
@@ -86,7 +87,7 @@ class IdeaRealmSavedData : SavedData() {
                     skyTintStrength = if (tag.contains(KEY_TINT_STRENGTH)) tag.getDouble(KEY_TINT_STRENGTH) else 0.72,
                     seedItemId = seedItem,
                     dimensionTypeId = dimType,
-                    noiseExprTag = noiseTag,
+                    blueprintTag = bpTag,
                     worldSeed = tag.getLong(KEY_WORLD_SEED),
                     ephemeralExpireServerTick = tag.getLong(KEY_EXPIRE_TICK),
                 )

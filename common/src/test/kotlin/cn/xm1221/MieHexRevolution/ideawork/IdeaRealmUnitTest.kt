@@ -3,11 +3,16 @@ package cn.xm1221.MieHexRevolution.ideawork
 import at.petrak.hexcasting.api.casting.math.HexAngle
 import at.petrak.hexcasting.api.casting.math.HexDir
 import at.petrak.hexcasting.api.casting.math.HexPattern
-import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseExpr
-import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseTooComplexException
+import cn.xm1221.MieHexRevolution.client.ideawork.NoisePreviewTextureCache
+import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
+import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseMap
+import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseMapLimitException
+import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
+import cn.xm1221.MieHexRevolution.ideawork.noise.RealmSkyPreset
 import com.google.gson.JsonParser
-import net.minecraft.nbt.CompoundTag
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -19,82 +24,134 @@ import java.nio.file.Path
 class IdeaRealmUnitTest {
 
     @Test
-    fun `noise expr evaluates deterministically across all 14 node types and round-trips NBT`() {
-        val c = NoiseExpr.constant(0.25)
-        val y = NoiseExpr.yGradient(-16.0, 32.0)
-        val s2 = NoiseExpr.simplex2D(12345L, 0.05)
-        val s3 = NoiseExpr.simplex3D(67890L, 0.04)
-        val sp = NoiseExpr.sphere(0.0, 0.0, 0.0, 12.0)
-        val tr = NoiseExpr.torus(0.0, 4.0, 0.0, 10.0, 3.0)
+    fun `noise map fbm evaluates deterministically within min max bounds and round-trips NBT`() {
+        val map = NoiseMap.create(12345L, 40.0, 140.0)
+            .withWavelength(160.0)
+            .withStamp(32.0, -48.0, 24.0, 110.0, isAdd = false)
+            .withStamp(-10.0, 10.0, 16.0, 15.0, isAdd = true)
 
-        val combined = NoiseExpr.warp(
-            NoiseExpr.clamp(
-                NoiseExpr.maxOf(
-                    NoiseExpr.minOf(
-                        NoiseExpr.add(sp, NoiseExpr.scale(s2, 3.0)),
-                        NoiseExpr.bias(y, 1.5),
-                    ),
-                    NoiseExpr.mul(tr, NoiseExpr.add(c, s3)),
-                ),
-                -20.0,
-                20.0,
-            ),
-            s3,
-            2.5,
-        )
-
-        val v1 = combined.eval(3.5, 2.0, -4.5)
-        val v2 = combined.eval(3.5, 2.0, -4.5)
+        val v1 = map.sample(12.5, -34.25)
+        val v2 = map.sample(12.5, -34.25)
         assertEquals(v1, v2, 1e-9)
-        assertTrue(v1 in -20.0..20.0)
 
-        val tag = combined.toTag()
-        val decoded = NoiseExpr.fromTag(tag)
-        assertNotNull(decoded)
-        assertEquals(combined, decoded)
-        assertEquals(v1, decoded!!.eval(3.5, 2.0, -4.5), 1e-9)
-    }
-
-    @Test
-    fun `noise expr rejects node counts above 64 and corrupt deep NBT`() {
-        var expr: NoiseExpr = NoiseExpr.simplex2D(42L, 0.03)
-        // Each add with a constant adds 2 nodes (1 + 1): 1 + 31*2 = 63 nodes (<= 64)
-        repeat(31) {
-            expr = NoiseExpr.add(expr, NoiseExpr.constant(1.0))
-        }
-        assertEquals(63, expr.nodeCount)
-        assertThrows(NoiseTooComplexException::class.java) {
-            NoiseExpr.add(expr, NoiseExpr.constant(1.0)) // 65 nodes > 64
-        }
-
-        // Deeply nested tag (> MAX_DEPTH = 32) must be rejected cleanly
-        var deep = NoiseExpr.constant(1.0).toTag()
-        repeat(40) {
-            deep = CompoundTag().apply {
-                putString("t", "bias")
-                put("a", deep)
-                putDouble("v", 0.5)
+        // Base map without stamps must stay strictly inside [minVal, maxVal]
+        val baseOnly = NoiseMap.create(98765L, 40.0, 140.0)
+        for (x in -200..200 step 40) {
+            for (z in -200..200 step 40) {
+                val sample = baseOnly.sample(x.toDouble(), z.toDouble())
+                assertTrue(sample in 40.0..140.0, "Sample $sample out of [40, 140]")
             }
         }
-        assertNull(NoiseExpr.fromTag(deep))
+
+        val tag = map.toTag()
+        val decoded = NoiseMap.fromTag(tag)
+        assertNotNull(decoded)
+        assertEquals(map, decoded)
+        assertEquals(v1, decoded!!.sample(12.5, -34.25), 1e-9)
     }
 
     @Test
-    fun `richness multiplier scales naturally with material tier`() {
-        val stone = RealmPalette.computeRichness("stone", 1.5f, 6.0f)
-        val amethyst = RealmPalette.computeRichness("amethyst_block", 1.5f, 1.5f)
-        val iron = RealmPalette.computeRichness("iron_block", 5.0f, 6.0f)
-        val diamond = RealmPalette.computeRichness("diamond_block", 5.0f, 6.0f)
-        val netherite = RealmPalette.computeRichness("netherite_block", 50.0f, 1200.0f)
+    fun `noise stamp smoothstep transitions cleanly, leaves outside AABB unchanged, and ADD exceeds base range`() {
+        val base = NoiseMap.create(42L, 64.0, 80.0)
+        val atCenterBase = base.sample(100.0, -50.0)
+        val outsideBase = base.sample(160.0, -50.0)
 
-        assertTrue(stone < amethyst)
-        assertTrue(amethyst < iron)
-        assertTrue(iron < diamond)
-        assertTrue(diamond < netherite)
+        // SET stamp forces exact target value at center (t = 1 -> w = 1) and leaves outside radius untouched
+        val setStamped = base.withStamp(100.0, -50.0, 20.0, 120.0, isAdd = false)
+        assertEquals(120.0, setStamped.sample(100.0, -50.0), 1e-6)
+        assertEquals(outsideBase, setStamped.sample(160.0, -50.0), 1e-9)
+        val midVal = setStamped.sample(110.0, -50.0) // half radius -> smoothstep(0.5) = 0.5
+        assertEquals(base.sample(110.0, -50.0) + (120.0 - base.sample(110.0, -50.0)) * 0.5, midVal, 1e-6)
+
+        // ADD stamp may exceed [minVal, maxVal], clamped only by physical channel limits
+        val addStamped = base.withStamp(100.0, -50.0, 20.0, 200.0, isAdd = true)
+        assertEquals(atCenterBase + 200.0, addStamped.sampleForChannel(100.0, -50.0, NoiseChannel.HEIGHT), 1e-6)
+        // Very large ADD gets physically clamped at 319.0
+        val capped = base.withStamp(100.0, -50.0, 20.0, 400.0, isAdd = true)
+        assertEquals(319.0, capped.sampleForChannel(100.0, -50.0, NoiseChannel.HEIGHT), 1e-6)
     }
 
     @Test
-    fun `all 25 ideawork action patterns are drawable without self-overlap and have unique signatures`() {
+    fun `noise map enforces 32 stamp limit and auto-tunes wavelength per slot only if not custom scaled`() {
+        var m = NoiseMap.create(7L, -1.0, 1.0)
+        repeat(NoiseMap.MAX_STAMPS) { idx ->
+            m = m.withStamp(idx * 10.0, 0.0, 8.0, 0.5, isAdd = true)
+        }
+        assertEquals(NoiseMap.MAX_STAMPS, m.stamps.size)
+        assertThrows(NoiseMapLimitException::class.java) {
+            m.withStamp(0.0, 0.0, 8.0, 0.5, isAdd = true)
+        }
+
+        val unscaled = NoiseMap.create(1L, -1.0, 1.0).boundToChannel(NoiseChannel.CONTINENTS)
+        assertEquals(NoiseChannel.CONTINENTS.defaultWavelength, unscaled.wavelength, 1e-9)
+        assertEquals(NoiseChannel.CONTINENTS.defaultOctaves, unscaled.octaves)
+
+        val customScaled = NoiseMap.create(1L, -1.0, 1.0).withWavelength(77.0).boundToChannel(NoiseChannel.TEMPERATURE)
+        assertEquals(77.0, customScaled.wavelength, 1e-9)
+        assertEquals(NoiseChannel.TEMPERATURE, customScaled.channelHint)
+    }
+
+    @Test
+    fun `realm blueprint manages 6 channel slots, sea level, sky preset, preview center, and NBT round-trip`() {
+        val empty = RealmBlueprint()
+        assertTrue(empty.isVoid)
+        assertEquals(0.0 to 0.0, empty.previewCenter())
+        assertNull(empty.skyPreset)
+
+        val hMap = NoiseMap.create(11L, 50.0, 130.0).withStamp(40.0, -24.0, 16.0, 95.0, isAdd = false)
+        val tMap = NoiseMap.create(22L, -1.0, 1.0)
+        val bp = empty
+            .withChannel(NoiseChannel.HEIGHT, hMap)
+            .withChannel(NoiseChannel.TEMPERATURE, tMap)
+            .withSeaLevel(-64)
+            .withSkyPreset(RealmSkyPreset.END)
+
+        assertFalse(bp.isVoid)
+        assertEquals(2, bp.mountedCount())
+        assertEquals(1, bp.totalStamps())
+        assertEquals(-64, bp.seaLevel)
+        assertEquals(RealmSkyPreset.END, bp.skyPreset)
+        assertEquals(40.0 to -24.0, bp.previewCenter())
+        assertEquals("H✓ T✓ M· C· E· W·", bp.slotSummary())
+        assertNotEquals(bp.cacheKey(), bp.withSkyPreset(RealmSkyPreset.DAY).cacheKey())
+
+        val cleared = bp.withChannel(NoiseChannel.HEIGHT, null)
+        assertTrue(cleared.isVoid)
+        assertEquals(1, cleared.mountedCount())
+
+        val decoded = RealmBlueprint.fromTag(bp.toTag())
+        assertNotNull(decoded)
+        assertEquals(bp, decoded)
+    }
+
+    @Test
+    fun `noise map preview pixels produce high color contrast across arbitrary value ranges`() {
+        val ranges = listOf(
+            NoiseMap.create(42L, 40.0, 140.0),
+            NoiseMap.create(42L, 0.0, 50.0),
+            NoiseMap.create(42L, 150.0, 250.0),
+            NoiseMap.create(7L, -1.0, 1.0),
+            NoiseMap.create(7L, -1.0, 1.0).boundToChannel(NoiseChannel.TEMPERATURE),
+            NoiseMap.create(7L, -1.0, 1.0).boundToChannel(NoiseChannel.HUMIDITY),
+        )
+        for (map in ranges) {
+            val pixels = NoisePreviewTextureCache.renderNoiseMapPixels(map, 48)
+            assertEquals(48 * 48, pixels.size)
+            val distinctPlotColors = HashSet<Int>()
+            for (py in 1..44) {
+                for (px in 1..44) {
+                    distinctPlotColors.add(pixels[py * 48 + px])
+                }
+            }
+            assertTrue(
+                distinctPlotColors.size >= 16,
+                "Expected rich heatmap contrast (>= 16 distinct colors) for [${map.minVal}, ${map.maxVal}], got ${distinctPlotColors.size}",
+            )
+        }
+    }
+
+    @Test
+    fun `all 18 ideawork and blueprint action patterns are drawable without self-overlap and have unique signatures`() {
         val existingSignatures = listOf(
             "qqadad", "aawewewaqweedeewqawewe", "deewqqa", "aqqweed", "daqqqeeeda",
             "wqqqqwqedwwde", "qwawqwaqewdwewd", "wqaqqqqqeawqwqwqwqwqw", "wdwewawqwqw", "qqqqqdeee",
@@ -110,8 +167,7 @@ class IdeaRealmUnitTest {
         ).toSet()
 
         val newPatterns = listOf(
-            "realm/create" to (HexDir.NORTH_EAST to "qeqewwqw"),
-            "realm/create_noise" to (HexDir.NORTH_EAST to "qeqewwqe"),
+            "realm/create_blueprint" to (HexDir.NORTH_EAST to "qeqewwqe"),
             "realm/teleport" to (HexDir.NORTH_EAST to "qeqeww"),
             "realm/banish" to (HexDir.NORTH_EAST to "qeqewew"),
             "realm/destroy" to (HexDir.NORTH_EAST to "qeqewq"),
@@ -121,20 +177,14 @@ class IdeaRealmUnitTest {
             "realm/materialize_vista" to (HexDir.NORTH_EAST to "qeqewqe"),
             "realm/genesis_noise" to (HexDir.NORTH_EAST to "qeqeweq"),
             "realm/preview_noise" to (HexDir.NORTH_EAST to "qeqewee"),
-            "noise/const" to (HexDir.SOUTH_EAST to "eqeqw"),
-            "noise/y_grad" to (HexDir.SOUTH_EAST to "eqeqww"),
-            "noise/simplex2d" to (HexDir.SOUTH_EAST to "eqeqwq"),
-            "noise/simplex3d" to (HexDir.SOUTH_EAST to "eqeqwe"),
-            "noise/sphere" to (HexDir.SOUTH_EAST to "eqeqwww"),
-            "noise/torus" to (HexDir.SOUTH_EAST to "eqeqwwq"),
-            "noise/add" to (HexDir.SOUTH_EAST to "eqeqwwe"),
-            "noise/mul" to (HexDir.SOUTH_EAST to "eqeqwqw"),
-            "noise/scale" to (HexDir.SOUTH_EAST to "eqeqwqe"),
-            "noise/bias" to (HexDir.SOUTH_EAST to "eqeqwew"),
-            "noise/min" to (HexDir.SOUTH_EAST to "eqeqweq"),
-            "noise/max" to (HexDir.SOUTH_EAST to "eqeqwee"),
-            "noise/clamp" to (HexDir.SOUTH_EAST to "eqeqwwqw"),
-            "noise/warp" to (HexDir.SOUTH_EAST to "eqeqwwew"),
+            "noise/create" to (HexDir.SOUTH_EAST to "eqeqw"),
+            "noise/scale" to (HexDir.SOUTH_EAST to "eqeqww"),
+            "noise/stamp" to (HexDir.SOUTH_EAST to "eqeqwq"),
+            "realm/blueprint" to (HexDir.SOUTH_EAST to "eqeqwe"),
+            "realm/blueprint_void" to (HexDir.SOUTH_EAST to "eqeqwwe"),
+            "realm/blueprint_slot" to (HexDir.SOUTH_EAST to "eqeqwww"),
+            "realm/blueprint_sea" to (HexDir.SOUTH_EAST to "eqeqwwq"),
+            "realm/blueprint_sky" to (HexDir.SOUTH_EAST to "eqeqwqw"),
         )
 
         val seen = HashSet<String>(existingSignatures)
@@ -144,7 +194,6 @@ class IdeaRealmUnitTest {
             assertEquals(sig, parsed.anglesSignature(), "Signature round-trip mismatch for $name")
             assertTrue(seen.add(sig), "Duplicate pattern signature '$sig' on $name")
 
-            // Replay step-by-step with tryAppendDir to guarantee zero self-overlapping strokes
             val replay = HexPattern(dir)
             var currentDir = dir
             for (angle in parsed.angles) {

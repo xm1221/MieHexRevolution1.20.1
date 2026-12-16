@@ -73,7 +73,7 @@ class OpMaterializeVista : SpellAction {
                             (level.getBlockEntity(pos) as? IdeaBlockEntity)?.applyMaterial(state)
                         }
                     } else {
-                        dustCost += RealmPalette.blockRichnessCostDust(state)
+                        dustCost += RealmPalette.REAL_BLOCK_MATERIALIZE_DUST
                         BlockPlacement(targetPos, state)
                     }
                     when {

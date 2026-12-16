@@ -1,0 +1,43 @@
+package cn.xm1221.MieHexRevolution.ideawork.tooltip
+
+import at.petrak.hexcasting.api.item.IotaHolderItem
+import at.petrak.hexcasting.common.lib.hex.HexIotaTypes
+import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseMap
+import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
+import net.minecraft.nbt.Tag
+import net.minecraft.world.inventory.tooltip.TooltipComponent
+import net.minecraft.world.item.ItemStack
+import java.util.Optional
+
+data class NoiseMapTooltipData(val map: NoiseMap) : TooltipComponent
+
+data class RealmBlueprintTooltipData(val blueprint: RealmBlueprint) : TooltipComponent
+
+/**
+ * Inspects [IotaHolderItem] NBT tags (client-safe, no ServerLevel deserialization) and emits
+ * rich preview [TooltipComponent]s for `NoiseMapIota` and `RealmBlueprintIota`.
+ */
+object IotaTooltipExtractor {
+    private const val TYPE_NOISE_MAP = "miehex_revolution:noise_map"
+    private const val TYPE_REALM_BLUEPRINT = "miehex_revolution:realm_blueprint"
+
+    @JvmStatic
+    fun extract(stack: ItemStack): Optional<TooltipComponent> {
+        val holder = stack.item as? IotaHolderItem ?: return Optional.empty()
+        val rawTag = holder.readIotaTag(stack) ?: return Optional.empty()
+        val typeId = rawTag.getString(HexIotaTypes.KEY_TYPE)
+        if (!rawTag.contains(HexIotaTypes.KEY_DATA, Tag.TAG_COMPOUND.toInt())) {
+            return Optional.empty()
+        }
+        val dataTag = rawTag.getCompound(HexIotaTypes.KEY_DATA)
+        return when (typeId) {
+            TYPE_NOISE_MAP -> NoiseMap.fromTag(dataTag)
+                ?.let { Optional.of(NoiseMapTooltipData(it)) }
+                ?: Optional.empty()
+            TYPE_REALM_BLUEPRINT -> RealmBlueprint.fromTag(dataTag)
+                ?.let { Optional.of(RealmBlueprintTooltipData(it)) }
+                ?: Optional.empty()
+            else -> Optional.empty()
+        }
+    }
+}

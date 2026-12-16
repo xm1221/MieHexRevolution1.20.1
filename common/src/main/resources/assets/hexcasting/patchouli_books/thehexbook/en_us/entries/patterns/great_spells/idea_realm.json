@@ -12,21 +12,12 @@
     },
     {
       "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:realm/create",
-      "anchor": "miehex_revolution:realm/create",
-      "input": "num, bool",
+      "op_id": "miehex_revolution:realm/create_blueprint",
+      "anchor": "miehex_revolution:realm/create_blueprint",
+      "input": "blueprint, bool",
       "output": "realm",
       "hex_size": 6,
-      "text": "miehex_revolution.page.realm/create"
-    },
-    {
-      "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:realm/create_noise",
-      "anchor": "miehex_revolution:realm/create_noise",
-      "input": "noise, bool",
-      "output": "realm",
-      "hex_size": 6,
-      "text": "miehex_revolution.page.realm/create_noise"
+      "text": "miehex_revolution.page.realm/create_blueprint"
     }
   ]
 }

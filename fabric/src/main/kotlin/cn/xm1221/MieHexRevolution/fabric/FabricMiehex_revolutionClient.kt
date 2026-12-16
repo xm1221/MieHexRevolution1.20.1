@@ -4,16 +4,28 @@ import cn.xm1221.MieHexRevolution.Miehex_revolution
 import cn.xm1221.MieHexRevolution.Miehex_revolutionClient
 import cn.xm1221.MieHexRevolution.block.idea.client.IdeaBlockEntityRenderer
 import cn.xm1221.MieHexRevolution.client.EngravedItemOverlayRenderer
+import cn.xm1221.MieHexRevolution.client.ideawork.NoiseMapTooltipComponent
+import cn.xm1221.MieHexRevolution.client.ideawork.RealmBlueprintTooltipComponent
 import cn.xm1221.MieHexRevolution.client.pigment.CustomPigmentTextures
+import cn.xm1221.MieHexRevolution.ideawork.tooltip.NoiseMapTooltipData
+import cn.xm1221.MieHexRevolution.ideawork.tooltip.RealmBlueprintTooltipData
 import dev.architectury.registry.ReloadListenerRegistry
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin
+import net.fabricmc.fabric.api.client.rendering.v1.TooltipComponentCallback
 import net.minecraft.server.packs.PackType
 
 object FabricMiehex_revolutionClient : ClientModInitializer {
     override fun onInitializeClient() {
         Miehex_revolutionClient.init()
         IdeaBlockEntityRenderer.register()
+        TooltipComponentCallback.EVENT.register { data ->
+            when (data) {
+                is NoiseMapTooltipData -> NoiseMapTooltipComponent(data)
+                is RealmBlueprintTooltipData -> RealmBlueprintTooltipComponent(data)
+                else -> null
+            }
+        }
         ReloadListenerRegistry.register(
             PackType.CLIENT_RESOURCES,
             CustomPigmentTextures.RELOAD_LISTENER,

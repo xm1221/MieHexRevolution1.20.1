@@ -3,10 +3,15 @@ package cn.xm1221.MieHexRevolution.forge
 import cn.xm1221.MieHexRevolution.Miehex_revolutionClient
 import cn.xm1221.MieHexRevolution.block.idea.client.IdeaBlockEntityRenderer
 import cn.xm1221.MieHexRevolution.client.EngravedItemOverlayRenderer
+import cn.xm1221.MieHexRevolution.client.ideawork.NoiseMapTooltipComponent
+import cn.xm1221.MieHexRevolution.client.ideawork.RealmBlueprintTooltipComponent
 import cn.xm1221.MieHexRevolution.client.pigment.CustomPigmentTextures
+import cn.xm1221.MieHexRevolution.ideawork.tooltip.NoiseMapTooltipData
+import cn.xm1221.MieHexRevolution.ideawork.tooltip.RealmBlueprintTooltipData
 import net.minecraftforge.client.ConfigScreenHandler.ConfigScreenFactory
 import net.minecraftforge.client.event.ModelEvent
 import net.minecraftforge.client.event.RegisterClientReloadListenersEvent
+import net.minecraftforge.client.event.RegisterClientTooltipComponentFactoriesEvent
 import net.minecraftforge.eventbus.api.SubscribeEvent
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent
 import thedarkcolour.kotlinforforge.forge.LOADING_CONTEXT
@@ -19,6 +24,12 @@ object ForgeMiehex_revolutionClient {
         LOADING_CONTEXT.registerExtensionPoint(ConfigScreenFactory::class.java) {
             ConfigScreenFactory { _, parent -> Miehex_revolutionClient.getConfigScreen(parent) }
         }
+    }
+
+    @SubscribeEvent
+    fun onRegisterClientTooltipComponents(event: RegisterClientTooltipComponentFactoriesEvent) {
+        event.register(NoiseMapTooltipData::class.java, ::NoiseMapTooltipComponent)
+        event.register(RealmBlueprintTooltipData::class.java, ::RealmBlueprintTooltipComponent)
     }
 
     @SubscribeEvent

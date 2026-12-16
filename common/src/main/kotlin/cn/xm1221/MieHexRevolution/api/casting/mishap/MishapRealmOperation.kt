@@ -22,7 +22,6 @@ class MishapRealmOperation(
         OPERATION_FAILED,
         NOISE_TOO_COMPLEX,
         VISTA_NOT_FOUND,
-        INVALID_PRESET,
         INFINITE_DISABLED,
     }
 

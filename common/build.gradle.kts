@@ -20,6 +20,7 @@ dependencies {
 
     modApi(libs.mielib.common) { isTransitive = false }
     modApi(libs.ideawork.common) { isTransitive = false }
+    modCompileOnly(libs.inline.fabric) { isTransitive = false }
 
     modApi(libs.clothConfig.common)
 
