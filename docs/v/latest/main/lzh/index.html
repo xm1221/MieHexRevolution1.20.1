@@ -77,7 +77,7 @@
       <ul class="nav navbar-nav navbar-right">
             <li>
     <a
-      href="https://github.com/xm1221/MieHexRevolution1.20.1/tree/bcdfc281354ef27b5762f7fa8784678dab946035"
+      href="https://github.com/xm1221/MieHexRevolution1.20.1/tree/dc0854e6db4e31279018d403478242b6e6aecba8"
         target="_blank"
       class="navbar-link"
       role="button"
@@ -149,7 +149,7 @@
           <li><a href="#items/idea_shard" class="toc-elem spoilered"><img
       title="理念碎片"
       alt="理念碎片"
-      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/bcdfc281354ef27b5762f7fa8784678dab946035/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
+      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/dc0854e6db4e31279018d403478242b6e6aecba8/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
       loading="lazy"
       class="item-texture  texture pixelated"
     > 理念碎片</a></li>
@@ -215,7 +215,7 @@
       src="https://raw.githubusercontent.com/PrismarineJS/minecraft-assets/a14c64362abe4a12c2dfd87f8d1673af9d1b09f4/data/1.20.2/blocks/amethyst_cluster.png"
       loading="lazy"
       class="item-texture  texture pixelated"
-    > 噪聲場代數</a></li>
+    > 噪聲圖與界域藍圖</a></li>
       </ul>
     </details>
     <details class="toc-category">
@@ -364,7 +364,7 @@
     <img
       title="理念碎片"
       alt="理念碎片"
-      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/bcdfc281354ef27b5762f7fa8784678dab946035/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
+      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/dc0854e6db4e31279018d403478242b6e6aecba8/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
       loading="lazy"
       class="item-texture  texture pixelated"
     >理念碎片<a
@@ -385,7 +385,7 @@
     <img
       title="理念碎片"
       alt="理念碎片"
-      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/bcdfc281354ef27b5762f7fa8784678dab946035/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
+      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/dc0854e6db4e31279018d403478242b6e6aecba8/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
       loading="lazy"
       class="item-texture  texture pixelated"
     >
@@ -2024,7 +2024,7 @@
       src="https://raw.githubusercontent.com/PrismarineJS/minecraft-assets/a14c64362abe4a12c2dfd87f8d1673af9d1b09f4/data/1.20.2/blocks/amethyst_cluster.png"
       loading="lazy"
       class="item-texture  texture pixelated"
-    >噪聲場代數<a
+    >噪聲圖與界域藍圖<a
     href="#table-of-contents"
     class="permalink small"
     title="Jump to top"
@@ -2033,11 +2033,11 @@
     class="permalink small"
     title="Permalink"
   ><i class="bi bi-link-45deg"></i></a></h3>
-    <p>不變之空間純量場式（極限六十四節點），得於棧上疊合、扭曲、鉗制，先以<span style="color: #8d6acc">噪聲探影</span>觀之，復化為星島或無垠真維。</p>
+    <p>不變之二維 fBm 噪聲圖可施平滑塑形筆刷，合六道<span style="color: #8d6acc">界域藍圖</span>（0 高度、1 溫、2 濕、3 陸、4 蝕、5 奇）。於談話、法術書或核心懸停，皆可直觀 Inline 熱力圖與三維地形微象。</p>
 <br />
-  <div id="patterns/noise_field@miehex_revolution:noise/const" class="">
-<h4 class="pattern-title">常場之純化 (num → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/const"
+  <div id="patterns/noise_field@miehex_revolution:noise/create" class="">
+<h4 class="pattern-title">噪聲圖之提整 (num, num, num → noise_map)<a
+    href="#patterns/noise_field@miehex_revolution:noise/create"
     class="permalink small"
     title="Permalink"
   ><i class="bi bi-link-45deg"></i></a></h4>
@@ -2088,12 +2088,12 @@
         data-per-world="False"
       >Your browser does not support visualizing patterns. Pattern code: eqeqw</canvas>
   </details>
-      <p>鑄常數純量場。</p>
+      <p>依整數種子與拘束域 [min, max] 鑄二維 Simplex fBm <span style="color: #8d6acc">噪聲圖</span>。</p>
   </div>
 <br />
-  <div id="patterns/noise_field@miehex_revolution:noise/y_grad" class="">
-<h4 class="pattern-title">垂梯度之餾化 (num, num → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/y_grad"
+  <div id="patterns/noise_field@miehex_revolution:noise/scale" class="">
+<h4 class="pattern-title">波長之餾化 (noise_map, num → noise_map)<a
+    href="#patterns/noise_field@miehex_revolution:noise/scale"
     class="permalink small"
     title="Permalink"
   ><i class="bi bi-link-45deg"></i></a></h4>
@@ -2144,12 +2144,12 @@
         data-per-world="False"
       >Your browser does not support visualizing patterns. Pattern code: eqeqww</canvas>
   </details>
-      <p>鑄縱軸梯度場，自 yMin（+1）遞減至 yMax（-1）。</p>
+      <p>明定<span style="color: #8d6acc">噪聲圖</span>之特徵波長；若未明定，裝入藍圖脈位之時自適其常值波長與倍頻。</p>
   </div>
 <br />
-  <div id="patterns/noise_field@miehex_revolution:noise/simplex2d" class="">
-<h4 class="pattern-title">平單純形之餾化 (num, num → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/simplex2d"
+  <div id="patterns/noise_field@miehex_revolution:noise/stamp" class="">
+<h4 class="pattern-title">塑形之提整 (noise_map, vector, num, num, bool → noise_map)<a
+    href="#patterns/noise_field@miehex_revolution:noise/stamp"
     class="permalink small"
     title="Permalink"
   ><i class="bi bi-link-45deg"></i></a></h4>
@@ -2200,12 +2200,12 @@
         data-per-world="False"
       >Your browser does not support visualizing patterns. Pattern code: eqeqwq</canvas>
   </details>
-      <p>依種子與頻率鑄二維 Simplex 噪聲場。</p>
+      <p>於 XZ 置平滑定點筆刷（上限三十二）：<span style="color: #8d6acc">false</span> 為設平，<span style="color: #8d6acc">true</span> 為增減。</p>
   </div>
 <br />
-  <div id="patterns/noise_field@miehex_revolution:noise/simplex3d" class="">
-<h4 class="pattern-title">立單純形之餾化 (num, num → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/simplex3d"
+  <div id="patterns/noise_field@miehex_revolution:realm/blueprint" class="">
+<h4 class="pattern-title">空藍圖之精思 (→ blueprint)<a
+    href="#patterns/noise_field@miehex_revolution:realm/blueprint"
     class="permalink small"
     title="Permalink"
   ><i class="bi bi-link-45deg"></i></a></h4>
@@ -2256,124 +2256,12 @@
         data-per-world="False"
       >Your browser does not support visualizing patterns. Pattern code: eqeqwe</canvas>
   </details>
-      <p>依種子與頻率鑄三維 Simplex 噪聲場。</p>
+      <p>新建空六道<span style="color: #8d6acc">界域藍圖</span>。</p>
   </div>
 <br />
-  <div id="patterns/noise_field@miehex_revolution:noise/sphere" class="">
-<h4 class="pattern-title">球距場之餾化 (vector, num → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/sphere"
-    class="permalink small"
-    title="Permalink"
-  ><i class="bi bi-link-45deg"></i></a></h4>
-  <details class="details-collapsible">
-    <summary class="collapse-details collapse-spell"></summary>
-    <div class="dropdown spell-settings-dropdown">
-      <span
-        href=""
-        class="dropdown-toggle spell-settings-toggle"
-        data-toggle="dropdown"
-        role="button"
-        aria-haspopup="true"
-        aria-expanded="false"
-      >
-        <i class="bi bi-gear-fill"></i>
-      </span>
-      <ul class="dropdown-menu">
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Renders</a>
-          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
-        </li>
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Palettes</a>
-          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
-        </li>
-      </ul>
-    </div>
-      <canvas
-        class="spell-viz"
-        width="216"
-        height="216"
-        data-string="eqeqwww"
-        data-start="south_east"
-        data-per-world="False"
-      >Your browser does not support visualizing patterns. Pattern code: eqeqwww</canvas>
-  </details>
-      <p>鑄以向徑為心、給定半徑之球形有向距離場。</p>
-  </div>
-<br />
-  <div id="patterns/noise_field@miehex_revolution:noise/torus" class="">
-<h4 class="pattern-title">環距場之提整 (vector, num, num → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/torus"
-    class="permalink small"
-    title="Permalink"
-  ><i class="bi bi-link-45deg"></i></a></h4>
-  <details class="details-collapsible">
-    <summary class="collapse-details collapse-spell"></summary>
-    <div class="dropdown spell-settings-dropdown">
-      <span
-        href=""
-        class="dropdown-toggle spell-settings-toggle"
-        data-toggle="dropdown"
-        role="button"
-        aria-haspopup="true"
-        aria-expanded="false"
-      >
-        <i class="bi bi-gear-fill"></i>
-      </span>
-      <ul class="dropdown-menu">
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Renders</a>
-          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
-        </li>
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Palettes</a>
-          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
-        </li>
-      </ul>
-    </div>
-      <canvas
-        class="spell-viz"
-        width="216"
-        height="216"
-        data-string="eqeqwwq"
-        data-start="south_east"
-        data-per-world="False"
-      >Your browser does not support visualizing patterns. Pattern code: eqeqwwq</canvas>
-  </details>
-      <p>鑄給定主徑與管徑之環形有向距離場。</p>
-  </div>
-<br />
-  <div id="patterns/noise_field@miehex_revolution:noise/add" class="">
-<h4 class="pattern-title">場和之餾化 (noise, noise → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/add"
+  <div id="patterns/noise_field@miehex_revolution:realm/blueprint_void" class="">
+<h4 class="pattern-title">虛空藍圖之精思 (→ blueprint)<a
+    href="#patterns/noise_field@miehex_revolution:realm/blueprint_void"
     class="permalink small"
     title="Permalink"
   ><i class="bi bi-link-45deg"></i></a></h4>
@@ -2424,12 +2312,124 @@
         data-per-world="False"
       >Your browser does not support visualizing patterns. Pattern code: eqeqwwe</canvas>
   </details>
-      <p>逐點相加二噪聲場。</p>
+      <p>新建顯標虛空之<span style="color: #8d6acc">界域藍圖</span>。</p>
   </div>
 <br />
-  <div id="patterns/noise_field@miehex_revolution:noise/mul" class="">
-<h4 class="pattern-title">場積之餾化 (noise, noise → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/mul"
+  <div id="patterns/noise_field@miehex_revolution:realm/blueprint_slot" class="">
+<h4 class="pattern-title">通道裝配之提整 (blueprint, num, noise_map | null → blueprint)<a
+    href="#patterns/noise_field@miehex_revolution:realm/blueprint_slot"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Renders</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Palettes</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="eqeqwww"
+        data-start="south_east"
+        data-per-world="False"
+      >Your browser does not support visualizing patterns. Pattern code: eqeqwww</canvas>
+  </details>
+      <p>裝<span style="color: #8d6acc">噪聲圖</span>於藍圖脈位 <span style="color: #8d6acc">0–5</span>，或傳 <span style="color: #8d6acc">Null</span> 撤去之以復歸主世常道。</p>
+  </div>
+<br />
+  <div id="patterns/noise_field@miehex_revolution:realm/blueprint_sea" class="">
+<h4 class="pattern-title">海平面之餾化 (blueprint, num → blueprint)<a
+    href="#patterns/noise_field@miehex_revolution:realm/blueprint_sea"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Renders</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Palettes</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="eqeqwwq"
+        data-start="south_east"
+        data-per-world="False"
+      >Your browser does not support visualizing patterns. Pattern code: eqeqwwq</canvas>
+  </details>
+      <p>定<span style="color: #8d6acc">界域藍圖</span>之海面高度（<span style="color: #8d6acc">-64..319</span>）；設 <span style="color: #8d6acc">-64</span> 則無海成燥界。</p>
+  </div>
+<br />
+  <div id="patterns/noise_field@miehex_revolution:realm/blueprint_sky" class="">
+<h4 class="pattern-title">天穹之餾化 (blueprint, num | null → blueprint)<a
+    href="#patterns/noise_field@miehex_revolution:realm/blueprint_sky"
     class="permalink small"
     title="Permalink"
   ><i class="bi bi-link-45deg"></i></a></h4>
@@ -2480,343 +2480,7 @@
         data-per-world="False"
       >Your browser does not support visualizing patterns. Pattern code: eqeqwqw</canvas>
   </details>
-      <p>逐點相乘二噪聲場。</p>
-  </div>
-<br />
-  <div id="patterns/noise_field@miehex_revolution:noise/scale" class="">
-<h4 class="pattern-title">場倍之餾化 (noise, num → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/scale"
-    class="permalink small"
-    title="Permalink"
-  ><i class="bi bi-link-45deg"></i></a></h4>
-  <details class="details-collapsible">
-    <summary class="collapse-details collapse-spell"></summary>
-    <div class="dropdown spell-settings-dropdown">
-      <span
-        href=""
-        class="dropdown-toggle spell-settings-toggle"
-        data-toggle="dropdown"
-        role="button"
-        aria-haspopup="true"
-        aria-expanded="false"
-      >
-        <i class="bi bi-gear-fill"></i>
-      </span>
-      <ul class="dropdown-menu">
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Renders</a>
-          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
-        </li>
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Palettes</a>
-          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
-        </li>
-      </ul>
-    </div>
-      <canvas
-        class="spell-viz"
-        width="216"
-        height="216"
-        data-string="eqeqwqe"
-        data-start="south_east"
-        data-per-world="False"
-      >Your browser does not support visualizing patterns. Pattern code: eqeqwqe</canvas>
-  </details>
-      <p>以純數倍乘噪聲場。</p>
-  </div>
-<br />
-  <div id="patterns/noise_field@miehex_revolution:noise/bias" class="">
-<h4 class="pattern-title">場偏之餾化 (noise, num → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/bias"
-    class="permalink small"
-    title="Permalink"
-  ><i class="bi bi-link-45deg"></i></a></h4>
-  <details class="details-collapsible">
-    <summary class="collapse-details collapse-spell"></summary>
-    <div class="dropdown spell-settings-dropdown">
-      <span
-        href=""
-        class="dropdown-toggle spell-settings-toggle"
-        data-toggle="dropdown"
-        role="button"
-        aria-haspopup="true"
-        aria-expanded="false"
-      >
-        <i class="bi bi-gear-fill"></i>
-      </span>
-      <ul class="dropdown-menu">
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Renders</a>
-          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
-        </li>
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Palettes</a>
-          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
-        </li>
-      </ul>
-    </div>
-      <canvas
-        class="spell-viz"
-        width="216"
-        height="216"
-        data-string="eqeqwew"
-        data-start="south_east"
-        data-per-world="False"
-      >Your browser does not support visualizing patterns. Pattern code: eqeqwew</canvas>
-  </details>
-      <p>為噪聲場加純數偏置。</p>
-  </div>
-<br />
-  <div id="patterns/noise_field@miehex_revolution:noise/min" class="">
-<h4 class="pattern-title">場交之餾化 (noise, noise → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/min"
-    class="permalink small"
-    title="Permalink"
-  ><i class="bi bi-link-45deg"></i></a></h4>
-  <details class="details-collapsible">
-    <summary class="collapse-details collapse-spell"></summary>
-    <div class="dropdown spell-settings-dropdown">
-      <span
-        href=""
-        class="dropdown-toggle spell-settings-toggle"
-        data-toggle="dropdown"
-        role="button"
-        aria-haspopup="true"
-        aria-expanded="false"
-      >
-        <i class="bi bi-gear-fill"></i>
-      </span>
-      <ul class="dropdown-menu">
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Renders</a>
-          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
-        </li>
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Palettes</a>
-          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
-        </li>
-      </ul>
-    </div>
-      <canvas
-        class="spell-viz"
-        width="216"
-        height="216"
-        data-string="eqeqweq"
-        data-start="south_east"
-        data-per-world="False"
-      >Your browser does not support visualizing patterns. Pattern code: eqeqweq</canvas>
-  </details>
-      <p>取二噪聲場逐點之較小值（求交）。</p>
-  </div>
-<br />
-  <div id="patterns/noise_field@miehex_revolution:noise/max" class="">
-<h4 class="pattern-title">場並之餾化 (noise, noise → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/max"
-    class="permalink small"
-    title="Permalink"
-  ><i class="bi bi-link-45deg"></i></a></h4>
-  <details class="details-collapsible">
-    <summary class="collapse-details collapse-spell"></summary>
-    <div class="dropdown spell-settings-dropdown">
-      <span
-        href=""
-        class="dropdown-toggle spell-settings-toggle"
-        data-toggle="dropdown"
-        role="button"
-        aria-haspopup="true"
-        aria-expanded="false"
-      >
-        <i class="bi bi-gear-fill"></i>
-      </span>
-      <ul class="dropdown-menu">
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Renders</a>
-          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
-        </li>
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Palettes</a>
-          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
-        </li>
-      </ul>
-    </div>
-      <canvas
-        class="spell-viz"
-        width="216"
-        height="216"
-        data-string="eqeqwee"
-        data-start="south_east"
-        data-per-world="False"
-      >Your browser does not support visualizing patterns. Pattern code: eqeqwee</canvas>
-  </details>
-      <p>取二噪聲場逐點之較大值（求並）。</p>
-  </div>
-<br />
-  <div id="patterns/noise_field@miehex_revolution:noise/clamp" class="">
-<h4 class="pattern-title">場鉗之提整 (noise, num, num → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/clamp"
-    class="permalink small"
-    title="Permalink"
-  ><i class="bi bi-link-45deg"></i></a></h4>
-  <details class="details-collapsible">
-    <summary class="collapse-details collapse-spell"></summary>
-    <div class="dropdown spell-settings-dropdown">
-      <span
-        href=""
-        class="dropdown-toggle spell-settings-toggle"
-        data-toggle="dropdown"
-        role="button"
-        aria-haspopup="true"
-        aria-expanded="false"
-      >
-        <i class="bi bi-gear-fill"></i>
-      </span>
-      <ul class="dropdown-menu">
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Renders</a>
-          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
-        </li>
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Palettes</a>
-          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
-        </li>
-      </ul>
-    </div>
-      <canvas
-        class="spell-viz"
-        width="216"
-        height="216"
-        data-string="eqeqwwqw"
-        data-start="south_east"
-        data-per-world="False"
-      >Your browser does not support visualizing patterns. Pattern code: eqeqwwqw</canvas>
-  </details>
-      <p>鉗制噪聲場之值於二界之間。</p>
-  </div>
-<br />
-  <div id="patterns/noise_field@miehex_revolution:noise/warp" class="">
-<h4 class="pattern-title">域扭之提整 (noise, noise, num → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/warp"
-    class="permalink small"
-    title="Permalink"
-  ><i class="bi bi-link-45deg"></i></a></h4>
-  <details class="details-collapsible">
-    <summary class="collapse-details collapse-spell"></summary>
-    <div class="dropdown spell-settings-dropdown">
-      <span
-        href=""
-        class="dropdown-toggle spell-settings-toggle"
-        data-toggle="dropdown"
-        role="button"
-        aria-haspopup="true"
-        aria-expanded="false"
-      >
-        <i class="bi bi-gear-fill"></i>
-      </span>
-      <ul class="dropdown-menu">
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Renders</a>
-          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
-        </li>
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Palettes</a>
-          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
-        </li>
-      </ul>
-    </div>
-      <canvas
-        class="spell-viz"
-        width="216"
-        height="216"
-        data-string="eqeqwwew"
-        data-start="south_east"
-        data-per-world="False"
-      >Your browser does not support visualizing patterns. Pattern code: eqeqwwew</canvas>
-  </details>
-      <p>以次場乘給定強度，扭曲首場之採樣坐標。</p>
+      <p>定<span style="color: #8d6acc">界域藍圖</span>之天穹象（<span style="color: #8d6acc">0</span> 晝、<span style="color: #8d6acc">1</span> 暮、<span style="color: #8d6acc">2</span> 夜、<span style="color: #8d6acc">3</span> 終界、<span style="color: #8d6acc">4</span> 幽冥），傳 <span style="color: #8d6acc">Null</span> 則從副手或常制。</p>
   </div>
 <br />
 </div>
@@ -5596,11 +5260,11 @@
         data-per-world="False"
       >Your browser does not support visualizing patterns. Pattern code: qeqewqe</canvas>
   </details>
-      <p>編<span style="color: #8d6acc">全息造景拓片</span>為三階藍圖而次第化實。傳 <span style="color: #8d6acc">true</span> 則悉用偽貌之<span style="color: #8d6acc">理念方塊</span>；傳 <span style="color: #8d6acc">false</span> 則復現真塊（媒質視塊之珍貴而計）。</p>
+      <p>編<span style="color: #8d6acc">全息造景拓片</span>為三階藍圖而次第化實。傳 <span style="color: #8d6acc">true</span> 則悉用偽貌之<span style="color: #8d6acc">理念方塊</span>；傳 <span style="color: #8d6acc">false</span> 則以定額高媒質復現真塊。</p>
   </div>
 <br />
   <div id="patterns/spells/idea_realm_ops@miehex_revolution:realm/genesis_noise" class="">
-<h4 class="pattern-title">噪聲塑地 (noise, vector, num →)<a
+<h4 class="pattern-title">噪聲塑地 (noise_map, vector, num →)<a
     href="#patterns/spells/idea_realm_ops@miehex_revolution:realm/genesis_noise"
     class="permalink small"
     title="Permalink"
@@ -5652,11 +5316,11 @@
         data-per-world="False"
       >Your browser does not support visualizing patterns. Pattern code: qeqeweq</canvas>
   </details>
-      <p>於半徑 <span style="color: #8d6acc">3–40</span> 之球域內求<span style="color: #8d6acc">噪聲場</span>之值，分芯與表二階化生實地。</p>
+      <p>於半徑 <span style="color: #8d6acc">3–40</span> 之圓域內依真世 XZ 坐標求<span style="color: #8d6acc">噪聲圖</span>之值，分芯與表二階化生實地。</p>
   </div>
 <br />
   <div id="patterns/spells/idea_realm_ops@miehex_revolution:realm/preview_noise" class="">
-<h4 class="pattern-title">噪聲探影 (noise, vector, num, num → render)<a
+<h4 class="pattern-title">噪聲探影 (noise_map | blueprint, vector, num, num → render)<a
     href="#patterns/spells/idea_realm_ops@miehex_revolution:realm/preview_noise"
     class="permalink small"
     title="Permalink"
@@ -5708,7 +5372,7 @@
         data-per-world="False"
       >Your browser does not support visualizing patterns. Pattern code: qeqewee</canvas>
   </details>
-      <p>採 16×16 網格探<span style="color: #8d6acc">噪聲場</span>之表層，繪作<span style="color: #8d6acc">造景</span> iota，俾創世之先得以預觀其形。</p>
+      <p>依真世 XZ 坐標採 16×16 網格探<span style="color: #8d6acc">噪聲圖</span>抑<span style="color: #8d6acc">界域藍圖</span>之形，繪作<span style="color: #8d6acc">造景</span> iota，俾創世之先得以預觀。</p>
   </div>
 <br />
     </div>
@@ -5828,67 +5492,11 @@
     class="permalink small"
     title="Permalink"
   ><i class="bi bi-link-45deg"></i></a></h3>
-    <p>假 IdeaWork 動維之機，合咒法學染色劑與空間諸場，既啟迪之咒法師乃可真闢私域抑或無垠之界。副手所執種物，定天地之材與象；材愈珍貴豐饒，所需媒質亦愈巨。</p>
+    <p>假 IdeaWork 動維之機，合咒法學染色劑與六道噪聲圖藍圖，既啟迪之咒法師乃可施「開天」之術，實闢私域抑或無垠之界，悉遵主世多群系地表常法。</p>
 <br />
-  <div id="patterns/great_spells/idea_realm@miehex_revolution:realm/create" class="">
-<h4 class="pattern-title">闢理念界 (num, bool → realm)<a
-    href="#patterns/great_spells/idea_realm@miehex_revolution:realm/create"
-    class="permalink small"
-    title="Permalink"
-  ><i class="bi bi-link-45deg"></i></a></h4>
-  <details class="details-collapsible">
-    <summary class="collapse-details collapse-spell"></summary>
-    <div class="dropdown spell-settings-dropdown">
-      <span
-        href=""
-        class="dropdown-toggle spell-settings-toggle"
-        data-toggle="dropdown"
-        role="button"
-        aria-haspopup="true"
-        aria-expanded="false"
-      >
-        <i class="bi bi-gear-fill"></i>
-      </span>
-      <ul class="dropdown-menu">
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Renders</a>
-          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
-        </li>
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Palettes</a>
-          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
-        </li>
-      </ul>
-    </div>
-      <canvas
-        class="spell-viz"
-        width="216"
-        height="216"
-        data-string="qeqewwqw"
-        data-start="north_east"
-        data-per-world="False"
-      >Your browser does not support visualizing patterns. Pattern code: qeqewwqw</canvas>
-  </details>
-      <p>卓異之玄術。依預設 <span style="color: #8d6acc">0–4</span>（0 虛空、1 平原、2 主世、3 幽冥、4 終界）與暫久布爾闢私有界域，返<span style="color: #8d6acc">理念界域</span> iota。以己之染色劑染穹蒼，並藉副手種物定氣象。</p>
-  </div>
-<br />
-  <div id="patterns/great_spells/idea_realm@miehex_revolution:realm/create_noise" class="">
-<h4 class="pattern-title">肇造無垠之境 (noise, bool → realm)<a
-    href="#patterns/great_spells/idea_realm@miehex_revolution:realm/create_noise"
+  <div id="patterns/great_spells/idea_realm@miehex_revolution:realm/create_blueprint" class="">
+<h4 class="pattern-title">開天 (blueprint, bool → realm)<a
+    href="#patterns/great_spells/idea_realm@miehex_revolution:realm/create_blueprint"
     class="permalink small"
     title="Permalink"
   ><i class="bi bi-link-45deg"></i></a></h4>
@@ -5939,7 +5547,7 @@
         data-per-world="False"
       >Your browser does not support visualizing patterns. Pattern code: qeqewwqe</canvas>
   </details>
-      <p>卓異之玄術。徑以<span style="color: #8d6acc">噪聲場</span> iota 為密度函數，肇建無垠數學之維度，色材從染色劑與副手種物。媒質之耗，隨節點方冪及材之珍貴而倍增。</p>
+      <p>卓異之玄術。組<span style="color: #8d6acc">界域藍圖</span> iota 開天闢地，化為無垠主世群系之維（若缺高度之脈或標為虛空，則退為虛空之境）。地表材質恆從主世常法，不為副手所持所惑，並依藍圖顯定之海面與穹蒼。</p>
   </div>
 <br />
     </div>

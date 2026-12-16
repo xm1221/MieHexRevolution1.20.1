@@ -77,7 +77,7 @@
       <ul class="nav navbar-nav navbar-right">
             <li>
     <a
-      href="https://github.com/xm1221/MieHexRevolution1.20.1/tree/bcdfc281354ef27b5762f7fa8784678dab946035"
+      href="https://github.com/xm1221/MieHexRevolution1.20.1/tree/dc0854e6db4e31279018d403478242b6e6aecba8"
         target="_blank"
       class="navbar-link"
       role="button"
@@ -149,7 +149,7 @@
           <li><a href="#items/idea_shard" class="toc-elem spoilered"><img
       title="Idea Shard"
       alt="Idea Shard"
-      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/bcdfc281354ef27b5762f7fa8784678dab946035/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
+      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/dc0854e6db4e31279018d403478242b6e6aecba8/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
       loading="lazy"
       class="item-texture  texture pixelated"
     > Idea Shard</a></li>
@@ -215,7 +215,7 @@
       src="https://raw.githubusercontent.com/PrismarineJS/minecraft-assets/a14c64362abe4a12c2dfd87f8d1673af9d1b09f4/data/1.20.2/blocks/amethyst_cluster.png"
       loading="lazy"
       class="item-texture  texture pixelated"
-    > Noise Field Algebra</a></li>
+    > Noise Maps &amp; Realm Blueprints</a></li>
       </ul>
     </details>
     <details class="toc-category">
@@ -364,7 +364,7 @@
     <img
       title="Idea Shard"
       alt="Idea Shard"
-      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/bcdfc281354ef27b5762f7fa8784678dab946035/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
+      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/dc0854e6db4e31279018d403478242b6e6aecba8/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
       loading="lazy"
       class="item-texture  texture pixelated"
     >Idea Shard<a
@@ -385,7 +385,7 @@
     <img
       title="Idea Shard"
       alt="Idea Shard"
-      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/bcdfc281354ef27b5762f7fa8784678dab946035/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
+      src="https://raw.githubusercontent.com/xm1221/MieHexRevolution1.20.1/dc0854e6db4e31279018d403478242b6e6aecba8/common/src/main/resources/assets/miehex_revolution/textures/item/idea_shard.png"
       loading="lazy"
       class="item-texture  texture pixelated"
     >
@@ -2024,7 +2024,7 @@
       src="https://raw.githubusercontent.com/PrismarineJS/minecraft-assets/a14c64362abe4a12c2dfd87f8d1673af9d1b09f4/data/1.20.2/blocks/amethyst_cluster.png"
       loading="lazy"
       class="item-texture  texture pixelated"
-    >Noise Field Algebra<a
+    >Noise Maps &amp; Realm Blueprints<a
     href="#table-of-contents"
     class="permalink small"
     title="Jump to top"
@@ -2033,11 +2033,11 @@
     class="permalink small"
     title="Permalink"
   ><i class="bi bi-link-45deg"></i></a></h3>
-    <p>Immutable spatial scalar fields (up to 64 nodes) can be composed on the stack, previewed via <span style="color: #8d6acc">Noise Surveyor</span>, and materialized into islands or infinite dimensions.</p>
+    <p>Immutable 2D fBm noise maps with smoothstep stamps assemble into 6-channel <span style="color: #8d6acc">Realm Blueprints</span> (0 Height, 1 Temp, 2 Humidity, 3 Continents, 4 Erosion, 5 Weirdness). Both render live Inline thumbnails and hover previews before genesis.</p>
 <br />
-  <div id="patterns/noise_field@miehex_revolution:noise/const" class="">
-<h4 class="pattern-title">Constant Field&#39;s Purification (num → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/const"
+  <div id="patterns/noise_field@miehex_revolution:noise/create" class="">
+<h4 class="pattern-title">Noise Map&#39;s Exaltation (num, num, num → noise_map)<a
+    href="#patterns/noise_field@miehex_revolution:noise/create"
     class="permalink small"
     title="Permalink"
   ><i class="bi bi-link-45deg"></i></a></h4>
@@ -2088,12 +2088,12 @@
         data-per-world="False"
       >Your browser does not support visualizing patterns. Pattern code: eqeqw</canvas>
   </details>
-      <p>Creates a constant scalar field.</p>
+      <p>Creates a 2D Simplex fBm <span style="color: #8d6acc">Noise Map</span> from integer seed and value range [min, max].</p>
   </div>
 <br />
-  <div id="patterns/noise_field@miehex_revolution:noise/y_grad" class="">
-<h4 class="pattern-title">Altitude Gradient&#39;s Distillation (num, num → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/y_grad"
+  <div id="patterns/noise_field@miehex_revolution:noise/scale" class="">
+<h4 class="pattern-title">Wavelength&#39;s Distillation (noise_map, num → noise_map)<a
+    href="#patterns/noise_field@miehex_revolution:noise/scale"
     class="permalink small"
     title="Permalink"
   ><i class="bi bi-link-45deg"></i></a></h4>
@@ -2144,12 +2144,12 @@
         data-per-world="False"
       >Your browser does not support visualizing patterns. Pattern code: eqeqww</canvas>
   </details>
-      <p>Creates a vertical gradient mapping yMin to +1 and yMax to -1.</p>
+      <p>Overrides the characteristic feature wavelength of a <span style="color: #8d6acc">Noise Map</span> (otherwise auto-tuned when bound to a blueprint slot).</p>
   </div>
 <br />
-  <div id="patterns/noise_field@miehex_revolution:noise/simplex2d" class="">
-<h4 class="pattern-title">Planar Simplex&#39;s Distillation (num, num → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/simplex2d"
+  <div id="patterns/noise_field@miehex_revolution:noise/stamp" class="">
+<h4 class="pattern-title">Terrain Stamp&#39;s Exaltation (noise_map, vector, num, num, bool → noise_map)<a
+    href="#patterns/noise_field@miehex_revolution:noise/stamp"
     class="permalink small"
     title="Permalink"
   ><i class="bi bi-link-45deg"></i></a></h4>
@@ -2200,12 +2200,12 @@
         data-per-world="False"
       >Your browser does not support visualizing patterns. Pattern code: eqeqwq</canvas>
   </details>
-      <p>Creates a 2D Simplex noise field from seed and frequency.</p>
+      <p>Appends a smoothstep radial brush (up to 32 per map) at XZ with radius and target/delta value (false = SET, true = ADD).</p>
   </div>
 <br />
-  <div id="patterns/noise_field@miehex_revolution:noise/simplex3d" class="">
-<h4 class="pattern-title">Volumetric Simplex&#39;s Distillation (num, num → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/simplex3d"
+  <div id="patterns/noise_field@miehex_revolution:realm/blueprint" class="">
+<h4 class="pattern-title">Empty Blueprint&#39;s Reflection (→ blueprint)<a
+    href="#patterns/noise_field@miehex_revolution:realm/blueprint"
     class="permalink small"
     title="Permalink"
   ><i class="bi bi-link-45deg"></i></a></h4>
@@ -2256,124 +2256,12 @@
         data-per-world="False"
       >Your browser does not support visualizing patterns. Pattern code: eqeqwe</canvas>
   </details>
-      <p>Creates a 3D Simplex noise field from seed and frequency.</p>
+      <p>Creates an empty 6-channel <span style="color: #8d6acc">Realm Blueprint</span>.</p>
   </div>
 <br />
-  <div id="patterns/noise_field@miehex_revolution:noise/sphere" class="">
-<h4 class="pattern-title">Sphere Field&#39;s Distillation (vector, num → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/sphere"
-    class="permalink small"
-    title="Permalink"
-  ><i class="bi bi-link-45deg"></i></a></h4>
-  <details class="details-collapsible">
-    <summary class="collapse-details collapse-spell"></summary>
-    <div class="dropdown spell-settings-dropdown">
-      <span
-        href=""
-        class="dropdown-toggle spell-settings-toggle"
-        data-toggle="dropdown"
-        role="button"
-        aria-haspopup="true"
-        aria-expanded="false"
-      >
-        <i class="bi bi-gear-fill"></i>
-      </span>
-      <ul class="dropdown-menu">
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Renders</a>
-          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
-        </li>
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Palettes</a>
-          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
-        </li>
-      </ul>
-    </div>
-      <canvas
-        class="spell-viz"
-        width="216"
-        height="216"
-        data-string="eqeqwww"
-        data-start="south_east"
-        data-per-world="False"
-      >Your browser does not support visualizing patterns. Pattern code: eqeqwww</canvas>
-  </details>
-      <p>Creates a signed distance sphere field centered at vector with radius.</p>
-  </div>
-<br />
-  <div id="patterns/noise_field@miehex_revolution:noise/torus" class="">
-<h4 class="pattern-title">Torus Field&#39;s Exaltation (vector, num, num → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/torus"
-    class="permalink small"
-    title="Permalink"
-  ><i class="bi bi-link-45deg"></i></a></h4>
-  <details class="details-collapsible">
-    <summary class="collapse-details collapse-spell"></summary>
-    <div class="dropdown spell-settings-dropdown">
-      <span
-        href=""
-        class="dropdown-toggle spell-settings-toggle"
-        data-toggle="dropdown"
-        role="button"
-        aria-haspopup="true"
-        aria-expanded="false"
-      >
-        <i class="bi bi-gear-fill"></i>
-      </span>
-      <ul class="dropdown-menu">
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Renders</a>
-          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
-        </li>
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Palettes</a>
-          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
-        </li>
-      </ul>
-    </div>
-      <canvas
-        class="spell-viz"
-        width="216"
-        height="216"
-        data-string="eqeqwwq"
-        data-start="south_east"
-        data-per-world="False"
-      >Your browser does not support visualizing patterns. Pattern code: eqeqwwq</canvas>
-  </details>
-      <p>Creates a signed distance torus field with major and minor radii.</p>
-  </div>
-<br />
-  <div id="patterns/noise_field@miehex_revolution:noise/add" class="">
-<h4 class="pattern-title">Field Sum&#39;s Distillation (noise, noise → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/add"
+  <div id="patterns/noise_field@miehex_revolution:realm/blueprint_void" class="">
+<h4 class="pattern-title">Void Blueprint&#39;s Reflection (→ blueprint)<a
+    href="#patterns/noise_field@miehex_revolution:realm/blueprint_void"
     class="permalink small"
     title="Permalink"
   ><i class="bi bi-link-45deg"></i></a></h4>
@@ -2424,12 +2312,124 @@
         data-per-world="False"
       >Your browser does not support visualizing patterns. Pattern code: eqeqwwe</canvas>
   </details>
-      <p>Adds two noise fields pointwise.</p>
+      <p>Creates a <span style="color: #8d6acc">Realm Blueprint</span> explicitly marked for void dimension fallback.</p>
   </div>
 <br />
-  <div id="patterns/noise_field@miehex_revolution:noise/mul" class="">
-<h4 class="pattern-title">Field Product&#39;s Distillation (noise, noise → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/mul"
+  <div id="patterns/noise_field@miehex_revolution:realm/blueprint_slot" class="">
+<h4 class="pattern-title">Channel Assembly&#39;s Exaltation (blueprint, num, noise_map | null → blueprint)<a
+    href="#patterns/noise_field@miehex_revolution:realm/blueprint_slot"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Renders</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Palettes</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="eqeqwww"
+        data-start="south_east"
+        data-per-world="False"
+      >Your browser does not support visualizing patterns. Pattern code: eqeqwww</canvas>
+  </details>
+      <p>Binds a <span style="color: #8d6acc">Noise Map</span> into blueprint slot <span style="color: #8d6acc">0–5</span> (automatically tuning default wavelength/octaves if unscaled), or clears it with <span style="color: #8d6acc">Null</span>.</p>
+  </div>
+<br />
+  <div id="patterns/noise_field@miehex_revolution:realm/blueprint_sea" class="">
+<h4 class="pattern-title">Sea Level&#39;s Distillation (blueprint, num → blueprint)<a
+    href="#patterns/noise_field@miehex_revolution:realm/blueprint_sea"
+    class="permalink small"
+    title="Permalink"
+  ><i class="bi bi-link-45deg"></i></a></h4>
+  <details class="details-collapsible">
+    <summary class="collapse-details collapse-spell"></summary>
+    <div class="dropdown spell-settings-dropdown">
+      <span
+        href=""
+        class="dropdown-toggle spell-settings-toggle"
+        data-toggle="dropdown"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+      >
+        <i class="bi bi-gear-fill"></i>
+      </span>
+      <ul class="dropdown-menu">
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Renders</a>
+          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
+        </li>
+        <li class="dropdown-submenu">
+          <a
+            href=""
+            class="dropdown-toggle"
+            data-toggle="dropdown"
+            role="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >Palettes</a>
+          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
+        </li>
+      </ul>
+    </div>
+      <canvas
+        class="spell-viz"
+        width="216"
+        height="216"
+        data-string="eqeqwwq"
+        data-start="south_east"
+        data-per-world="False"
+      >Your browser does not support visualizing patterns. Pattern code: eqeqwwq</canvas>
+  </details>
+      <p>Sets the sea level (<span style="color: #8d6acc">-64..319</span>) on a <span style="color: #8d6acc">Realm Blueprint</span>; passing <span style="color: #8d6acc">-64</span> disables oceans for a dry world.</p>
+  </div>
+<br />
+  <div id="patterns/noise_field@miehex_revolution:realm/blueprint_sky" class="">
+<h4 class="pattern-title">Firmament&#39;s Distillation (blueprint, num | null → blueprint)<a
+    href="#patterns/noise_field@miehex_revolution:realm/blueprint_sky"
     class="permalink small"
     title="Permalink"
   ><i class="bi bi-link-45deg"></i></a></h4>
@@ -2480,343 +2480,7 @@
         data-per-world="False"
       >Your browser does not support visualizing patterns. Pattern code: eqeqwqw</canvas>
   </details>
-      <p>Multiplies two noise fields pointwise.</p>
-  </div>
-<br />
-  <div id="patterns/noise_field@miehex_revolution:noise/scale" class="">
-<h4 class="pattern-title">Field Scaling&#39;s Distillation (noise, num → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/scale"
-    class="permalink small"
-    title="Permalink"
-  ><i class="bi bi-link-45deg"></i></a></h4>
-  <details class="details-collapsible">
-    <summary class="collapse-details collapse-spell"></summary>
-    <div class="dropdown spell-settings-dropdown">
-      <span
-        href=""
-        class="dropdown-toggle spell-settings-toggle"
-        data-toggle="dropdown"
-        role="button"
-        aria-haspopup="true"
-        aria-expanded="false"
-      >
-        <i class="bi bi-gear-fill"></i>
-      </span>
-      <ul class="dropdown-menu">
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Renders</a>
-          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
-        </li>
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Palettes</a>
-          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
-        </li>
-      </ul>
-    </div>
-      <canvas
-        class="spell-viz"
-        width="216"
-        height="216"
-        data-string="eqeqwqe"
-        data-start="south_east"
-        data-per-world="False"
-      >Your browser does not support visualizing patterns. Pattern code: eqeqwqe</canvas>
-  </details>
-      <p>Multiplies a noise field by a scalar factor.</p>
-  </div>
-<br />
-  <div id="patterns/noise_field@miehex_revolution:noise/bias" class="">
-<h4 class="pattern-title">Field Bias&#39;s Distillation (noise, num → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/bias"
-    class="permalink small"
-    title="Permalink"
-  ><i class="bi bi-link-45deg"></i></a></h4>
-  <details class="details-collapsible">
-    <summary class="collapse-details collapse-spell"></summary>
-    <div class="dropdown spell-settings-dropdown">
-      <span
-        href=""
-        class="dropdown-toggle spell-settings-toggle"
-        data-toggle="dropdown"
-        role="button"
-        aria-haspopup="true"
-        aria-expanded="false"
-      >
-        <i class="bi bi-gear-fill"></i>
-      </span>
-      <ul class="dropdown-menu">
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Renders</a>
-          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
-        </li>
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Palettes</a>
-          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
-        </li>
-      </ul>
-    </div>
-      <canvas
-        class="spell-viz"
-        width="216"
-        height="216"
-        data-string="eqeqwew"
-        data-start="south_east"
-        data-per-world="False"
-      >Your browser does not support visualizing patterns. Pattern code: eqeqwew</canvas>
-  </details>
-      <p>Adds a scalar offset to a noise field.</p>
-  </div>
-<br />
-  <div id="patterns/noise_field@miehex_revolution:noise/min" class="">
-<h4 class="pattern-title">Field Intersection&#39;s Distillation (noise, noise → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/min"
-    class="permalink small"
-    title="Permalink"
-  ><i class="bi bi-link-45deg"></i></a></h4>
-  <details class="details-collapsible">
-    <summary class="collapse-details collapse-spell"></summary>
-    <div class="dropdown spell-settings-dropdown">
-      <span
-        href=""
-        class="dropdown-toggle spell-settings-toggle"
-        data-toggle="dropdown"
-        role="button"
-        aria-haspopup="true"
-        aria-expanded="false"
-      >
-        <i class="bi bi-gear-fill"></i>
-      </span>
-      <ul class="dropdown-menu">
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Renders</a>
-          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
-        </li>
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Palettes</a>
-          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
-        </li>
-      </ul>
-    </div>
-      <canvas
-        class="spell-viz"
-        width="216"
-        height="216"
-        data-string="eqeqweq"
-        data-start="south_east"
-        data-per-world="False"
-      >Your browser does not support visualizing patterns. Pattern code: eqeqweq</canvas>
-  </details>
-      <p>Takes the pointwise minimum (CSG intersection) of two fields.</p>
-  </div>
-<br />
-  <div id="patterns/noise_field@miehex_revolution:noise/max" class="">
-<h4 class="pattern-title">Field Union&#39;s Distillation (noise, noise → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/max"
-    class="permalink small"
-    title="Permalink"
-  ><i class="bi bi-link-45deg"></i></a></h4>
-  <details class="details-collapsible">
-    <summary class="collapse-details collapse-spell"></summary>
-    <div class="dropdown spell-settings-dropdown">
-      <span
-        href=""
-        class="dropdown-toggle spell-settings-toggle"
-        data-toggle="dropdown"
-        role="button"
-        aria-haspopup="true"
-        aria-expanded="false"
-      >
-        <i class="bi bi-gear-fill"></i>
-      </span>
-      <ul class="dropdown-menu">
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Renders</a>
-          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
-        </li>
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Palettes</a>
-          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
-        </li>
-      </ul>
-    </div>
-      <canvas
-        class="spell-viz"
-        width="216"
-        height="216"
-        data-string="eqeqwee"
-        data-start="south_east"
-        data-per-world="False"
-      >Your browser does not support visualizing patterns. Pattern code: eqeqwee</canvas>
-  </details>
-      <p>Takes the pointwise maximum (CSG union) of two fields.</p>
-  </div>
-<br />
-  <div id="patterns/noise_field@miehex_revolution:noise/clamp" class="">
-<h4 class="pattern-title">Field Clamp&#39;s Exaltation (noise, num, num → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/clamp"
-    class="permalink small"
-    title="Permalink"
-  ><i class="bi bi-link-45deg"></i></a></h4>
-  <details class="details-collapsible">
-    <summary class="collapse-details collapse-spell"></summary>
-    <div class="dropdown spell-settings-dropdown">
-      <span
-        href=""
-        class="dropdown-toggle spell-settings-toggle"
-        data-toggle="dropdown"
-        role="button"
-        aria-haspopup="true"
-        aria-expanded="false"
-      >
-        <i class="bi bi-gear-fill"></i>
-      </span>
-      <ul class="dropdown-menu">
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Renders</a>
-          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
-        </li>
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Palettes</a>
-          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
-        </li>
-      </ul>
-    </div>
-      <canvas
-        class="spell-viz"
-        width="216"
-        height="216"
-        data-string="eqeqwwqw"
-        data-start="south_east"
-        data-per-world="False"
-      >Your browser does not support visualizing patterns. Pattern code: eqeqwwqw</canvas>
-  </details>
-      <p>Clamps a noise field between two bounds.</p>
-  </div>
-<br />
-  <div id="patterns/noise_field@miehex_revolution:noise/warp" class="">
-<h4 class="pattern-title">Domain Warp&#39;s Exaltation (noise, noise, num → noise)<a
-    href="#patterns/noise_field@miehex_revolution:noise/warp"
-    class="permalink small"
-    title="Permalink"
-  ><i class="bi bi-link-45deg"></i></a></h4>
-  <details class="details-collapsible">
-    <summary class="collapse-details collapse-spell"></summary>
-    <div class="dropdown spell-settings-dropdown">
-      <span
-        href=""
-        class="dropdown-toggle spell-settings-toggle"
-        data-toggle="dropdown"
-        role="button"
-        aria-haspopup="true"
-        aria-expanded="false"
-      >
-        <i class="bi bi-gear-fill"></i>
-      </span>
-      <ul class="dropdown-menu">
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Renders</a>
-          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
-        </li>
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Palettes</a>
-          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
-        </li>
-      </ul>
-    </div>
-      <canvas
-        class="spell-viz"
-        width="216"
-        height="216"
-        data-string="eqeqwwew"
-        data-start="south_east"
-        data-per-world="False"
-      >Your browser does not support visualizing patterns. Pattern code: eqeqwwew</canvas>
-  </details>
-      <p>Warps the sampling coordinates of the first field using the second field scaled by strength.</p>
+      <p>Sets the sky/lighting preset (<span style="color: #8d6acc">0</span> Day, <span style="color: #8d6acc">1</span> Twilight, <span style="color: #8d6acc">2</span> Night, <span style="color: #8d6acc">3</span> End, <span style="color: #8d6acc">4</span> Nether), or <span style="color: #8d6acc">Null</span> for automatic offhand/default.</p>
   </div>
 <br />
 </div>
@@ -5596,11 +5260,11 @@
         data-per-world="False"
       >Your browser does not support visualizing patterns. Pattern code: qeqewqe</canvas>
   </details>
-      <p>Compiles a <span style="color: #8d6acc">Vista Snapshot</span> into 3 staged passes. Pass <span style="color: #8d6acc">true</span> to construct with disguised <span style="color: #8d6acc">Idea Blocks</span>, or <span style="color: #8d6acc">false</span> for real blocks (priced by block richness).</p>
+      <p>Compiles a <span style="color: #8d6acc">Vista Snapshot</span> into 3 staged passes. Pass <span style="color: #8d6acc">true</span> to construct with disguised <span style="color: #8d6acc">Idea Blocks</span>, or <span style="color: #8d6acc">false</span> to construct real blocks at a fixed high media cost per block.</p>
   </div>
 <br />
   <div id="patterns/spells/idea_realm_ops@miehex_revolution:realm/genesis_noise" class="">
-<h4 class="pattern-title">Sculpt Noise Terrain (noise, vector, num →)<a
+<h4 class="pattern-title">Sculpt Noise Terrain (noise_map, vector, num →)<a
     href="#patterns/spells/idea_realm_ops@miehex_revolution:realm/genesis_noise"
     class="permalink small"
     title="Permalink"
@@ -5652,11 +5316,11 @@
         data-per-world="False"
       >Your browser does not support visualizing patterns. Pattern code: qeqeweq</canvas>
   </details>
-      <p>Materializes a <span style="color: #8d6acc">Noise Field</span> within a finite sphere (radius <span style="color: #8d6acc">3–40</span>) in staged core and surface passes.</p>
+      <p>Materializes a <span style="color: #8d6acc">Noise Map</span> inside a finite horizontal disk (radius <span style="color: #8d6acc">3–40</span>) using exact world XZ coordinates.</p>
   </div>
 <br />
   <div id="patterns/spells/idea_realm_ops@miehex_revolution:realm/preview_noise" class="">
-<h4 class="pattern-title">Noise Surveyor (noise, vector, num, num → render)<a
+<h4 class="pattern-title">Noise Surveyor (noise_map | blueprint, vector, num, num → render)<a
     href="#patterns/spells/idea_realm_ops@miehex_revolution:realm/preview_noise"
     class="permalink small"
     title="Permalink"
@@ -5708,7 +5372,7 @@
         data-per-world="False"
       >Your browser does not support visualizing patterns. Pattern code: qeqewee</canvas>
   </details>
-      <p>Samples a 16×16 surface preview of a <span style="color: #8d6acc">Noise Field</span> and renders it as a <span style="color: #8d6acc">Render</span> iota for inspection before genesis.</p>
+      <p>Samples a 16×16 world-coordinate surface preview of a <span style="color: #8d6acc">Noise Map</span> or <span style="color: #8d6acc">Realm Blueprint</span> and projects it as a <span style="color: #8d6acc">Render</span> iota.</p>
   </div>
 <br />
     </div>
@@ -5828,67 +5492,11 @@
     class="permalink small"
     title="Permalink"
   ><i class="bi bi-link-45deg"></i></a></h3>
-    <p>By weaving IdeaWork&#39;s dynamic dimensions with Hex Casting&#39;s pigments and spatial fields, an enlightened caster can forge real private or infinite realms. Holding a seed item in the offhand shapes terrain materials and atmosphere; richer materials demand proportionately greater media.</p>
+    <p>By weaving IdeaWork&#39;s dynamic dimensions with Hex Casting&#39;s pigments and 6-channel noise blueprints, an enlightened caster can cleave open private infinite or void Idea Realms whose surface blocks follow vanilla Overworld multi-biome rules.</p>
 <br />
-  <div id="patterns/great_spells/idea_realm@miehex_revolution:realm/create" class="">
-<h4 class="pattern-title">Open Idea Realm (num, bool → realm)<a
-    href="#patterns/great_spells/idea_realm@miehex_revolution:realm/create"
-    class="permalink small"
-    title="Permalink"
-  ><i class="bi bi-link-45deg"></i></a></h4>
-  <details class="details-collapsible">
-    <summary class="collapse-details collapse-spell"></summary>
-    <div class="dropdown spell-settings-dropdown">
-      <span
-        href=""
-        class="dropdown-toggle spell-settings-toggle"
-        data-toggle="dropdown"
-        role="button"
-        aria-haspopup="true"
-        aria-expanded="false"
-      >
-        <i class="bi bi-gear-fill"></i>
-      </span>
-      <ul class="dropdown-menu">
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Renders</a>
-          <ul class="dropdown-menu dropdown-menu-left render-dropdowns"></ul>
-        </li>
-        <li class="dropdown-submenu">
-          <a
-            href=""
-            class="dropdown-toggle"
-            data-toggle="dropdown"
-            role="button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >Palettes</a>
-          <ul class="dropdown-menu dropdown-menu-left palette-dropdowns"></ul>
-        </li>
-      </ul>
-    </div>
-      <canvas
-        class="spell-viz"
-        width="216"
-        height="216"
-        data-string="qeqewwqw"
-        data-start="north_east"
-        data-per-world="False"
-      >Your browser does not support visualizing patterns. Pattern code: qeqewwqw</canvas>
-  </details>
-      <p>Great Spell. Opens a private dimension from preset <span style="color: #8d6acc">0–4</span> (0 Void, 1 Flat, 2 Overworld, 3 Nether, 4 End) and lifetime <span style="color: #8d6acc">bool</span> (true = ephemeral), returning a <span style="color: #8d6acc">Realm</span> iota. Uses your pigment sky tint and offhand seed item.</p>
-  </div>
-<br />
-  <div id="patterns/great_spells/idea_realm@miehex_revolution:realm/create_noise" class="">
-<h4 class="pattern-title">Genesis of Formless Noise (noise, bool → realm)<a
-    href="#patterns/great_spells/idea_realm@miehex_revolution:realm/create_noise"
+  <div id="patterns/great_spells/idea_realm@miehex_revolution:realm/create_blueprint" class="">
+<h4 class="pattern-title">Cleave the Heavens (blueprint, bool → realm)<a
+    href="#patterns/great_spells/idea_realm@miehex_revolution:realm/create_blueprint"
     class="permalink small"
     title="Permalink"
   ><i class="bi bi-link-45deg"></i></a></h4>
@@ -5939,7 +5547,7 @@
         data-per-world="False"
       >Your browser does not support visualizing patterns. Pattern code: qeqewwqe</canvas>
   </details>
-      <p>Great Spell. Forges an infinite mathematical dimension whose terrain density is evaluated directly from a <span style="color: #8d6acc">Noise Field</span> iota, styled by your pigment and offhand seed item. Cost scales quadratically with field nodes and block richness.</p>
+      <p>Great Spell. Cleaves open an infinite Overworld-biome dimension (or void realm if no height channel is bound) directly from a <span style="color: #8d6acc">Realm Blueprint</span> iota. Uses native multi-biome surface rules, your pigment sky tint, and explicit sea level or sky preset.</p>
   </div>
 <br />
     </div>
