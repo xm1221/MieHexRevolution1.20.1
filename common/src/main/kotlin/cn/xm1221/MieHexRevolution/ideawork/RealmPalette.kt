@@ -41,8 +41,6 @@ data class RealmPalette(
     companion object {
         const val SEED_OVERRIDE_PERSISTENT_DUST = 500.0
         const val SEED_OVERRIDE_EPHEMERAL_DUST = 100.0
-        const val SEED_OVERRIDE_LOCAL_DUST = 50.0
-        const val REAL_BLOCK_MATERIALIZE_DUST = 0.5
 
         val DIM_TYPE_NIGHT = ResourceLocation("miehex_revolution", "idea_night")
         val DIM_TYPE_TWILIGHT = ResourceLocation("miehex_revolution", "idea_twilight")

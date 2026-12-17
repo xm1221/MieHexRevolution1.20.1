@@ -27,15 +27,6 @@ object OpRealmBlueprintOps {
             listOf(RealmBlueprintIota(RealmBlueprint()))
     }
 
-    /** `[] -> [RealmBlueprint]` (void preset blueprint) */
-    object Void : ConstMediaAction {
-        override val argc: Int get() = 0
-        override val mediaCost: Long get() = COST_LOW
-
-        override fun execute(args: List<Iota>, env: CastingEnvironment): List<Iota> =
-            listOf(RealmBlueprintIota(RealmBlueprint(voidMode = true)))
-    }
-
     /** `[RealmBlueprint, Num(slot 0..5), NoiseMap | Null] -> [RealmBlueprint]` */
     object BindSlot : ConstMediaAction {
         override val argc: Int get() = 3

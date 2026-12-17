@@ -151,7 +151,7 @@ class IdeaRealmUnitTest {
     }
 
     @Test
-    fun `all 18 ideawork and blueprint action patterns are drawable without self-overlap and have unique signatures`() {
+    fun `all 14 ideawork and blueprint action patterns are drawable without self-overlap and have unique signatures`() {
         val existingSignatures = listOf(
             "qqadad", "aawewewaqweedeewqawewe", "deewqqa", "aqqweed", "daqqqeeeda",
             "wqqqqwqedwwde", "qwawqwaqewdwewd", "wqaqqqqqeawqwqwqwqwqw", "wdwewawqwqw", "qqqqqdeee",
@@ -168,23 +168,19 @@ class IdeaRealmUnitTest {
 
         val newPatterns = listOf(
             "realm/create_blueprint" to (HexDir.NORTH_EAST to "qeqewwqe"),
-            "realm/teleport" to (HexDir.NORTH_EAST to "qeqeww"),
-            "realm/banish" to (HexDir.NORTH_EAST to "qeqewew"),
-            "realm/destroy" to (HexDir.NORTH_EAST to "qeqewq"),
-            "realm/contract" to (HexDir.NORTH_EAST to "qeqewe"),
-            "realm/current" to (HexDir.NORTH_EAST to "qeqewwe"),
-            "realm/genesis_island" to (HexDir.NORTH_EAST to "qeqewqw"),
-            "realm/materialize_vista" to (HexDir.NORTH_EAST to "qeqewqe"),
-            "realm/genesis_noise" to (HexDir.NORTH_EAST to "qeqeweq"),
-            "realm/preview_noise" to (HexDir.NORTH_EAST to "qeqewee"),
-            "noise/create" to (HexDir.SOUTH_EAST to "eqeqw"),
-            "noise/scale" to (HexDir.SOUTH_EAST to "eqeqww"),
-            "noise/stamp" to (HexDir.SOUTH_EAST to "eqeqwq"),
-            "realm/blueprint" to (HexDir.SOUTH_EAST to "eqeqwe"),
-            "realm/blueprint_void" to (HexDir.SOUTH_EAST to "eqeqwwe"),
-            "realm/blueprint_slot" to (HexDir.SOUTH_EAST to "eqeqwww"),
-            "realm/blueprint_sea" to (HexDir.SOUTH_EAST to "eqeqwwq"),
-            "realm/blueprint_sky" to (HexDir.SOUTH_EAST to "eqeqwqw"),
+            "realm/teleport" to (HexDir.NORTH_EAST to "wedwewwdwew"),
+            "realm/banish" to (HexDir.NORTH_EAST to "edwewwdwew"),
+            "realm/destroy" to (HexDir.EAST to "wqaqqqqeawqwqwqwqw"),
+            "realm/contract" to (HexDir.NORTH_EAST to "qaqqwwqaqqqqeawqwqwqwqw"),
+            "realm/current" to (HexDir.EAST to "wqaqqqqeawqwqwqwqwqw"),
+            "realm/preview_noise" to (HexDir.EAST to "wqaqqqqeqqqwwwqqeqqwwwqq"),
+            "noise/create" to (HexDir.EAST to "qdwawwdwq"),
+            "noise/scale" to (HexDir.EAST to "qwdwwae"),
+            "noise/stamp" to (HexDir.EAST to "qwaawwwddwe"),
+            "realm/blueprint" to (HexDir.EAST to "wqaqqqqe"),
+            "realm/blueprint_slot" to (HexDir.EAST to "wqaqqqqeawqwqwqwqwqwwqqeadaeqqeqqeadaeqq"),
+            "realm/blueprint_sea" to (HexDir.EAST to "wqaqqqqeaqeaeqqqeaeq"),
+            "realm/blueprint_sky" to (HexDir.EAST to "wqaqqqqeqwqqwwwwqqw"),
         )
 
         val seen = HashSet<String>(existingSignatures)

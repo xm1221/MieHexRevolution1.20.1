@@ -21,7 +21,6 @@ class MishapRealmOperation(
         NOT_OWNER,
         OPERATION_FAILED,
         NOISE_TOO_COMPLEX,
-        VISTA_NOT_FOUND,
         INFINITE_DISABLED,
     }
 
