@@ -9,7 +9,12 @@ import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseMap
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseMapLimitException
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmSkyPreset
+import cn.xm1221.MieHexRevolution.item.BiomeSpiritMobEntry
+import cn.xm1221.MieHexRevolution.item.BiomeSpiritMode
+import cn.xm1221.MieHexRevolution.item.BiomeSpiritSpec
+import cn.xm1221.ideawork.api.biome.BiomeVegetationPreset
 import com.google.gson.JsonParser
+import net.minecraft.resources.ResourceLocation
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -181,6 +186,7 @@ class IdeaRealmUnitTest {
             "realm/blueprint_slot" to (HexDir.EAST to "wqaqqqqeawqwqwqwqwqwwqqeadaeqqeqqeadaeqq"),
             "realm/blueprint_sea" to (HexDir.EAST to "wqaqqqqeaqeaeqqqeaeq"),
             "realm/blueprint_sky" to (HexDir.EAST to "wqaqqqqeqwqqwwwwqqw"),
+            "realm/blueprint_biome" to (HexDir.EAST to "wqaqqqqeeqwqqe"),
         )
 
         val seen = HashSet<String>(existingSignatures)
@@ -215,11 +221,84 @@ class IdeaRealmUnitTest {
             root.resolve("data/miehex_revolution/dimension_type/idea_day.json"),
             root.resolve("data/miehex_revolution/dimension_type/idea_end.json"),
             root.resolve("data/miehex_revolution/dimension_type/idea_nether.json"),
+            root.resolve("assets/hexcasting/patchouli_books/thehexbook/en_us/entries/items/biome_spirit.json"),
+            root.resolve("data/miehex_revolution/spirit_mob_catalysts/vanilla.json"),
+            root.resolve("data/miehex_revolution/recipes/biome_spirit.json"),
+            root.resolve("data/miehex_revolution/recipes/biome_spirit_edit.json"),
+            root.resolve("data/miehex_revolution/recipes/biome_spirit_wash.json"),
+            root.resolve("data/miehex_revolution/recipes/biome_spirit/cherry_grove.json"),
+            root.resolve("data/miehex_revolution/recipes/biome_spirit/mushroom_fields.json"),
+            root.resolve("data/miehex_revolution/recipes/biome_spirit/snowy_slopes.json"),
+            root.resolve("data/miehex_revolution/recipes/biome_spirit/badlands.json"),
+            root.resolve("data/miehex_revolution/recipes/biome_spirit/crimson_forest.json"),
+            root.resolve("data/miehex_revolution/recipes/biome_spirit/warped_forest.json"),
+            root.resolve("data/miehex_revolution/recipes/biome_spirit/lush_caves.json"),
+            root.resolve("data/miehex_revolution/recipes/biome_spirit/deep_dark.json"),
+            root.resolve("assets/miehex_revolution/models/item/biome_spirit.json"),
         )
         for (file in jsonFiles) {
             assertTrue(Files.exists(file), "Missing resource file: $file")
             val parsed = JsonParser.parseString(Files.readString(file))
             assertTrue(parsed.isJsonObject, "Expected JSON object in $file")
         }
+    }
+
+    @Test
+    fun `biome spirit spec round-trips NBT, converts to DynamicBiomeSpec, and integrates into RealmBlueprint and preview cache`() {
+        val custom = BiomeSpiritSpec(
+            mode = BiomeSpiritMode.CUSTOM,
+            baseBiomeId = ResourceLocation("minecraft", "cherry_grove"),
+            skyColor = 0xAA88FF,
+            fogColor = 0xEEDDFF,
+            waterColor = 0x44BBEE,
+            waterFogColor = 0x114466,
+            grassColor = 0xFF99CC,
+            foliageColor = 0xEE77BB,
+            temperature = 0.6f,
+            downfall = 0.8f,
+            hasPrecipitation = true,
+            topBlockId = ResourceLocation("minecraft", "moss_block"),
+            underBlockId = ResourceLocation("minecraft", "deepslate"),
+            vegetationPreset = BiomeVegetationPreset.CHERRY_GROVE,
+            mobSpawns = listOf(
+                BiomeSpiritMobEntry(ResourceLocation("minecraft", "bee"), "creature", 10, 2, 4),
+            ),
+        )
+
+        val decodedSpirit = BiomeSpiritSpec.fromTag(custom.toTag())
+        assertEquals(custom, decodedSpirit)
+
+        val dynamicSpec = custom.toDynamicBiomeSpec()
+        assertEquals(0xAA88FF, dynamicSpec.skyColor)
+        assertEquals(ResourceLocation("minecraft", "cherry_grove"), dynamicSpec.baseBiomeId)
+        assertEquals(BiomeVegetationPreset.CHERRY_GROVE, dynamicSpec.vegetationPreset)
+        assertEquals(1, dynamicSpec.mobSpawns.size)
+
+        val existing = BiomeSpiritSpec(
+            mode = BiomeSpiritMode.EXISTING,
+            existingBiomeId = ResourceLocation("minecraft", "badlands"),
+        )
+        val upgraded = existing.upgradeToCustom(null)
+        assertEquals(BiomeSpiritMode.CUSTOM, upgraded.mode)
+        assertEquals(ResourceLocation("minecraft", "badlands"), upgraded.baseBiomeId)
+
+        val singleBp = RealmBlueprint()
+            .withChannel(NoiseChannel.HEIGHT, NoiseMap.create(1L, 48.0, 128.0))
+            .withSingleBiome(custom)
+        assertTrue(singleBp.isSingleBiome)
+        assertEquals(singleBp, RealmBlueprint.fromTag(singleBp.toTag()))
+
+        val multiBp = singleBp
+            .withChannel(NoiseChannel.TEMPERATURE, NoiseMap.create(99L, -1.0, 1.0))
+            .withClimateBiome(custom, 0.2, 0.7, 0.5)
+            .withClimateBiome(existing, 0.9, -0.8, 0.3)
+        assertFalse(multiBp.isSingleBiome)
+        assertEquals(2, multiBp.biomes.size)
+        assertNotEquals(singleBp.cacheKey(), multiBp.cacheKey())
+        assertEquals(multiBp, RealmBlueprint.fromTag(multiBp.toTag()))
+
+        val pixels = NoisePreviewTextureCache.renderBlueprintPixels(multiBp, 64)
+        assertEquals(64 * 64, pixels.size)
+        assertTrue(pixels.toSet().size >= 6, "Expected >= 6 distinct colors in multi-biome blueprint preview, got ${pixels.toSet().size}")
     }
 }

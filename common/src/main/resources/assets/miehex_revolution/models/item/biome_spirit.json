@@ -1,0 +1,10 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "miehex_revolution:item/biome_spirit_sky",
+    "layer1": "miehex_revolution:item/biome_spirit_water",
+    "layer2": "miehex_revolution:item/biome_spirit_grass",
+    "layer3": "miehex_revolution:item/biome_spirit_surface",
+    "layer4": "miehex_revolution:item/biome_spirit_glass"
+  }
+}

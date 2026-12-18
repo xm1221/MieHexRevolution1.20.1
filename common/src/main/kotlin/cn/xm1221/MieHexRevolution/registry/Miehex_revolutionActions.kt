@@ -144,6 +144,7 @@ object Miehex_revolutionActions : Miehex_revolutionRegistrar<ActionRegistryEntry
     val REALM_BLUEPRINT_SLOT = make("realm/blueprint_slot", HexDir.EAST, "wqaqqqqeawqwqwqwqwqwwqqeadaeqqeqqeadaeqq", OpRealmBlueprintOps.BindSlot)
     val REALM_BLUEPRINT_SEA = make("realm/blueprint_sea", HexDir.EAST, "wqaqqqqeaqeaeqqqeaeq", OpRealmBlueprintOps.SetSeaLevel)
     val REALM_BLUEPRINT_SKY = make("realm/blueprint_sky", HexDir.EAST, "wqaqqqqeqwqqwwwwqqw", OpRealmBlueprintOps.SetSky)
+    val REALM_BLUEPRINT_BIOME = make("realm/blueprint_biome", HexDir.EAST, "wqaqqqqeeqwqqe", OpRealmBlueprintOps.BindBiome)
 
     private fun make(name: String, startDir: HexDir, signature: String, action: Action) =
         make(name, startDir, signature) { action }

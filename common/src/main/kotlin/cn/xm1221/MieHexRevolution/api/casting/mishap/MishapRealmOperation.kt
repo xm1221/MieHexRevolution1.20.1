@@ -22,6 +22,7 @@ class MishapRealmOperation(
         OPERATION_FAILED,
         NOISE_TOO_COMPLEX,
         INFINITE_DISABLED,
+        BIOME_LIMIT_EXCEEDED,
     }
 
     override fun accentColor(env: CastingEnvironment, errorCtx: Context): FrozenPigment =

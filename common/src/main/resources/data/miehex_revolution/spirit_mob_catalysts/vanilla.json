@@ -1,0 +1,31 @@
+{
+  "entries": [
+    { "item": "minecraft:beef", "entity": "minecraft:cow", "category": "creature", "weight": 10, "minCount": 2, "maxCount": 4 },
+    { "item": "minecraft:porkchop", "entity": "minecraft:pig", "category": "creature", "weight": 10, "minCount": 2, "maxCount": 4 },
+    { "item": "minecraft:mutton", "entity": "minecraft:sheep", "category": "creature", "weight": 12, "minCount": 2, "maxCount": 4 },
+    { "tag": "minecraft:wool", "entity": "minecraft:sheep", "category": "creature", "weight": 12, "minCount": 2, "maxCount": 4 },
+    { "item": "minecraft:chicken", "entity": "minecraft:chicken", "category": "creature", "weight": 10, "minCount": 2, "maxCount": 4 },
+    { "item": "minecraft:feather", "entity": "minecraft:parrot", "category": "creature", "weight": 8, "minCount": 1, "maxCount": 3 },
+    { "item": "minecraft:rabbit_foot", "entity": "minecraft:rabbit", "category": "creature", "weight": 8, "minCount": 2, "maxCount": 3 },
+    { "item": "minecraft:leather", "entity": "minecraft:horse", "category": "creature", "weight": 6, "minCount": 2, "maxCount": 4 },
+    { "item": "minecraft:honeycomb", "entity": "minecraft:bee", "category": "creature", "weight": 8, "minCount": 1, "maxCount": 3 },
+    { "item": "minecraft:bone", "entity": "minecraft:wolf", "category": "creature", "weight": 8, "minCount": 2, "maxCount": 4 },
+    { "item": "minecraft:sweet_berries", "entity": "minecraft:fox", "category": "creature", "weight": 8, "minCount": 2, "maxCount": 4 },
+    { "item": "minecraft:red_mushroom", "entity": "minecraft:mooshroom", "category": "creature", "weight": 8, "minCount": 2, "maxCount": 4 },
+    { "item": "minecraft:bamboo", "entity": "minecraft:panda", "category": "creature", "weight": 5, "minCount": 1, "maxCount": 2 },
+    { "item": "minecraft:scute", "entity": "minecraft:turtle", "category": "creature", "weight": 6, "minCount": 1, "maxCount": 3 },
+    { "item": "minecraft:axolotl_bucket", "entity": "minecraft:axolotl", "category": "axolotls", "weight": 10, "minCount": 2, "maxCount": 4 },
+    { "item": "minecraft:glow_ink_sac", "entity": "minecraft:glow_squid", "category": "underground_water_creature", "weight": 10, "minCount": 2, "maxCount": 4 },
+    { "item": "minecraft:ink_sac", "entity": "minecraft:squid", "category": "water_creature", "weight": 10, "minCount": 2, "maxCount": 4 },
+    { "item": "minecraft:cod", "entity": "minecraft:cod", "category": "water_ambient", "weight": 10, "minCount": 3, "maxCount": 6 },
+    { "item": "minecraft:salmon", "entity": "minecraft:salmon", "category": "water_ambient", "weight": 10, "minCount": 2, "maxCount": 4 },
+    { "item": "minecraft:tropical_fish", "entity": "minecraft:tropical_fish", "category": "water_ambient", "weight": 12, "minCount": 3, "maxCount": 6 },
+    { "item": "minecraft:slime_ball", "entity": "minecraft:slime", "category": "monster", "weight": 15, "minCount": 1, "maxCount": 3 },
+    { "item": "minecraft:ender_pearl", "entity": "minecraft:enderman", "category": "monster", "weight": 10, "minCount": 1, "maxCount": 4 },
+    { "item": "minecraft:spider_eye", "entity": "minecraft:spider", "category": "monster", "weight": 20, "minCount": 2, "maxCount": 4 },
+    { "item": "minecraft:rotten_flesh", "entity": "minecraft:zombie", "category": "monster", "weight": 20, "minCount": 2, "maxCount": 4 },
+    { "item": "minecraft:gunpowder", "entity": "minecraft:creeper", "category": "monster", "weight": 15, "minCount": 1, "maxCount": 2 },
+    { "item": "minecraft:ghast_tear", "entity": "minecraft:ghast", "category": "monster", "weight": 8, "minCount": 1, "maxCount": 2 },
+    { "item": "minecraft:blaze_rod", "entity": "minecraft:blaze", "category": "monster", "weight": 8, "minCount": 1, "maxCount": 3 }
+  ]
+}

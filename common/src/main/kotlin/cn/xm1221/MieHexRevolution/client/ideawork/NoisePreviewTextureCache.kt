@@ -5,6 +5,7 @@ import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseMap
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmSkyPreset
 import cn.xm1221.MieHexRevolution.ideawork.noise.StampMode
+import cn.xm1221.MieHexRevolution.item.BiomeSpiritSpec
 import com.mojang.blaze3d.platform.NativeImage
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.texture.DynamicTexture
@@ -161,34 +162,57 @@ object NoisePreviewTextureCache {
 
     private fun buildBlueprintTexture(bp: RealmBlueprint): CachedTexture {
         val size = 64
-        val image = NativeImage(size, size, false)
-        val skyBgArgb = when (bp.skyPreset) {
-            RealmSkyPreset.DAY -> 0xFF2A4A70.toInt()
-            RealmSkyPreset.TWILIGHT, null -> 0xFF1A1E36.toInt()
-            RealmSkyPreset.NIGHT -> 0xFF0A0D18.toInt()
-            RealmSkyPreset.END -> 0xFF1D122C.toInt()
-            RealmSkyPreset.NETHER -> 0xFF2E1212.toInt()
+        val pixels = renderBlueprintPixels(bp, size) { spec ->
+            BiomeSpiritClientVisuals.resolveColors(spec)
         }
-        val skyBgAbgr = argbToAbgr(skyBgArgb)
+        val image = NativeImage(size, size, false)
         for (y in 0 until size) {
             for (x in 0 until size) {
-                image.setPixelRGBA(x, y, skyBgAbgr)
+                image.setPixelRGBA(x, y, argbToAbgr(pixels[y * size + x]))
             }
         }
+        return registerTexture(image)
+    }
+
+    /**
+     * Pure-JVM ARGB pixel renderer for a 64x64 isometric [RealmBlueprint] thumbnail, supporting
+     * sealed custom/existing biome colors for sky, water, and terrain columns.
+     */
+    fun renderBlueprintPixels(
+        bp: RealmBlueprint,
+        size: Int = 64,
+        colorResolver: (BiomeSpiritSpec) -> BiomeSpiritSpec.DisplayColors = { it.resolveDisplayColors() },
+    ): IntArray {
+        val pixels = IntArray(size * size)
+        val firstBiomeColors = bp.biomes.firstOrNull()?.let { colorResolver(it.spirit) }
+        val skyBgArgb = if (firstBiomeColors != null) {
+            darkenArgb((0xFF shl 24) or firstBiomeColors.skyRgb, 0.52)
+        } else {
+            when (bp.skyPreset) {
+                RealmSkyPreset.DAY -> 0xFF2A4A70.toInt()
+                RealmSkyPreset.TWILIGHT, null -> 0xFF1A1E36.toInt()
+                RealmSkyPreset.NIGHT -> 0xFF0A0D18.toInt()
+                RealmSkyPreset.END -> 0xFF1D122C.toInt()
+                RealmSkyPreset.NETHER -> 0xFF2E1212.toInt()
+            }
+        }
+        pixels.fill(skyBgArgb)
 
         val hMap = bp.heightMap
         if (bp.isVoid || hMap == null) {
-            drawVoidPreview(image, size)
-            drawBorder(image, size, 0xFF6B4FBB.toInt())
-            return registerTexture(image)
+            drawVoidPreviewPixels(pixels, size)
+            drawBorderPixels(pixels, size, 0xFF6B4FBB.toInt())
+            return pixels
         }
 
+        val resolvedEntries = bp.biomes.map { it to colorResolver(it.spirit) }
         val grid = 28
         val (centerX, centerZ) = bp.previewCenter()
         val span = (hMap.wavelength * 2.5).coerceIn(112.0, 1024.0)
         val halfSpan = span * 0.5
         val tMap = bp.channels[NoiseChannel.TEMPERATURE]
         val mMap = bp.channels[NoiseChannel.HUMIDITY]
+        val cMap = bp.channels[NoiseChannel.CONTINENTS]
         val isDry = bp.seaLevel <= -64
 
         val minH = if (isDry) hMap.minVal else min(hMap.minVal, bp.seaLevel.toDouble() - 12.0)
@@ -203,15 +227,20 @@ object NoisePreviewTextureCache {
                 val h = hMap.sampleForChannel(wx, wz, NoiseChannel.HEIGHT)
                 val temp = tMap?.sampleForChannel(wx, wz, NoiseChannel.TEMPERATURE) ?: 0.0
                 val hum = mMap?.sampleForChannel(wx, wz, NoiseChannel.HUMIDITY) ?: 0.0
+                val cont = cMap?.sampleForChannel(wx, wz, NoiseChannel.CONTINENTS) ?: 0.0
 
                 val hNorm = ((h - minH) / hSpan).coerceIn(0.0, 1.0)
                 val colH = (hNorm * 22.0).roundToInt().coerceIn(2, 24)
                 val isUnderwater = !isDry && h < bp.seaLevel.toDouble()
 
-                val baseTopColor = classifyBiomePreviewColor(h, bp.seaLevel, isDry, temp, hum)
+                val matchedBiome = pickSealedBiomeColors(resolvedEntries, temp, hum, cont)
+                val baseTopColor = if (matchedBiome != null) {
+                    (0xFF shl 24) or matchedBiome.surfaceRgb
+                } else {
+                    classifyBiomePreviewColor(h, bp.seaLevel, isDry, temp, hum)
+                }
                 val sideColor = darkenArgb(baseTopColor, 0.72)
 
-                // Isometric projection mapped cleanly inside 64x64
                 val isoX = size / 2 + (gx - gz)
                 val isoBaseY = 22 + (gx + gz) / 2 + 12
 
@@ -219,42 +248,71 @@ object NoisePreviewTextureCache {
                 val topY = (isoBaseY - drawH).coerceIn(2, size - 4)
                 val bottomY = isoBaseY.coerceIn(topY + 1, size - 2)
 
+                val waterTopArgb = matchedBiome?.let { (0xFF shl 24) or it.waterRgb } ?: 0xFF2874C8.toInt()
+                val waterSideArgb = darkenArgb(waterTopArgb, 0.70)
                 val topArgb = if (isUnderwater) {
-                    blendArgb(baseTopColor, 0xFF2874C8.toInt(), 0.72)
+                    blendArgb(baseTopColor, waterTopArgb, 0.72)
                 } else {
                     baseTopColor
                 }
-                val topAbgr = argbToAbgr(topArgb)
-                val sideAbgr = argbToAbgr(if (isUnderwater) 0xFF1C4E8A.toInt() else sideColor)
+                val sideArgb = if (isUnderwater) waterSideArgb else sideColor
 
                 for (py in (topY + 1) until bottomY) {
                     if (isoX in 1 until (size - 1)) {
-                        image.setPixelRGBA(isoX, py, sideAbgr)
+                        pixels[py * size + isoX] = sideArgb
                     }
                     if ((isoX - 1) in 1 until (size - 1)) {
-                        image.setPixelRGBA(isoX - 1, py, sideAbgr)
+                        pixels[py * size + (isoX - 1)] = sideArgb
                     }
                 }
                 if (isoX in 1 until (size - 1)) {
-                    image.setPixelRGBA(isoX, topY, topAbgr)
+                    pixels[topY * size + isoX] = topArgb
                 }
                 if ((isoX - 1) in 1 until (size - 1)) {
-                    image.setPixelRGBA(isoX - 1, topY, topAbgr)
+                    pixels[topY * size + (isoX - 1)] = topArgb
                 }
             }
         }
 
-        drawBorder(image, size, 0xFF4C3C78.toInt())
-        return registerTexture(image)
+        drawBorderPixels(pixels, size, 0xFF4C3C78.toInt())
+        return pixels
     }
 
-    private fun drawVoidPreview(image: NativeImage, size: Int) {
+    private fun pickSealedBiomeColors(
+        entries: List<Pair<cn.xm1221.MieHexRevolution.ideawork.noise.SealedBiomeEntry, BiomeSpiritSpec.DisplayColors>>,
+        temp: Double,
+        hum: Double,
+        cont: Double,
+    ): BiomeSpiritSpec.DisplayColors? {
+        if (entries.isEmpty()) return null
+        if (entries.size == 1) return entries[0].second
+        var best = entries[0].second
+        var bestDist = Double.POSITIVE_INFINITY
+        for ((entry, colors) in entries) {
+            val anchor = entry.climateAnchor
+            val dist = if (anchor == null) {
+                0.0
+            } else {
+                val dt = anchor.first - temp
+                val dm = anchor.second - hum
+                val dc = anchor.third - cont
+                dt * dt + dm * dm + dc * dc
+            }
+            if (dist < bestDist) {
+                bestDist = dist
+                best = colors
+            }
+        }
+        return best
+    }
+
+    private fun drawVoidPreviewPixels(pixels: IntArray, size: Int) {
         val mid = size / 2
         for (y in 2 until size - 2) {
             for (x in 2 until size - 2) {
                 val h = ((x * 73856093) xor (y * 19349663)) and 0xFF
                 if (h < 4) {
-                    image.setPixelRGBA(x, y, argbToAbgr(0xFFB388FF.toInt()))
+                    pixels[y * size + x] = 0xFFB388FF.toInt()
                 }
             }
         }
@@ -263,21 +321,20 @@ object NoisePreviewTextureCache {
             for (dx in -diamondR..diamondR) {
                 val dist = abs(dx) + abs(dy)
                 if (dist == diamondR || dist == diamondR - 1) {
-                    image.setPixelRGBA(mid + dx, mid + dy, argbToAbgr(0xFF62E6B8.toInt()))
+                    pixels[(mid + dy) * size + (mid + dx)] = 0xFF62E6B8.toInt()
                 } else if (dist < 4) {
-                    image.setPixelRGBA(mid + dx, mid + dy, argbToAbgr(0xFFE0B3FF.toInt()))
+                    pixels[(mid + dy) * size + (mid + dx)] = 0xFFE0B3FF.toInt()
                 }
             }
         }
     }
 
-    private fun drawBorder(image: NativeImage, size: Int, borderArgb: Int) {
-        val abgr = argbToAbgr(borderArgb)
+    private fun drawBorderPixels(pixels: IntArray, size: Int, borderArgb: Int) {
         for (i in 0 until size) {
-            image.setPixelRGBA(i, 0, abgr)
-            image.setPixelRGBA(i, size - 1, abgr)
-            image.setPixelRGBA(0, i, abgr)
-            image.setPixelRGBA(size - 1, i, abgr)
+            pixels[i] = borderArgb
+            pixels[(size - 1) * size + i] = borderArgb
+            pixels[i * size] = borderArgb
+            pixels[i * size + (size - 1)] = borderArgb
         }
     }
 

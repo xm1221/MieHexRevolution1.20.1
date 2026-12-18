@@ -1,0 +1,18 @@
+{
+  "type": "miehex_revolution:biome_spirit_shaped",
+  "category": "misc",
+  "biome": "minecraft:lush_caves",
+  "pattern": [
+    "AMA",
+    "MBM",
+    "AMA"
+  ],
+  "key": {
+    "A": { "item": "minecraft:glow_berries" },
+    "M": { "item": "minecraft:moss_block" },
+    "B": { "item": "miehex_revolution:biome_spirit" }
+  },
+  "result": {
+    "item": "miehex_revolution:biome_spirit"
+  }
+}

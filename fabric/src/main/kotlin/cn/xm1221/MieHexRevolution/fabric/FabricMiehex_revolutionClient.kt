@@ -4,14 +4,19 @@ import cn.xm1221.MieHexRevolution.Miehex_revolution
 import cn.xm1221.MieHexRevolution.Miehex_revolutionClient
 import cn.xm1221.MieHexRevolution.block.idea.client.IdeaBlockEntityRenderer
 import cn.xm1221.MieHexRevolution.client.EngravedItemOverlayRenderer
+import cn.xm1221.MieHexRevolution.client.ideawork.BiomeSpiritClientVisuals
+import cn.xm1221.MieHexRevolution.client.ideawork.BiomeSpiritTooltipComponent
 import cn.xm1221.MieHexRevolution.client.ideawork.NoiseMapTooltipComponent
 import cn.xm1221.MieHexRevolution.client.ideawork.RealmBlueprintTooltipComponent
 import cn.xm1221.MieHexRevolution.client.pigment.CustomPigmentTextures
+import cn.xm1221.MieHexRevolution.ideawork.tooltip.BiomeSpiritTooltipData
 import cn.xm1221.MieHexRevolution.ideawork.tooltip.NoiseMapTooltipData
 import cn.xm1221.MieHexRevolution.ideawork.tooltip.RealmBlueprintTooltipData
+import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionBlocks
 import dev.architectury.registry.ReloadListenerRegistry
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin
+import net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry
 import net.fabricmc.fabric.api.client.rendering.v1.TooltipComponentCallback
 import net.minecraft.server.packs.PackType
 
@@ -23,9 +28,14 @@ object FabricMiehex_revolutionClient : ClientModInitializer {
             when (data) {
                 is NoiseMapTooltipData -> NoiseMapTooltipComponent(data)
                 is RealmBlueprintTooltipData -> RealmBlueprintTooltipComponent(data)
+                is BiomeSpiritTooltipData -> BiomeSpiritTooltipComponent(data)
                 else -> null
             }
         }
+        ColorProviderRegistry.ITEM.register(
+            { stack, tintIndex -> BiomeSpiritClientVisuals.getItemColor(stack, tintIndex) },
+            Miehex_revolutionBlocks.BIOME_SPIRIT.get(),
+        )
         ReloadListenerRegistry.register(
             PackType.CLIENT_RESOURCES,
             CustomPigmentTextures.RELOAD_LISTENER,

@@ -16,6 +16,7 @@ import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmRuntime
 import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmSavedData
 import cn.xm1221.MieHexRevolution.ideawork.RealmPalette
 import cn.xm1221.MieHexRevolution.ideawork.noise.IdeaStemBuilder
+import cn.xm1221.MieHexRevolution.item.BiomeSpiritMode
 import cn.xm1221.ideawork.IdeaWork
 import cn.xm1221.ideawork.api.dimension.AccessMode
 import cn.xm1221.ideawork.api.dimension.DimensionLifetime
@@ -46,10 +47,12 @@ class OpRealmCreateBlueprint : SpellAction {
 
         RealmActionSupport.checkQuota(server, owner, ephemeral)
         val palette = RealmPalette.fromPigmentOnly(env)
+        val biomeDust = bp.biomes.size * 25.0 +
+            bp.biomes.count { it.spirit.mode != BiomeSpiritMode.EXISTING } * 15.0
         val baseDust = if (bp.isVoid) {
-            if (ephemeral) 50.0 else 250.0
+            (if (ephemeral) 50.0 else 250.0) + biomeDust
         } else {
-            (if (ephemeral) 80.0 else 350.0) + bp.mountedCount() * 15.0 + bp.totalStamps() * 4.0
+            (if (ephemeral) 80.0 else 350.0) + bp.mountedCount() * 15.0 + bp.totalStamps() * 4.0 + biomeDust
         }
         val cost = AbstractDraw.dustToMedia(baseDust)
         val center = env.castingEntity?.position() ?: Vec3.atCenterOf(env.world.sharedSpawnPos)

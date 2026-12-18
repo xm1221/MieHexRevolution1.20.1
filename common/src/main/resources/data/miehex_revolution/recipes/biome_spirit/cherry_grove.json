@@ -1,0 +1,18 @@
+{
+  "type": "miehex_revolution:biome_spirit_shaped",
+  "category": "misc",
+  "biome": "minecraft:cherry_grove",
+  "pattern": [
+    "PSP",
+    "SBS",
+    "PSP"
+  ],
+  "key": {
+    "P": { "item": "minecraft:pink_petals" },
+    "S": { "item": "minecraft:cherry_sapling" },
+    "B": { "item": "miehex_revolution:biome_spirit" }
+  },
+  "result": {
+    "item": "miehex_revolution:biome_spirit"
+  }
+}

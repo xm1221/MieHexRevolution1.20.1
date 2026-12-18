@@ -4,6 +4,7 @@ import at.petrak.hexcasting.api.item.IotaHolderItem
 import at.petrak.hexcasting.common.lib.hex.HexIotaTypes
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseMap
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
+import cn.xm1221.MieHexRevolution.item.BiomeSpiritSpec
 import net.minecraft.nbt.Tag
 import net.minecraft.world.inventory.tooltip.TooltipComponent
 import net.minecraft.world.item.ItemStack
@@ -12,6 +13,8 @@ import java.util.Optional
 data class NoiseMapTooltipData(val map: NoiseMap) : TooltipComponent
 
 data class RealmBlueprintTooltipData(val blueprint: RealmBlueprint) : TooltipComponent
+
+data class BiomeSpiritTooltipData(val spec: BiomeSpiritSpec) : TooltipComponent
 
 /**
  * Inspects [IotaHolderItem] NBT tags (client-safe, no ServerLevel deserialization) and emits

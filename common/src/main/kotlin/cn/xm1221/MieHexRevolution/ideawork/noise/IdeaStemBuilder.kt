@@ -2,14 +2,22 @@ package cn.xm1221.MieHexRevolution.ideawork.noise
 
 import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmSavedData
 import cn.xm1221.MieHexRevolution.ideawork.RealmPalette
+import cn.xm1221.MieHexRevolution.item.BiomeSpiritMode
+import cn.xm1221.MieHexRevolution.item.BiomeSpiritSpec
+import cn.xm1221.ideawork.IdeaWork
+import com.mojang.datafixers.util.Pair as MojangPair
 import net.minecraft.core.Holder
 import net.minecraft.core.HolderSet
+import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
 import net.minecraft.world.level.biome.Biome
+import net.minecraft.world.level.biome.BiomeSource
 import net.minecraft.world.level.biome.Biomes
+import net.minecraft.world.level.biome.Climate
+import net.minecraft.world.level.biome.FixedBiomeSource
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource
 import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterLists
 import net.minecraft.world.level.block.Blocks
@@ -22,6 +30,7 @@ import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings
 import net.minecraft.world.level.levelgen.NoiseRouter
 import net.minecraft.world.level.levelgen.NoiseSettings
+import net.minecraft.world.level.levelgen.SurfaceRules
 import net.minecraft.world.level.levelgen.flat.FlatLayerInfo
 import net.minecraft.world.level.levelgen.flat.FlatLevelGeneratorSettings
 import net.minecraft.world.level.levelgen.structure.StructureSet
@@ -52,10 +61,12 @@ object IdeaStemBuilder {
         palette: RealmPalette,
         blueprint: RealmBlueprint,
     ): LevelStem {
+        val resolvedBiomes = resolveBlueprintBiomes(server, blueprint)
         val heightMap = blueprint.heightMap
         if (blueprint.isVoid || heightMap == null) {
             val voidTypeId = blueprint.skyPreset?.dimensionTypeId ?: RealmPalette.DIM_TYPE_TWILIGHT
-            return buildFiniteVoidStem(server, voidTypeId, palette.biomeKey)
+            val voidBiomeKey = resolvedBiomes.firstOrNull()?.biomeKey ?: palette.biomeKey
+            return buildFiniteVoidStem(server, voidTypeId, voidBiomeKey)
         }
         val effectiveDimTypeId = blueprint.skyPreset?.dimensionTypeId ?: RealmPalette.DIM_TYPE_DAY
 
@@ -64,9 +75,7 @@ object IdeaStemBuilder {
             .registryOrThrow(Registries.NOISE_SETTINGS)
             .getOrThrow(NoiseGeneratorSettings.OVERWORLD)
         val paramLists = registries.registryOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST)
-        val biomeSource = MultiNoiseBiomeSource.createFromPreset(
-            paramLists.getHolderOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD),
-        )
+        val biomeSource: BiomeSource = buildBiomeSource(blueprint, resolvedBiomes, paramLists)
 
         val fallback = overworldSettings.noiseRouter()
         val zero = DensityFunctions.zero()
@@ -121,7 +130,7 @@ object IdeaStemBuilder {
         val isDry = blueprint.seaLevel <= -64
         val defaultBlock = overworldSettings.defaultBlock()
         val defaultFluid = if (isDry) Blocks.AIR.defaultBlockState() else overworldSettings.defaultFluid()
-        val surfaceRule = overworldSettings.surfaceRule()
+        val surfaceRule = buildCustomSurfaceRule(resolvedBiomes, overworldSettings.surfaceRule())
         val seaLevel = if (isDry) -64 else blueprint.seaLevel
 
         val genSettings = NoiseGeneratorSettings(
@@ -183,5 +192,121 @@ object IdeaStemBuilder {
                 biomes.getHolder(Biomes.THE_VOID)
                     .orElseThrow { IllegalStateException("Builtin Biome minecraft:the_void is missing") }
             }
+    }
+
+    private data class ResolvedSealedBiome(
+        val entry: SealedBiomeEntry,
+        val biomeKey: ResourceKey<Biome>,
+        val holder: Holder<Biome>,
+    )
+
+    private fun resolveBlueprintBiomes(
+        server: MinecraftServer,
+        blueprint: RealmBlueprint,
+    ): List<ResolvedSealedBiome> {
+        if (blueprint.biomes.isEmpty()) return emptyList()
+        val biomeRegistry = server.registryAccess().registryOrThrow(Registries.BIOME)
+        return blueprint.biomes.map { entry ->
+            val spirit = entry.spirit
+            val key: ResourceKey<Biome> = if (spirit.mode == BiomeSpiritMode.EXISTING) {
+                ResourceKey.create(Registries.BIOME, spirit.existingBiomeId ?: BiomeSpiritSpec.DEFAULT_BASE_BIOME)
+            } else {
+                val op = IdeaWork.biomeService().registerOrGet(spirit.toDynamicBiomeSpec())
+                val record = op.value
+                    ?: throw IllegalStateException("Failed to register dynamic biome for blueprint: ${op.message}")
+                record.key
+            }
+            val holder = biomeRegistry.getHolder(key)
+                .map { it as Holder<Biome> }
+                .orElseGet { resolveBiome(server, Biomes.PLAINS) }
+            ResolvedSealedBiome(entry, key, holder)
+        }
+    }
+
+    private fun buildBiomeSource(
+        blueprint: RealmBlueprint,
+        resolved: List<ResolvedSealedBiome>,
+        paramLists: net.minecraft.core.Registry<net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList>,
+    ): BiomeSource {
+        if (resolved.isEmpty()) {
+            return MultiNoiseBiomeSource.createFromPreset(
+                paramLists.getHolderOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD),
+            )
+        }
+        if (blueprint.isSingleBiome || resolved.size == 1 && resolved[0].entry.climateAnchor == null) {
+            return FixedBiomeSource(resolved[0].holder)
+        }
+        val fullSpan = Climate.Parameter.span(-1.0f, 1.0f)
+        val depthSpan = Climate.Parameter.span(0.0f, 1.0f)
+        val pairs = resolved.map { item ->
+            val anchor = item.entry.climateAnchor ?: Triple(0.0, 0.0, 0.0)
+            val point = Climate.parameters(
+                Climate.Parameter.point(anchor.first.toFloat().coerceIn(-1.0f, 1.0f)),
+                Climate.Parameter.point(anchor.second.toFloat().coerceIn(-1.0f, 1.0f)),
+                Climate.Parameter.point(anchor.third.toFloat().coerceIn(-1.0f, 1.0f)),
+                fullSpan,
+                depthSpan,
+                fullSpan,
+                0.0f,
+            )
+            MojangPair.of(point, item.holder)
+        }
+        return MultiNoiseBiomeSource.createFromList(Climate.ParameterList(pairs))
+    }
+
+    private fun buildCustomSurfaceRule(
+        resolved: List<ResolvedSealedBiome>,
+        fallbackRule: SurfaceRules.RuleSource,
+    ): SurfaceRules.RuleSource {
+        val customRules = ArrayList<SurfaceRules.RuleSource>()
+        for (item in resolved) {
+            val spirit = item.entry.spirit
+            if (spirit.mode == BiomeSpiritMode.EXISTING) continue
+            val topBlockId = spirit.topBlockId
+            val underBlockId = spirit.underBlockId
+            if (topBlockId == null && underBlockId == null) continue
+
+            val topState = topBlockId?.let { id ->
+                BuiltInRegistries.BLOCK.getOptional(id).orElse(null)?.defaultBlockState()
+            }
+            val underState = underBlockId?.let { id ->
+                BuiltInRegistries.BLOCK.getOptional(id).orElse(null)?.defaultBlockState()
+            }
+
+            val layers = ArrayList<SurfaceRules.RuleSource>()
+            if (topState != null) {
+                val floorRule = SurfaceRules.state(topState)
+                val guardedFloor = if (topState.block == Blocks.GRASS_BLOCK) {
+                    SurfaceRules.ifTrue(
+                        SurfaceRules.waterBlockCheck(-1, 0),
+                        floorRule,
+                    )
+                } else {
+                    floorRule
+                }
+                layers.add(SurfaceRules.ifTrue(SurfaceRules.ON_FLOOR, guardedFloor))
+            }
+            if (underState != null) {
+                if (topState != null && topState.block == Blocks.GRASS_BLOCK) {
+                    layers.add(SurfaceRules.ifTrue(SurfaceRules.ON_FLOOR, SurfaceRules.state(underState)))
+                }
+                layers.add(SurfaceRules.ifTrue(SurfaceRules.UNDER_FLOOR, SurfaceRules.state(underState)))
+                layers.add(SurfaceRules.ifTrue(SurfaceRules.DEEP_UNDER_FLOOR, SurfaceRules.state(underState)))
+            }
+            if (layers.isNotEmpty()) {
+                val biomeRule = SurfaceRules.ifTrue(
+                    SurfaceRules.abovePreliminarySurface(),
+                    SurfaceRules.ifTrue(
+                        SurfaceRules.isBiome(item.biomeKey),
+                        SurfaceRules.sequence(*layers.toTypedArray()),
+                    ),
+                )
+                customRules.add(biomeRule)
+            }
+        }
+        if (customRules.isEmpty()) {
+            return fallbackRule
+        }
+        return SurfaceRules.sequence(*(customRules + fallbackRule).toTypedArray())
     }
 }

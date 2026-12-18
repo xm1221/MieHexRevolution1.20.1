@@ -8,9 +8,11 @@ import dev.architectury.event.events.common.InteractionEvent
 import dev.architectury.event.events.common.LifecycleEvent
 import dev.architectury.event.events.common.PlayerEvent
 import dev.architectury.platform.Platform
+import dev.architectury.registry.ReloadListenerRegistry
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.server.packs.PackType
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
 import cn.xm1221.MieHexRevolution.casting.actions.spells.OpWorldLoader
@@ -19,6 +21,7 @@ import cn.xm1221.MieHexRevolution.config.Miehex_revolutionServerConfig
 import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmRuntime
 import cn.xm1221.MieHexRevolution.interop.inline.InlineNoiseInterop
 import cn.xm1221.MieHexRevolution.networking.Miehex_revolutionNetworking
+import cn.xm1221.MieHexRevolution.recipe.SpiritMobCatalystManager
 import cn.xm1221.MieHexRevolution.registry.MieHexRevolutionIotas
 import cn.xm1221.MieHexRevolution.registry.MieHexRevolutionWorkers
 import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionActions
@@ -75,6 +78,11 @@ object Miehex_revolution {
         Miehex_revolutionBlocks.init()
         Miehex_revolutionBlockEntities.init()
         Miehex_revolutionRecipes.init()
+        ReloadListenerRegistry.register(
+            PackType.SERVER_DATA,
+            SpiritMobCatalystManager,
+            id("spirit_mob_catalysts"),
+        )
         Miehex_revolutionNetworking.init()
         ImportsParseCompat.init()
         MieHexRevolutionWorkers.init()

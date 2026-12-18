@@ -1,0 +1,18 @@
+{
+  "type": "miehex_revolution:biome_spirit_shaped",
+  "category": "misc",
+  "biome": "minecraft:deep_dark",
+  "pattern": [
+    "SDS",
+    "DBD",
+    "SDS"
+  ],
+  "key": {
+    "S": { "item": "minecraft:sculk" },
+    "D": { "item": "minecraft:deepslate" },
+    "B": { "item": "miehex_revolution:biome_spirit" }
+  },
+  "result": {
+    "item": "miehex_revolution:biome_spirit"
+  }
+}

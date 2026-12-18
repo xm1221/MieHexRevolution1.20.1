@@ -3,15 +3,20 @@ package cn.xm1221.MieHexRevolution.forge
 import cn.xm1221.MieHexRevolution.Miehex_revolutionClient
 import cn.xm1221.MieHexRevolution.block.idea.client.IdeaBlockEntityRenderer
 import cn.xm1221.MieHexRevolution.client.EngravedItemOverlayRenderer
+import cn.xm1221.MieHexRevolution.client.ideawork.BiomeSpiritClientVisuals
+import cn.xm1221.MieHexRevolution.client.ideawork.BiomeSpiritTooltipComponent
 import cn.xm1221.MieHexRevolution.client.ideawork.NoiseMapTooltipComponent
 import cn.xm1221.MieHexRevolution.client.ideawork.RealmBlueprintTooltipComponent
 import cn.xm1221.MieHexRevolution.client.pigment.CustomPigmentTextures
+import cn.xm1221.MieHexRevolution.ideawork.tooltip.BiomeSpiritTooltipData
 import cn.xm1221.MieHexRevolution.ideawork.tooltip.NoiseMapTooltipData
 import cn.xm1221.MieHexRevolution.ideawork.tooltip.RealmBlueprintTooltipData
+import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionBlocks
 import net.minecraftforge.client.ConfigScreenHandler.ConfigScreenFactory
 import net.minecraftforge.client.event.ModelEvent
 import net.minecraftforge.client.event.RegisterClientReloadListenersEvent
 import net.minecraftforge.client.event.RegisterClientTooltipComponentFactoriesEvent
+import net.minecraftforge.client.event.RegisterColorHandlersEvent
 import net.minecraftforge.eventbus.api.SubscribeEvent
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent
 import thedarkcolour.kotlinforforge.forge.LOADING_CONTEXT
@@ -30,6 +35,15 @@ object ForgeMiehex_revolutionClient {
     fun onRegisterClientTooltipComponents(event: RegisterClientTooltipComponentFactoriesEvent) {
         event.register(NoiseMapTooltipData::class.java, ::NoiseMapTooltipComponent)
         event.register(RealmBlueprintTooltipData::class.java, ::RealmBlueprintTooltipComponent)
+        event.register(BiomeSpiritTooltipData::class.java, ::BiomeSpiritTooltipComponent)
+    }
+
+    @SubscribeEvent
+    fun onRegisterItemColors(event: RegisterColorHandlersEvent.Item) {
+        event.register(
+            { stack, tintIndex -> BiomeSpiritClientVisuals.getItemColor(stack, tintIndex) },
+            Miehex_revolutionBlocks.BIOME_SPIRIT.get(),
+        )
     }
 
     @SubscribeEvent

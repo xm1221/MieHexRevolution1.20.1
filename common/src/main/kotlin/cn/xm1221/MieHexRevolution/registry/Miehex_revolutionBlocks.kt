@@ -2,6 +2,7 @@ package cn.xm1221.MieHexRevolution.registry
 
 import at.petrak.hexcasting.api.misc.MediaConstants
 import cn.xm1221.MieHexRevolution.block.idea.*
+import cn.xm1221.MieHexRevolution.item.BiomeSpiritItem
 import cn.xm1221.MieHexRevolution.item.ItemCustomPigment
 import cn.xm1221.MieHexRevolution.item.ItemIdeaShard
 import dev.architectury.registry.registries.DeferredRegister
@@ -22,6 +23,9 @@ object Miehex_revolutionBlocks {
         Rarity.UNCOMMON)) }
     val CUSTOM_PIGMENT: RegistrySupplier<ItemCustomPigment> = ITEMS.register("custom_pigment") {
         ItemCustomPigment(Item.Properties().stacksTo(1))
+    }
+    val BIOME_SPIRIT: RegistrySupplier<BiomeSpiritItem> = ITEMS.register("biome_spirit") {
+        BiomeSpiritItem(Item.Properties().stacksTo(16).rarity(Rarity.UNCOMMON))
     }
 
     fun init() {

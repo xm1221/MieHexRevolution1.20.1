@@ -140,6 +140,14 @@ object RealmBlueprintTooltipProvider : CustomTooltipManager.CustomTooltipProvide
                 ).withStyle(ChatFormatting.GRAY),
             )
         }
+        if (content.biomes.isNotEmpty()) {
+            lines.add(
+                Component.translatable(
+                    "miehex_revolution.tooltip.realm_blueprint.biomes",
+                    content.biomes.size,
+                ).withStyle(ChatFormatting.LIGHT_PURPLE),
+            )
+        }
         return lines
     }
 
@@ -182,8 +190,9 @@ object InlineNoiseInterop {
             "${it.shortCode}${if (bp.channels.containsKey(it)) "✓" else "·"}"
         }
         val modeTag = if (bp.isVoid) "VOID" else slotPart
+        val biomeSuffix = if (bp.biomes.isNotEmpty()) " [${bp.biomes.size}B]" else ""
         return Component.empty()
             .append(inlineData.asText(true))
-            .append(Component.literal(" $modeTag").withStyle(hoverStyle))
+            .append(Component.literal(" $modeTag$biomeSuffix").withStyle(hoverStyle))
     }
 }

@@ -1,12 +1,15 @@
 package cn.xm1221.MieHexRevolution.ideawork.noise
 
 import cn.xm1221.MieHexRevolution.ideawork.RealmPalette
+import cn.xm1221.MieHexRevolution.item.BiomeSpiritSpec
 import com.mojang.serialization.Codec
 import com.mojang.serialization.DataResult
 import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.ListTag
 import net.minecraft.nbt.Tag
 import net.minecraft.resources.ResourceLocation
 import java.util.EnumMap
+import java.util.Locale
 
 /**
  * Explicit atmosphere / sky & lighting preset selectable on a [RealmBlueprint].
@@ -31,8 +34,67 @@ enum class RealmSkyPreset(
 }
 
 /**
+ * Biome spirit sealed into a [RealmBlueprint], optionally anchored at a 3D climate point
+ * `(temperature, humidity, continentalness)` in `[-1.0, 1.0]`.
+ * When [climateAnchor] is `null`, the biome serves as a single-biome fallback (`FixedBiomeSource`).
+ */
+data class SealedBiomeEntry(
+    val spirit: BiomeSpiritSpec,
+    val climateAnchor: Triple<Double, Double, Double>? = null,
+) {
+    fun cacheKey(): String = buildString(96) {
+        append(spirit.cacheKey())
+        append('@')
+        if (climateAnchor == null) {
+            append("fixed")
+        } else {
+            append(
+                String.format(
+                    Locale.ROOT,
+                    "%.3f,%.3f,%.3f",
+                    climateAnchor.first,
+                    climateAnchor.second,
+                    climateAnchor.third,
+                ),
+            )
+        }
+    }
+
+    fun toTag(): CompoundTag = CompoundTag().apply {
+        put(KEY_SPIRIT, spirit.toTag())
+        climateAnchor?.let { (t, m, c) ->
+            putDouble(KEY_T, t)
+            putDouble(KEY_M, m)
+            putDouble(KEY_C, c)
+        }
+    }
+
+    companion object {
+        private const val KEY_SPIRIT = "spirit"
+        private const val KEY_T = "t"
+        private const val KEY_M = "m"
+        private const val KEY_C = "c"
+
+        fun fromTag(tag: CompoundTag): SealedBiomeEntry? {
+            if (!tag.contains(KEY_SPIRIT, Tag.TAG_COMPOUND.toInt())) return null
+            val spirit = BiomeSpiritSpec.fromTag(tag.getCompound(KEY_SPIRIT))
+            val anchor = if (tag.contains(KEY_T) && tag.contains(KEY_M) && tag.contains(KEY_C)) {
+                Triple(
+                    tag.getDouble(KEY_T).coerceIn(-1.0, 1.0),
+                    tag.getDouble(KEY_M).coerceIn(-1.0, 1.0),
+                    tag.getDouble(KEY_C).coerceIn(-1.0, 1.0),
+                )
+            } else {
+                null
+            }
+            return SealedBiomeEntry(spirit = spirit, climateAnchor = anchor)
+        }
+    }
+}
+
+/**
  * 6-channel immutable world blueprint holding optional [NoiseMap]s for terrain height and
- * vanilla climate router channels, plus void fallback, explicit sea level, sky preset, and reserved worldgen toggles.
+ * vanilla climate router channels, plus void fallback, explicit sea level, sky preset, and sealed biomes.
  */
 data class RealmBlueprint(
     val channels: Map<NoiseChannel, NoiseMap> = emptyMap(),
@@ -40,10 +102,13 @@ data class RealmBlueprint(
     val seaLevel: Int = DEFAULT_SEA_LEVEL,
     val enableCaves: Boolean = false,
     val skyPreset: RealmSkyPreset? = null,
+    val biomes: List<SealedBiomeEntry> = emptyList(),
 ) {
     val heightMap: NoiseMap? get() = channels[NoiseChannel.HEIGHT]
 
     val isVoid: Boolean get() = voidMode || heightMap == null
+
+    val isSingleBiome: Boolean get() = biomes.size == 1 && biomes[0].climateAnchor == null
 
     fun withChannel(channel: NoiseChannel, map: NoiseMap?): RealmBlueprint {
         val next = EnumMap<NoiseChannel, NoiseMap>(NoiseChannel::class.java)
@@ -61,6 +126,27 @@ data class RealmBlueprint(
     fun withSeaLevel(level: Int): RealmBlueprint = copy(seaLevel = level.coerceIn(-64, 319))
 
     fun withSkyPreset(preset: RealmSkyPreset?): RealmBlueprint = copy(skyPreset = preset)
+
+    fun withSingleBiome(spirit: BiomeSpiritSpec): RealmBlueprint =
+        copy(biomes = listOf(SealedBiomeEntry(spirit = spirit, climateAnchor = null)))
+
+    fun withClimateBiome(
+        spirit: BiomeSpiritSpec,
+        temperature: Double,
+        humidity: Double,
+        continents: Double,
+    ): RealmBlueprint {
+        val anchor = Triple(
+            temperature.coerceIn(-1.0, 1.0),
+            humidity.coerceIn(-1.0, 1.0),
+            continents.coerceIn(-1.0, 1.0),
+        )
+        val base = biomes.filter { it.climateAnchor != null }
+        val updated = (base + SealedBiomeEntry(spirit = spirit, climateAnchor = anchor)).take(MAX_BIOMES)
+        return copy(biomes = updated)
+    }
+
+    fun clearBiomes(): RealmBlueprint = copy(biomes = emptyList())
 
     fun mountedCount(): Int = channels.size
 
@@ -96,6 +182,9 @@ data class RealmBlueprint(
             sb.append('#').append(channel.key).append('=')
                 .append(map?.cacheKey() ?: "-")
         }
+        if (biomes.isNotEmpty()) {
+            sb.append("#biomes=").append(biomes.joinToString(";") { it.cacheKey() })
+        }
         return sb.toString()
     }
 
@@ -109,16 +198,21 @@ data class RealmBlueprint(
             chTag.put(channel.key, map.toTag())
         }
         put(KEY_CHANNELS, chTag)
+        if (biomes.isNotEmpty()) {
+            put(KEY_BIOMES, ListTag().apply { biomes.forEach { add(it.toTag()) } })
+        }
     }
 
     companion object {
         const val DEFAULT_SEA_LEVEL = 63
+        const val MAX_BIOMES = 16
 
         private const val KEY_VOID = "void"
         private const val KEY_SEA = "sea"
         private const val KEY_CAVES = "caves"
         private const val KEY_SKY = "sky"
         private const val KEY_CHANNELS = "channels"
+        private const val KEY_BIOMES = "biomes"
 
         val CODEC: Codec<RealmBlueprint> = CompoundTag.CODEC.comapFlatMap(
             { tag ->
@@ -143,12 +237,20 @@ data class RealmBlueprint(
                     }
                 }
             }
+            val biomes = if (tag.contains(KEY_BIOMES, Tag.TAG_LIST.toInt())) {
+                val list = tag.getList(KEY_BIOMES, Tag.TAG_COMPOUND.toInt())
+                (0 until list.size).mapNotNull { SealedBiomeEntry.fromTag(list.getCompound(it)) }
+                    .take(MAX_BIOMES)
+            } else {
+                emptyList()
+            }
             return RealmBlueprint(
                 channels = channels.toMap(),
                 voidMode = voidMode,
                 seaLevel = seaLevel,
                 enableCaves = enableCaves,
                 skyPreset = skyPreset,
+                biomes = biomes,
             )
         }
     }

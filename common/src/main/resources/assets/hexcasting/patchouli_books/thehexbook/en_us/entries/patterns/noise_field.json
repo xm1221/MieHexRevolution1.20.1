@@ -65,6 +65,14 @@
       "input": "blueprint, num | null",
       "output": "blueprint",
       "text": "miehex_revolution.page.realm/blueprint_sky"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:realm/blueprint_biome",
+      "anchor": "miehex_revolution:realm/blueprint_biome",
+      "input": "blueprint, vector | null",
+      "output": "blueprint",
+      "text": "miehex_revolution.page.realm/blueprint_biome"
     }
   ]
 }

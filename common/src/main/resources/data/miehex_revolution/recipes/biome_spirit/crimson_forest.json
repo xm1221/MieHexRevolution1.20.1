@@ -1,0 +1,19 @@
+{
+  "type": "miehex_revolution:biome_spirit_shaped",
+  "category": "misc",
+  "biome": "minecraft:crimson_forest",
+  "pattern": [
+    "FCF",
+    "NBN",
+    "FCF"
+  ],
+  "key": {
+    "F": { "item": "minecraft:crimson_fungus" },
+    "C": { "item": "minecraft:nether_wart_block" },
+    "N": { "item": "minecraft:crimson_nylium" },
+    "B": { "item": "miehex_revolution:biome_spirit" }
+  },
+  "result": {
+    "item": "miehex_revolution:biome_spirit"
+  }
+}

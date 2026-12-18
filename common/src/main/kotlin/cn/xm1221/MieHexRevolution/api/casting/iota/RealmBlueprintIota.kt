@@ -46,18 +46,20 @@ class RealmBlueprintIota(val blueprint: RealmBlueprint) : Iota(Type, blueprint) 
             val summary = bp.slotSummary()
             val seaText = if (bp.seaLevel <= -64) "dry" else bp.seaLevel.toString()
             val skyText = bp.skyPreset?.key ?: "auto"
+            val biomeText = if (bp.biomes.isNotEmpty()) "  Biomes=${bp.biomes.size}" else ""
             val tooltip = Component.literal("")
                 .append(Component.literal("Realm Blueprint: $summary").withStyle(ChatFormatting.WHITE))
                 .append("\n")
                 .append(
-                    Component.literal("Sea=$seaText  Sky=$skyText  Channels=${bp.mountedCount()}/6  Stamps=${bp.totalStamps()}")
+                    Component.literal("Sea=$seaText  Sky=$skyText  Channels=${bp.mountedCount()}/6  Stamps=${bp.totalStamps()}$biomeText")
                         .withStyle(ChatFormatting.GRAY),
                 )
 
             val style = Style.EMPTY
                 .withColor(TextColor.fromRgb(COLOR_RGB))
                 .withHoverEvent(HoverEvent(HoverEvent.Action.SHOW_TEXT, tooltip))
-            return Component.literal("❖ $summary").withStyle(style)
+            val biomeSuffix = if (bp.biomes.isNotEmpty()) " [${bp.biomes.size}B]" else ""
+            return Component.literal("❖ $summary$biomeSuffix").withStyle(style)
         }
 
         override fun color(): Int = (0xFF shl 24) or COLOR_RGB

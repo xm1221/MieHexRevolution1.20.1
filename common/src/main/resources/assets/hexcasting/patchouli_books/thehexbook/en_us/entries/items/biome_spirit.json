@@ -1,0 +1,48 @@
+{
+  "name": "miehex_revolution.entry.biome_spirit",
+  "category": "hexcasting:items",
+  "icon": "miehex_revolution:biome_spirit",
+  "sortnum": 11,
+  "advancement": "hexcasting:enlightenment",
+  "pages": [
+    {
+      "type": "patchouli:spotlight",
+      "item": "miehex_revolution:biome_spirit",
+      "link_recipe": true,
+      "text": "miehex_revolution.page.biome_spirit.1"
+    },
+    {
+      "type": "patchouli:crafting",
+      "recipe": "miehex_revolution:biome_spirit",
+      "text": "miehex_revolution.page.biome_spirit.2"
+    },
+    {
+      "type": "patchouli:crafting",
+      "recipe": "miehex_revolution:biome_spirit/cherry_grove",
+      "recipe2": "miehex_revolution:biome_spirit/mushroom_fields"
+    },
+    {
+      "type": "patchouli:crafting",
+      "recipe": "miehex_revolution:biome_spirit/snowy_slopes",
+      "recipe2": "miehex_revolution:biome_spirit/badlands"
+    },
+    {
+      "type": "patchouli:crafting",
+      "recipe": "miehex_revolution:biome_spirit/crimson_forest",
+      "recipe2": "miehex_revolution:biome_spirit/warped_forest"
+    },
+    {
+      "type": "patchouli:crafting",
+      "recipe": "miehex_revolution:biome_spirit/lush_caves",
+      "recipe2": "miehex_revolution:biome_spirit/deep_dark"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "miehex_revolution.page.biome_spirit.3"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "miehex_revolution.page.biome_spirit.4"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "type": "miehex_revolution:biome_spirit_shaped",
+  "category": "misc",
+  "biome": "minecraft:warped_forest",
+  "pattern": [
+    "FWF",
+    "NBN",
+    "FWF"
+  ],
+  "key": {
+    "F": { "item": "minecraft:warped_fungus" },
+    "W": { "item": "minecraft:warped_wart_block" },
+    "N": { "item": "minecraft:warped_nylium" },
+    "B": { "item": "miehex_revolution:biome_spirit" }
+  },
+  "result": {
+    "item": "miehex_revolution:biome_spirit"
+  }
+}
