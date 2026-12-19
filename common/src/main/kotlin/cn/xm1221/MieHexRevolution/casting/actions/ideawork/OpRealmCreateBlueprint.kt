@@ -93,6 +93,16 @@ class OpRealmCreateBlueprint : SpellAction {
                     }
                     val dimTypeId = bp.skyPreset?.dimensionTypeId
                         ?: if (bp.isVoid) RealmPalette.DIM_TYPE_TWILIGHT else RealmPalette.DIM_TYPE_DAY
+                    val skyPresetKey = bp.skyPreset?.key
+                        ?: if (bp.isVoid) "twilight" else "day"
+                    // Preserve custom biome sky colors when Biome Spirits are sealed into the blueprint.
+                    val effectiveSkyTintStrength = if (bp.biomes.isNotEmpty()) 0.0 else 0.78
+                    val biomeAccents = bp.biomes.take(RealmIota.Data.MAX_ACCENT_COLORS).map { entry ->
+                        val c = entry.spirit.resolveDisplayColors()
+                        c.surfaceRgb
+                    }
+                    val realmDisplayColor = bp.biomes.firstOrNull()?.spirit?.resolveDisplayColors()?.skyRgb
+                        ?: palette.primaryRgb
                     IdeaRealmSavedData.get(server).put(
                         IdeaRealmSavedData.RealmMeta(
                             dimId = dimId,
@@ -102,7 +112,7 @@ class OpRealmCreateBlueprint : SpellAction {
                             infinite = isInfiniteWorld,
                             primaryRgb = palette.primaryRgb,
                             secondaryRgb = palette.secondaryRgb,
-                            skyTintStrength = 0.78,
+                            skyTintStrength = effectiveSkyTintStrength,
                             seedItemId = null,
                             dimensionTypeId = dimTypeId,
                             blueprintTag = bp.toTag(),
@@ -135,8 +145,11 @@ class OpRealmCreateBlueprint : SpellAction {
                             presetIndex = if (bp.isVoid) IdeaStemBuilder.PRESET_VOID else -1,
                             ephemeral = ephemeral,
                             ownerUuid = actualOwner,
-                            colorRgb = palette.primaryRgb,
+                            colorRgb = realmDisplayColor,
                             infinite = isInfiniteWorld,
+                            skyPresetKey = skyPresetKey,
+                            biomeCount = bp.biomes.size,
+                            accentColors = biomeAccents,
                         ),
                     )
                     return image.copy(stack = image.stack + iota)

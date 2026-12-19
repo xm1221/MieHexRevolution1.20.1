@@ -7,11 +7,14 @@ import cn.xm1221.MieHexRevolution.client.EngravedItemOverlayRenderer
 import cn.xm1221.MieHexRevolution.client.ideawork.BiomeSpiritClientVisuals
 import cn.xm1221.MieHexRevolution.client.ideawork.BiomeSpiritTooltipComponent
 import cn.xm1221.MieHexRevolution.client.ideawork.NoiseMapTooltipComponent
+import cn.xm1221.MieHexRevolution.client.ideawork.NoisePreviewTextureCache
 import cn.xm1221.MieHexRevolution.client.ideawork.RealmBlueprintTooltipComponent
+import cn.xm1221.MieHexRevolution.client.ideawork.RealmTooltipComponent
 import cn.xm1221.MieHexRevolution.client.pigment.CustomPigmentTextures
 import cn.xm1221.MieHexRevolution.ideawork.tooltip.BiomeSpiritTooltipData
 import cn.xm1221.MieHexRevolution.ideawork.tooltip.NoiseMapTooltipData
 import cn.xm1221.MieHexRevolution.ideawork.tooltip.RealmBlueprintTooltipData
+import cn.xm1221.MieHexRevolution.ideawork.tooltip.RealmTooltipData
 import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionBlocks
 import dev.architectury.registry.ReloadListenerRegistry
 import net.fabricmc.api.ClientModInitializer
@@ -29,6 +32,7 @@ object FabricMiehex_revolutionClient : ClientModInitializer {
                 is NoiseMapTooltipData -> NoiseMapTooltipComponent(data)
                 is RealmBlueprintTooltipData -> RealmBlueprintTooltipComponent(data)
                 is BiomeSpiritTooltipData -> BiomeSpiritTooltipComponent(data)
+                is RealmTooltipData -> RealmTooltipComponent(data)
                 else -> null
             }
         }
@@ -45,6 +49,11 @@ object FabricMiehex_revolutionClient : ClientModInitializer {
             PackType.CLIENT_RESOURCES,
             EngravedItemOverlayRenderer.RELOAD_LISTENER,
             Miehex_revolution.id("engraved_item_overlays"),
+        )
+        ReloadListenerRegistry.register(
+            PackType.CLIENT_RESOURCES,
+            NoisePreviewTextureCache.RELOAD_LISTENER,
+            Miehex_revolution.id("ideawork_preview_cache"),
         )
         ModelLoadingPlugin.register { ctx ->
             ctx.addModels(EngravedItemOverlayRenderer.allRegisteredModels())

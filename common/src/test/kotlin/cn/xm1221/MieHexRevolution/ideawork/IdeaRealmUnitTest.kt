@@ -3,6 +3,11 @@ package cn.xm1221.MieHexRevolution.ideawork
 import at.petrak.hexcasting.api.casting.math.HexAngle
 import at.petrak.hexcasting.api.casting.math.HexDir
 import at.petrak.hexcasting.api.casting.math.HexPattern
+import cn.xm1221.MieHexRevolution.api.casting.iota.RealmIota
+import cn.xm1221.MieHexRevolution.api.client.BiomeSpiritIslandRenderer
+import cn.xm1221.MieHexRevolution.api.client.BiomeSpiritRenderContext
+import cn.xm1221.MieHexRevolution.api.client.BiomeSpiritRenderRegistry
+import cn.xm1221.MieHexRevolution.api.client.BiomeVisualProfile
 import cn.xm1221.MieHexRevolution.client.ideawork.NoisePreviewTextureCache
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseMap
@@ -11,6 +16,7 @@ import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmSkyPreset
 import cn.xm1221.MieHexRevolution.item.BiomeSpiritMobEntry
 import cn.xm1221.MieHexRevolution.item.BiomeSpiritMode
+import cn.xm1221.MieHexRevolution.item.BiomeSpiritNaming
 import cn.xm1221.MieHexRevolution.item.BiomeSpiritSpec
 import cn.xm1221.ideawork.api.biome.BiomeVegetationPreset
 import com.google.gson.JsonParser
@@ -226,6 +232,13 @@ class IdeaRealmUnitTest {
             root.resolve("data/miehex_revolution/recipes/biome_spirit.json"),
             root.resolve("data/miehex_revolution/recipes/biome_spirit_edit.json"),
             root.resolve("data/miehex_revolution/recipes/biome_spirit_wash.json"),
+            root.resolve("data/miehex_revolution/recipes/biome_spirit/plains.json"),
+            root.resolve("data/miehex_revolution/recipes/biome_spirit/forest.json"),
+            root.resolve("data/miehex_revolution/recipes/biome_spirit/jungle.json"),
+            root.resolve("data/miehex_revolution/recipes/biome_spirit/desert.json"),
+            root.resolve("data/miehex_revolution/recipes/biome_spirit/ocean.json"),
+            root.resolve("data/miehex_revolution/recipes/biome_spirit/warm_ocean.json"),
+            root.resolve("data/miehex_revolution/recipes/biome_spirit/frozen_ocean.json"),
             root.resolve("data/miehex_revolution/recipes/biome_spirit/cherry_grove.json"),
             root.resolve("data/miehex_revolution/recipes/biome_spirit/mushroom_fields.json"),
             root.resolve("data/miehex_revolution/recipes/biome_spirit/snowy_slopes.json"),
@@ -300,5 +313,105 @@ class IdeaRealmUnitTest {
         val pixels = NoisePreviewTextureCache.renderBlueprintPixels(multiBp, 64)
         assertEquals(64 * 64, pixels.size)
         assertTrue(pixels.toSet().size >= 6, "Expected >= 6 distinct colors in multi-biome blueprint preview, got ${pixels.toSet().size}")
+
+        // 96x96 default initial-chunk map (6x6 chunks) should render rich terrain, slope shading, and spawn pin at (48, 48)
+        val map96 = NoisePreviewTextureCache.renderBlueprintPixels(multiBp, NoisePreviewTextureCache.BLUEPRINT_MAP_SIZE)
+        assertEquals(96 * 96, map96.size)
+        assertEquals(0xFF62E6B8.toInt(), map96[48 * 96 + 48], "Expected origin spawn pin core at map center (48, 48)")
+        assertTrue(map96.toSet().size >= 16, "Expected >= 16 distinct shaded map colors in 96x96 chunk map, got ${map96.toSet().size}")
+
+        // Void blueprint should render a cosmic chunk chart with spawn pin at center
+        val voidMap = NoisePreviewTextureCache.renderBlueprintPixels(RealmBlueprint(), NoisePreviewTextureCache.BLUEPRINT_MAP_SIZE)
+        assertEquals(96 * 96, voidMap.size)
+        assertEquals(0xFF62E6B8.toInt(), voidMap[48 * 96 + 48], "Expected origin spawn pin core on void chunk chart")
+    }
+
+    @Test
+    fun `realm iota extended metadata round-trips NBT and stays compatible with legacy tags`() {
+        val owner = java.util.UUID.fromString("12345678-1234-1234-1234-123456789abc")
+        val rich = RealmIota.Data(
+            dimId = ResourceLocation("ideawork", "hex_test_bp_inf_7"),
+            presetIndex = -1,
+            ephemeral = false,
+            ownerUuid = owner,
+            colorRgb = 0xAA88FF,
+            infinite = true,
+            skyPresetKey = "twilight",
+            biomeCount = 3,
+            accentColors = listOf(0xFF99CC, 0x44BBEE, 0x62E6B8),
+        )
+        val decoded = RealmIota.Data.fromTag(rich.toTag())
+        assertEquals(rich, decoded)
+
+        // Legacy NBT without sky / biomes / accents still decodes cleanly
+        val legacyTag = net.minecraft.nbt.CompoundTag().apply {
+            putString("dim", "ideawork:hex_legacy_1")
+            putInt("preset", 0)
+            putBoolean("ephemeral", true)
+            putUUID("owner", owner)
+            putInt("color", 0x7CE8FF)
+            putBoolean("infinite", false)
+        }
+        val legacy = RealmIota.Data.fromTag(legacyTag)
+        assertNotNull(legacy)
+        assertEquals(ResourceLocation("ideawork", "hex_legacy_1"), legacy!!.dimId)
+        assertNull(legacy.skyPresetKey)
+        assertEquals(0, legacy.biomeCount)
+        assertTrue(legacy.accentColors.isEmpty())
+    }
+
+    @Test
+    fun `biome spirit render registry supports priority ordering, profiles, and custom naming`() {
+        val moddedBiome = ResourceLocation("example_addon", "astral_grove")
+        val lowId = ResourceLocation("example_addon", "low_renderer")
+        val highId = ResourceLocation("example_addon", "high_renderer")
+
+        val lowRenderer = object : BiomeSpiritIslandRenderer {
+            override val id = lowId
+            override val priority = 5
+            override fun supports(spec: BiomeSpiritSpec, biomeId: ResourceLocation?) = biomeId == moddedBiome
+            override fun render(ctx: BiomeSpiritRenderContext) = true
+        }
+        val highRenderer = object : BiomeSpiritIslandRenderer {
+            override val id = highId
+            override val priority = 50
+            override fun supports(spec: BiomeSpiritSpec, biomeId: ResourceLocation?) = biomeId == moddedBiome
+            override fun render(ctx: BiomeSpiritRenderContext) = true
+        }
+
+        try {
+            BiomeSpiritRenderRegistry.register(lowRenderer)
+            BiomeSpiritRenderRegistry.register(highRenderer)
+            val profile = BiomeVisualProfile(
+                topBlockId = ResourceLocation("minecraft", "amethyst_block"),
+                vegetationPreset = BiomeVegetationPreset.AMETHYST_CRYSTALS,
+            )
+            BiomeSpiritRenderRegistry.registerProfile(moddedBiome, profile)
+
+            val spirit = BiomeSpiritSpec(mode = BiomeSpiritMode.EXISTING, existingBiomeId = moddedBiome)
+            val matched = BiomeSpiritRenderRegistry.findMatching(spirit)
+            assertEquals(listOf(highId, lowId), matched.map { it.id })
+            assertEquals(profile, BiomeSpiritRenderRegistry.getProfile(moddedBiome))
+        } finally {
+            BiomeSpiritRenderRegistry.unregister(lowId)
+            BiomeSpiritRenderRegistry.unregister(highId)
+            BiomeSpiritRenderRegistry.unregisterProfile(moddedBiome)
+        }
+
+        // Custom BiomeSpiritNaming produces compositional gradient-styled components
+        val customCherry = BiomeSpiritSpec(
+            mode = BiomeSpiritMode.CUSTOM,
+            skyColor = 0xAA66FF,
+            fogColor = 0xEEDDFF,
+            waterColor = 0x44BBEE,
+            grassColor = 0xFF99CC,
+            temperature = -0.2f,
+            downfall = 0.8f,
+            hasPrecipitation = true,
+            vegetationPreset = BiomeVegetationPreset.CHERRY_GROVE,
+        )
+        val builtName = BiomeSpiritNaming.buildName(customCherry)
+        assertTrue(builtName.siblings.size >= 4, "Expected multi-slot styled components, got ${builtName.siblings.size}")
+        assertTrue(builtName.siblings.all { it.style.color != null || it.string.isEmpty() || it.contents.toString().contains("sep") })
     }
 }

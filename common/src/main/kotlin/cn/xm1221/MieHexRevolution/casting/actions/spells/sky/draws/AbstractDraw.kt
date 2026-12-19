@@ -125,6 +125,8 @@ abstract class AbstractDraw : SpellAction {
         const val CAPTURE_BASE_DUST = 0.05
         const val CAPTURE_PER_BLOCK_DUST = 0.0005
         const val ERASE_DUST = 0.01
+        const val MIN_WINDOW_VIEW_SCALE = 0.01
+        const val MAX_WINDOW_VIEW_SCALE = 64.0
 
         fun dustToMedia(dust: Double): Long =
             (dust * MediaConstants.DUST_UNIT).toLong().coerceAtLeast(1L)
@@ -405,22 +407,9 @@ abstract class AbstractDraw : SpellAction {
             idx: Int,
             argc: Int,
             env: CastingEnvironment,
-            fallbackWindow: ResolvedWindow? = null,
         ): ParsedWindowTarget {
             val rawArg = args[idx]
             val revIdx = argc - 1 - idx
-
-            if (rawArg is NullIota) {
-                val src = fallbackWindow
-                    ?: throw MishapInvalidIota.of(rawArg, revIdx, "render_window_target")
-                validateWindowTargetSource(src, env)
-                val w = src.window
-                val targetDim = if (w.vistaId >= 0L) null else (w.targetDimension ?: src.entry.dimension)
-                return ParsedWindowTarget(
-                    spec = WindowTargetSpec(w.targetOrigin, w.targetRight, w.targetUp, w.vistaId, targetDim),
-                    source = src,
-                )
-            }
 
             if (rawArg is RenderIota) {
                 val src = resolveWindowHandle(rawArg, rawArg, revIdx, env)
@@ -433,7 +422,10 @@ abstract class AbstractDraw : SpellAction {
                 )
             }
 
-            val targetList = args.getList(idx, argc).toList()
+            if (rawArg !is ListIota) {
+                throw MishapInvalidIota.of(rawArg, revIdx, "render_window_target")
+            }
+            val targetList = rawArg.list.toList()
             if (targetList.size !in 2..3) {
                 throw MishapInvalidIota.of(rawArg, revIdx, "render_window_target")
             }
@@ -441,7 +433,6 @@ abstract class AbstractDraw : SpellAction {
             val targetOrigin: Vec3
             val vistaId: Long
             val targetDimension: ResourceLocation?
-            var source: ResolvedWindow? = null
             when (val first = targetList[0]) {
                 is Vec3Iota -> {
                     val tOrig = first.vec3
@@ -460,19 +451,11 @@ abstract class AbstractDraw : SpellAction {
                     targetOrigin = Vec3(scene.sizeX * 0.5, scene.sizeY * 0.5, scene.sizeZ * 0.5)
                     targetDimension = null
                 }
-                is RenderIota -> {
-                    val src = resolveWindowHandle(first, rawArg, revIdx, env)
-                    validateWindowTargetSource(src, env)
-                    targetOrigin = src.window.targetOrigin
-                    vistaId = src.window.vistaId
-                    targetDimension = if (vistaId >= 0L) null else (src.window.targetDimension ?: src.entry.dimension)
-                    source = src
-                }
                 else -> throw MishapInvalidIota.of(rawArg, revIdx, "render_window_target")
             }
 
-            val (targetRight, targetUp) = parseTargetAxes(targetList, 1, rawArg, revIdx)
-            return ParsedWindowTarget(WindowTargetSpec(targetOrigin, targetRight, targetUp, vistaId, targetDimension), source)
+            val (targetRight, targetUp) = parseTargetLookAndScale(targetList, rawArg, revIdx)
+            return ParsedWindowTarget(WindowTargetSpec(targetOrigin, targetRight, targetUp, vistaId, targetDimension), null)
         }
 
         fun translateWindowMesh(mesh: WindowMesh, delta: Vec3): WindowMesh = when (mesh) {
@@ -552,35 +535,32 @@ abstract class AbstractDraw : SpellAction {
             }
         }
 
-        private fun parseTargetAxes(
+        internal fun computeTargetAxesFromLook(look: Vec3, viewScale: Double = 1.0): Pair<Vec3, Vec3>? {
+            if (!isFiniteVec(look) || look.lengthSqr() < 1.0e-6) return null
+            if (!viewScale.isFinite() || viewScale < MIN_WINDOW_VIEW_SCALE || viewScale > MAX_WINDOW_VIEW_SCALE) return null
+            val fwd = look.normalize()
+            val refUp = if (abs(fwd.y) < 0.98) Vec3(0.0, 1.0, 0.0) else Vec3(1.0, 0.0, 0.0)
+            val unitRight = fwd.cross(refUp).normalize()
+            val unitUp = unitRight.cross(fwd).normalize()
+            return unitRight.scale(viewScale) to unitUp.scale(viewScale)
+        }
+
+        internal fun parseTargetLookAndScale(
             list: List<Iota>,
-            startIdx: Int,
             rawArg: Iota,
             revIdx: Int,
         ): Pair<Vec3, Vec3> {
-            if (list.size == startIdx + 1) {
-                val lookIota = list[startIdx] as? Vec3Iota
+            val lookIota = list[1] as? Vec3Iota
+                ?: throw MishapInvalidIota.of(rawArg, revIdx, "render_window_target")
+            val viewScale = if (list.size == 3) {
+                val scaleIota = list[2] as? DoubleIota
                     ?: throw MishapInvalidIota.of(rawArg, revIdx, "render_window_target")
-                val look = lookIota.vec3
-                if (!isFiniteVec(look) || look.lengthSqr() < 1.0e-6) {
-                    throw MishapInvalidIota.of(rawArg, revIdx, "render_window_target")
-                }
-                val fwd = look.normalize()
-                val refUp = if (abs(fwd.y) < 0.98) Vec3(0.0, 1.0, 0.0) else Vec3(1.0, 0.0, 0.0)
-                val right = fwd.cross(refUp).normalize()
-                val up = right.cross(fwd).normalize()
-                return right to up
+                scaleIota.double
+            } else {
+                1.0
             }
-            val rIota = list[startIdx] as? Vec3Iota
+            return computeTargetAxesFromLook(lookIota.vec3, viewScale)
                 ?: throw MishapInvalidIota.of(rawArg, revIdx, "render_window_target")
-            val uIota = list[startIdx + 1] as? Vec3Iota
-                ?: throw MishapInvalidIota.of(rawArg, revIdx, "render_window_target")
-            val r = rIota.vec3
-            val u = uIota.vec3
-            if (!isFiniteVec(r) || !isFiniteVec(u) || r.length() <= 1.0e-3 || u.length() <= 1.0e-3 || r.cross(u).length() <= 1.0e-4) {
-                throw MishapInvalidIota.of(rawArg, revIdx, "render_window_target")
-            }
-            return r to u
         }
 
         fun isFiniteVec(v: Vec3): Boolean = v.x.isFinite() && v.y.isFinite() && v.z.isFinite()

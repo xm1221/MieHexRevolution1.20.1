@@ -158,6 +158,7 @@ data class BiomeSpiritSpec(
         if (biome != null) {
             val effects = biome.specialEffects
             val fallback = CURATED_EXISTING_COLORS[existingBiomeId]
+            val curatedClimate = DEFAULT_CURATED_CLIMATE[existingBiomeId]
             val grass = effects.grassColorOverride.orElse(fallback?.grassRgb ?: DEFAULT_GRASS_COLOR)
             val foliage = effects.foliageColorOverride.orElse(fallback?.foliageRgb ?: DEFAULT_FOLIAGE_COLOR)
             return BiomeSpiritSpec(
@@ -171,7 +172,7 @@ data class BiomeSpiritSpec(
                 grassColor = grass and 0xFFFFFF,
                 foliageColor = foliage and 0xFFFFFF,
                 temperature = biome.baseTemperature,
-                downfall = fallback?.let { 0.4f } ?: 0.4f,
+                downfall = curatedClimate?.second ?: 0.4f,
                 hasPrecipitation = biome.hasPrecipitation(),
                 topBlockId = topBlockId ?: DEFAULT_CURATED_BLOCKS[existingBiomeId]?.first,
                 underBlockId = underBlockId ?: DEFAULT_CURATED_BLOCKS[existingBiomeId]?.second,
@@ -230,6 +231,37 @@ data class BiomeSpiritSpec(
             biomeTags = DynamicBiomeSpec.DEFAULT_BIOME_TAGS,
         )
     }
+
+    fun effectiveTopBlockId(): ResourceLocation {
+        topBlockId?.let { return it }
+        val refBiome = if (mode == BiomeSpiritMode.EXISTING) existingBiomeId else baseBiomeId
+        return refBiome?.let { DEFAULT_CURATED_BLOCKS[it]?.first } ?: ResourceLocation("minecraft", "grass_block")
+    }
+
+    fun effectiveUnderBlockId(): ResourceLocation {
+        underBlockId?.let { return it }
+        val refBiome = if (mode == BiomeSpiritMode.EXISTING) existingBiomeId else baseBiomeId
+        return refBiome?.let { DEFAULT_CURATED_BLOCKS[it]?.second } ?: ResourceLocation("minecraft", "dirt")
+    }
+
+    fun effectiveVegetationPreset(): BiomeVegetationPreset {
+        if (vegetationPreset != BiomeVegetationPreset.INHERIT) return vegetationPreset
+        val refBiome = if (mode == BiomeSpiritMode.EXISTING) existingBiomeId else baseBiomeId
+        return refBiome?.let { DEFAULT_CURATED_VEGETATION[it] } ?: BiomeVegetationPreset.OAK_FOREST
+    }
+
+    fun effectiveClimate(): Triple<Float, Float, Boolean> {
+        if (mode == BiomeSpiritMode.EXISTING && existingBiomeId != null) {
+            DEFAULT_CURATED_CLIMATE[existingBiomeId]?.let { return it }
+        }
+        return Triple(temperature, downfall, hasPrecipitation)
+    }
+
+    fun referenceBiomeId(): ResourceLocation? =
+        if (mode == BiomeSpiritMode.EXISTING) existingBiomeId else baseBiomeId
+
+    fun isOceanBiome(): Boolean =
+        referenceBiomeId()?.path?.contains("ocean") == true
 
     fun addOrUpdateMob(entry: BiomeSpiritMobEntry): BiomeSpiritSpec? {
         val existingIdx = mobSpawns.indexOfFirst { it.entityTypeId == entry.entityTypeId }
@@ -311,6 +343,34 @@ data class BiomeSpiritSpec(
         private const val KEY_MOBS = "mobSpawns"
 
         private val CURATED_EXISTING_COLORS: Map<ResourceLocation, DisplayColors> = mapOf(
+            ResourceLocation("minecraft", "plains") to DisplayColors(
+                skyRgb = 0x78A7FF, fogRgb = 0xC0D8FF, waterRgb = 0x3F76E4,
+                grassRgb = 0x91BD59, foliageRgb = 0x77AB2F, surfaceRgb = 0x8EB957,
+            ),
+            ResourceLocation("minecraft", "forest") to DisplayColors(
+                skyRgb = 0x79A6FF, fogRgb = 0xC0D8FF, waterRgb = 0x3F76E4,
+                grassRgb = 0x79C05A, foliageRgb = 0x59AE30, surfaceRgb = 0x74B854,
+            ),
+            ResourceLocation("minecraft", "jungle") to DisplayColors(
+                skyRgb = 0x77A8FF, fogRgb = 0xC0D8FF, waterRgb = 0x3F76E4,
+                grassRgb = 0x59C93C, foliageRgb = 0x30BB0B, surfaceRgb = 0x56C23A,
+            ),
+            ResourceLocation("minecraft", "desert") to DisplayColors(
+                skyRgb = 0x6EB1FF, fogRgb = 0xE6D8B8, waterRgb = 0x3F76E4,
+                grassRgb = 0xBFB755, foliageRgb = 0xAEA42A, surfaceRgb = 0xE2D098,
+            ),
+            ResourceLocation("minecraft", "ocean") to DisplayColors(
+                skyRgb = 0x7BA4FF, fogRgb = 0xC0D8FF, waterRgb = 0x3F76E4,
+                grassRgb = 0x8EB971, foliageRgb = 0x71A74D, surfaceRgb = 0x3F76E4,
+            ),
+            ResourceLocation("minecraft", "warm_ocean") to DisplayColors(
+                skyRgb = 0x78B4FF, fogRgb = 0xC8ECFF, waterRgb = 0x43D5EE,
+                grassRgb = 0x8EB971, foliageRgb = 0x71A74D, surfaceRgb = 0x43D5EE,
+            ),
+            ResourceLocation("minecraft", "frozen_ocean") to DisplayColors(
+                skyRgb = 0x84ADFF, fogRgb = 0xD4E6FF, waterRgb = 0x3938C9,
+                grassRgb = 0x80B497, foliageRgb = 0x60A17B, surfaceRgb = 0x9AD0F5,
+            ),
             ResourceLocation("minecraft", "cherry_grove") to DisplayColors(
                 skyRgb = 0x78A7FF, fogRgb = 0xF3D0E2, waterRgb = 0x5DB7EF,
                 grassRgb = 0xB6DB61, foliageRgb = 0xB6DB61, surfaceRgb = 0x7FB855,
@@ -346,6 +406,13 @@ data class BiomeSpiritSpec(
         )
 
         private val DEFAULT_CURATED_BLOCKS: Map<ResourceLocation, Pair<ResourceLocation, ResourceLocation>> = mapOf(
+            ResourceLocation("minecraft", "plains") to (ResourceLocation("minecraft", "grass_block") to ResourceLocation("minecraft", "dirt")),
+            ResourceLocation("minecraft", "forest") to (ResourceLocation("minecraft", "grass_block") to ResourceLocation("minecraft", "dirt")),
+            ResourceLocation("minecraft", "jungle") to (ResourceLocation("minecraft", "grass_block") to ResourceLocation("minecraft", "dirt")),
+            ResourceLocation("minecraft", "desert") to (ResourceLocation("minecraft", "sand") to ResourceLocation("minecraft", "sandstone")),
+            ResourceLocation("minecraft", "ocean") to (ResourceLocation("minecraft", "gravel") to ResourceLocation("minecraft", "sand")),
+            ResourceLocation("minecraft", "warm_ocean") to (ResourceLocation("minecraft", "sand") to ResourceLocation("minecraft", "sandstone")),
+            ResourceLocation("minecraft", "frozen_ocean") to (ResourceLocation("minecraft", "packed_ice") to ResourceLocation("minecraft", "gravel")),
             ResourceLocation("minecraft", "cherry_grove") to (ResourceLocation("minecraft", "grass_block") to ResourceLocation("minecraft", "dirt")),
             ResourceLocation("minecraft", "mushroom_fields") to (ResourceLocation("minecraft", "mycelium") to ResourceLocation("minecraft", "dirt")),
             ResourceLocation("minecraft", "snowy_slopes") to (ResourceLocation("minecraft", "snow_block") to ResourceLocation("minecraft", "packed_ice")),
@@ -357,6 +424,13 @@ data class BiomeSpiritSpec(
         )
 
         private val DEFAULT_CURATED_CLIMATE: Map<ResourceLocation, Triple<Float, Float, Boolean>> = mapOf(
+            ResourceLocation("minecraft", "plains") to Triple(0.8f, 0.4f, true),
+            ResourceLocation("minecraft", "forest") to Triple(0.7f, 0.8f, true),
+            ResourceLocation("minecraft", "jungle") to Triple(0.95f, 0.9f, true),
+            ResourceLocation("minecraft", "desert") to Triple(2.0f, 0.0f, false),
+            ResourceLocation("minecraft", "ocean") to Triple(0.5f, 0.5f, true),
+            ResourceLocation("minecraft", "warm_ocean") to Triple(0.5f, 0.5f, true),
+            ResourceLocation("minecraft", "frozen_ocean") to Triple(0.0f, 0.5f, true),
             ResourceLocation("minecraft", "cherry_grove") to Triple(0.5f, 0.8f, true),
             ResourceLocation("minecraft", "mushroom_fields") to Triple(0.9f, 1.0f, true),
             ResourceLocation("minecraft", "snowy_slopes") to Triple(-0.3f, 0.9f, true),
@@ -367,7 +441,39 @@ data class BiomeSpiritSpec(
             ResourceLocation("minecraft", "deep_dark") to Triple(0.8f, 0.4f, true),
         )
 
-        private fun resolveBlockSurfaceRgb(blockId: ResourceLocation?): Int? {
+        private val DEFAULT_CURATED_VEGETATION: Map<ResourceLocation, BiomeVegetationPreset> = mapOf(
+            ResourceLocation("minecraft", "plains") to BiomeVegetationPreset.FLOWER_MEADOW,
+            ResourceLocation("minecraft", "forest") to BiomeVegetationPreset.OAK_FOREST,
+            ResourceLocation("minecraft", "ocean") to BiomeVegetationPreset.NONE,
+            ResourceLocation("minecraft", "warm_ocean") to BiomeVegetationPreset.NONE,
+            ResourceLocation("minecraft", "frozen_ocean") to BiomeVegetationPreset.NONE,
+            ResourceLocation("minecraft", "cherry_grove") to BiomeVegetationPreset.CHERRY_GROVE,
+            ResourceLocation("minecraft", "mushroom_fields") to BiomeVegetationPreset.MUSHROOM_ISLAND,
+            ResourceLocation("minecraft", "snowy_slopes") to BiomeVegetationPreset.SPRUCE_TAIGA,
+            ResourceLocation("minecraft", "badlands") to BiomeVegetationPreset.DESERT_CACTUS,
+            ResourceLocation("minecraft", "crimson_forest") to BiomeVegetationPreset.CRIMSON_FUNGUS,
+            ResourceLocation("minecraft", "warped_forest") to BiomeVegetationPreset.WARPED_FUNGUS,
+            ResourceLocation("minecraft", "lush_caves") to BiomeVegetationPreset.FLOWER_MEADOW,
+            ResourceLocation("minecraft", "deep_dark") to BiomeVegetationPreset.AMETHYST_CRYSTALS,
+            ResourceLocation("minecraft", "desert") to BiomeVegetationPreset.DESERT_CACTUS,
+            ResourceLocation("minecraft", "jungle") to BiomeVegetationPreset.JUNGLE,
+            ResourceLocation("minecraft", "bamboo_jungle") to BiomeVegetationPreset.BAMBOO,
+            ResourceLocation("minecraft", "birch_forest") to BiomeVegetationPreset.BIRCH_FOREST,
+            ResourceLocation("minecraft", "taiga") to BiomeVegetationPreset.SPRUCE_TAIGA,
+            ResourceLocation("minecraft", "swamp") to BiomeVegetationPreset.SWAMP_REEDS,
+            ResourceLocation("minecraft", "mangrove_swamp") to BiomeVegetationPreset.SWAMP_REEDS,
+            ResourceLocation("minecraft", "flower_forest") to BiomeVegetationPreset.FLOWER_MEADOW,
+            ResourceLocation("minecraft", "meadow") to BiomeVegetationPreset.FLOWER_MEADOW,
+        )
+
+        fun hasCuratedBiome(biomeId: ResourceLocation): Boolean =
+            CURATED_EXISTING_COLORS.containsKey(biomeId)
+
+        fun curatedSurfaceRgb(biomeId: ResourceLocation): Int? =
+            CURATED_EXISTING_COLORS[biomeId]?.surfaceRgb
+                ?: resolveBlockSurfaceRgb(DEFAULT_CURATED_BLOCKS[biomeId]?.first)
+
+        fun resolveBlockSurfaceRgb(blockId: ResourceLocation?): Int? {
             if (blockId == null) return null
             val block = runCatching { BuiltInRegistries.BLOCK.getOptional(blockId).orElse(null) }.getOrNull()
                 ?: return null

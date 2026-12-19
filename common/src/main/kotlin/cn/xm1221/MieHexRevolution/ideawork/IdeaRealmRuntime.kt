@@ -68,6 +68,7 @@ object IdeaRealmRuntime {
     }
 
     fun sendRealmSkyTint(player: ServerPlayer, meta: IdeaRealmSavedData.RealmMeta) {
+        if (meta.skyTintStrength <= 0.001) return
         MsgSkyTintS2C(
             dimension = meta.dimId,
             center = player.position(),

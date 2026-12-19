@@ -1,0 +1,18 @@
+{
+  "type": "miehex_revolution:biome_spirit_shaped",
+  "category": "misc",
+  "biome": "minecraft:desert",
+  "pattern": [
+    "CSC",
+    "SBS",
+    "CSC"
+  ],
+  "key": {
+    "C": { "item": "minecraft:cactus" },
+    "S": { "item": "minecraft:sand" },
+    "B": { "item": "miehex_revolution:biome_spirit" }
+  },
+  "result": {
+    "item": "miehex_revolution:biome_spirit"
+  }
+}

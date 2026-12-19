@@ -1,0 +1,18 @@
+{
+  "type": "miehex_revolution:biome_spirit_shaped",
+  "category": "misc",
+  "biome": "minecraft:frozen_ocean",
+  "pattern": [
+    "IKI",
+    "KBK",
+    "IKI"
+  ],
+  "key": {
+    "I": { "item": "minecraft:blue_ice" },
+    "K": { "item": "minecraft:kelp" },
+    "B": { "item": "miehex_revolution:biome_spirit" }
+  },
+  "result": {
+    "item": "miehex_revolution:biome_spirit"
+  }
+}

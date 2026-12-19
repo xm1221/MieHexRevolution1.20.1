@@ -13,21 +13,18 @@ import cn.xm1221.MieLib.render.RenderShape
 import cn.xm1221.MieLib.render.WindowMesh
 
 /**
- * 任意多边形轮廓观察窗（也支持传入已有观察窗 [RenderIota] 复制其内容/形状/样式/时长，并按需覆盖）：
- * `[outlinePoints | windowIota | newCenterVec | Null, targetSpec | windowIota | Null, style | Null, durationSec | Null] -> RenderIota`
+ * 任意多边形轮廓观察窗（`targetSpec` 支持传入已有观察窗 [RenderIota] 复制其画面与默认样式/时长，
+ * 此时形状参数可传 `Null` 原位复制、`newCenterVec` 平移窗心或新轮廓列表换形）：
+ * `[outlinePoints | newCenterVec | Null, targetSpec | windowIota, style | Null, durationSec | Null] -> RenderIota`
  */
 class OpRenderWindow : AbstractDraw() {
     override val argc: Int get() = 4
 
     override fun prepare(args: List<Iota>, env: CastingEnvironment): DrawSpec {
-        val shapeSource = (args[0] as? RenderIota)?.let {
-            resolveWindowHandle(it, args[0], argc - 1, env)
-        }
-        val parsedTarget = parseWindowTargetWithSource(args, 1, argc, env, fallbackWindow = shapeSource)
-        val template = shapeSource ?: parsedTarget.source
+        val parsedTarget = parseWindowTargetWithSource(args, 1, argc, env)
+        val template = parsedTarget.source
 
         val geom = when {
-            shapeSource != null -> cloneWindowGeometry(shapeSource.window, null, env)
             args[0] is NullIota && template != null -> cloneWindowGeometry(template.window, null, env)
             args[0] is Vec3Iota && template != null -> {
                 val center = (args[0] as Vec3Iota).vec3

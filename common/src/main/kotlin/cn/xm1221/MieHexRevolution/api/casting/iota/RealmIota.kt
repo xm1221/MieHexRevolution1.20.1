@@ -2,6 +2,10 @@ package cn.xm1221.MieHexRevolution.api.casting.iota
 
 import at.petrak.hexcasting.api.casting.iota.Iota
 import at.petrak.hexcasting.api.casting.iota.IotaType
+import cn.xm1221.MieHexRevolution.interop.inline.InlineNoiseInterop
+import com.mojang.serialization.Codec
+import com.mojang.serialization.DataResult
+import dev.architectury.platform.Platform
 import net.minecraft.ChatFormatting
 import net.minecraft.Util
 import net.minecraft.nbt.CompoundTag
@@ -27,52 +31,120 @@ class RealmIota(val data: Data) : Iota(Type, data) {
         val ownerUuid: UUID,
         val colorRgb: Int = DEFAULT_COLOR,
         val infinite: Boolean = false,
-    )
+        val skyPresetKey: String? = null,
+        val biomeCount: Int = 0,
+        val accentColors: List<Int> = emptyList(),
+    ) {
+        fun shortName(): String {
+            val s = dimId.toString()
+            return s.substringAfter(':').substringAfterLast('/').ifEmpty { s }
+        }
+
+        fun toTag(): CompoundTag = CompoundTag().apply {
+            putString(KEY_DIM, dimId.toString())
+            putInt(KEY_PRESET, presetIndex)
+            putBoolean(KEY_EPHEMERAL, ephemeral)
+            putUUID(KEY_OWNER, ownerUuid)
+            putInt(KEY_COLOR, colorRgb and 0xFFFFFF)
+            putBoolean(KEY_INFINITE, infinite)
+            skyPresetKey?.let { putString(KEY_SKY, it) }
+            if (biomeCount > 0) putInt(KEY_BIOME_COUNT, biomeCount)
+            if (accentColors.isNotEmpty()) {
+                putIntArray(KEY_ACCENTS, accentColors.take(MAX_ACCENT_COLORS).map { it and 0xFFFFFF }.toIntArray())
+            }
+        }
+
+        companion object {
+            const val MAX_ACCENT_COLORS = 4
+
+            val CODEC: Codec<Data> = CompoundTag.CODEC.comapFlatMap(
+                { tag ->
+                    val parsed = fromTag(tag)
+                    if (parsed != null) DataResult.success(parsed) else DataResult.error { "Invalid RealmIota NBT" }
+                },
+                { it.toTag() },
+            )
+
+            fun fromTag(tag: CompoundTag): Data? {
+                val dimId = ResourceLocation.tryParse(tag.getString(KEY_DIM)) ?: return null
+                if (dimId.namespace != "ideawork") return null
+                val preset = tag.getInt(KEY_PRESET)
+                val ephemeral = tag.getBoolean(KEY_EPHEMERAL)
+                val owner = if (tag.hasUUID(KEY_OWNER)) tag.getUUID(KEY_OWNER) else Util.NIL_UUID
+                val color = if (tag.contains(KEY_COLOR)) tag.getInt(KEY_COLOR) and 0xFFFFFF else DEFAULT_COLOR
+                val infinite = tag.getBoolean(KEY_INFINITE)
+                val sky = if (tag.contains(KEY_SKY, Tag.TAG_STRING.toInt())) {
+                    tag.getString(KEY_SKY).ifEmpty { null }
+                } else {
+                    null
+                }
+                val biomeCount = if (tag.contains(KEY_BIOME_COUNT)) {
+                    tag.getInt(KEY_BIOME_COUNT).coerceAtLeast(0)
+                } else {
+                    0
+                }
+                val accents = if (tag.contains(KEY_ACCENTS, Tag.TAG_INT_ARRAY.toInt())) {
+                    tag.getIntArray(KEY_ACCENTS).take(MAX_ACCENT_COLORS).map { it and 0xFFFFFF }
+                } else {
+                    emptyList()
+                }
+                return Data(
+                    dimId = dimId,
+                    presetIndex = preset,
+                    ephemeral = ephemeral,
+                    ownerUuid = owner,
+                    colorRgb = color,
+                    infinite = infinite,
+                    skyPresetKey = sky,
+                    biomeCount = biomeCount,
+                    accentColors = accents,
+                )
+            }
+        }
+    }
 
     override fun isTruthy(): Boolean = true
 
     override fun toleratesOther(that: Iota?): Boolean =
         that is RealmIota && this.data.dimId == that.data.dimId
 
-    override fun serialize(): CompoundTag = CompoundTag().apply {
-        putString(KEY_DIM, data.dimId.toString())
-        putInt(KEY_PRESET, data.presetIndex)
-        putBoolean(KEY_EPHEMERAL, data.ephemeral)
-        putUUID(KEY_OWNER, data.ownerUuid)
-        putInt(KEY_COLOR, data.colorRgb and 0xFFFFFF)
-        putBoolean(KEY_INFINITE, data.infinite)
-    }
+    override fun serialize(): CompoundTag = data.toTag()
 
     object Type : IotaType<RealmIota>() {
         override fun deserialize(tag: Tag?, world: ServerLevel?): RealmIota? {
             if (tag !is CompoundTag) return null
-            val dimId = ResourceLocation.tryParse(tag.getString(KEY_DIM)) ?: return null
-            if (dimId.namespace != "ideawork") return null
-            val preset = tag.getInt(KEY_PRESET)
-            val ephemeral = tag.getBoolean(KEY_EPHEMERAL)
-            val owner = if (tag.hasUUID(KEY_OWNER)) tag.getUUID(KEY_OWNER) else Util.NIL_UUID
-            val color = if (tag.contains(KEY_COLOR)) tag.getInt(KEY_COLOR) and 0xFFFFFF else DEFAULT_COLOR
-            val infinite = tag.getBoolean(KEY_INFINITE)
-            return RealmIota(Data(dimId, preset, ephemeral, owner, color, infinite))
+            val data = Data.fromTag(tag) ?: return null
+            return RealmIota(data)
         }
 
         override fun display(tag: Tag?): Component {
             val ctag = tag as? CompoundTag
                 ?: return Component.literal("❖ Realm").withStyle(ChatFormatting.AQUA)
+            val parsed = Data.fromTag(ctag)
+            if (parsed != null && runCatching { Platform.isModLoaded("inline") }.getOrDefault(false)) {
+                return InlineNoiseInterop.formatRealmDisplay(parsed)
+            }
+
             val dimStr = ctag.getString(KEY_DIM).ifEmpty { "ideawork:unknown" }
             val shortName = dimStr.substringAfter(':').substringAfterLast('/').ifEmpty { dimStr }
             val ephemeral = ctag.getBoolean(KEY_EPHEMERAL)
             val infinite = ctag.getBoolean(KEY_INFINITE)
             val rgb = (if (ctag.contains(KEY_COLOR)) ctag.getInt(KEY_COLOR) else DEFAULT_COLOR) and 0xFFFFFF
-            val lifeLabel = if (ephemeral) "Ephemeral" else "Persistent"
-            val modeLabel = if (infinite) "Infinite Noise" else "Preset #${ctag.getInt(KEY_PRESET)}"
+            val lifeComp = Component.translatable(
+                if (ephemeral) "miehex_revolution.tooltip.realm.ephemeral" else "miehex_revolution.tooltip.realm.persistent",
+            )
+            val modeComp = if (infinite) {
+                Component.translatable("miehex_revolution.tooltip.realm.mode_infinite")
+            } else {
+                Component.translatable("miehex_revolution.tooltip.realm.mode_void")
+            }
 
             val tooltip = Component.literal("")
-                .append(Component.literal("❖ Idea Realm ($lifeLabel)").withStyle(ChatFormatting.WHITE))
+                .append(Component.translatable("miehex_revolution.tooltip.realm.header", lifeComp).withStyle(ChatFormatting.WHITE))
                 .append("\n")
                 .append(Component.literal("ID: $dimStr").withStyle(ChatFormatting.GRAY))
                 .append("\n")
-                .append(Component.literal("Form: $modeLabel").withStyle(ChatFormatting.GRAY))
+                .append(Component.translatable("miehex_revolution.tooltip.realm.form", modeComp).withStyle(ChatFormatting.GRAY))
 
             val suffix = if (ephemeral) " ⏳" else if (infinite) " ∞" else ""
             val style = Style.EMPTY
@@ -93,5 +165,8 @@ class RealmIota(val data: Data) : Iota(Type, data) {
         private const val KEY_OWNER = "owner"
         private const val KEY_COLOR = "color"
         private const val KEY_INFINITE = "infinite"
+        private const val KEY_SKY = "sky"
+        private const val KEY_BIOME_COUNT = "biomes"
+        private const val KEY_ACCENTS = "accents"
     }
 }

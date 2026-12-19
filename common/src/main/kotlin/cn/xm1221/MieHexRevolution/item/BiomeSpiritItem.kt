@@ -30,17 +30,7 @@ class BiomeSpiritItem(properties: Properties) : Item(properties) {
                 val biomeName = biomeDisplayName(spec.existingBiomeId)
                 Component.translatable("item.miehex_revolution.biome_spirit.existing", biomeName)
             }
-            BiomeSpiritMode.CUSTOM -> {
-                val baseId = spec.baseBiomeId
-                if (baseId != null && baseId != BiomeSpiritSpec.DEFAULT_BASE_BIOME) {
-                    Component.translatable(
-                        "item.miehex_revolution.biome_spirit.custom_variant",
-                        biomeDisplayName(baseId),
-                    )
-                } else {
-                    Component.translatable("item.miehex_revolution.biome_spirit.custom")
-                }
-            }
+            BiomeSpiritMode.CUSTOM -> BiomeSpiritNaming.buildName(spec)
         }
     }
 

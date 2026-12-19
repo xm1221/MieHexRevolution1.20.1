@@ -1,0 +1,18 @@
+{
+  "type": "miehex_revolution:biome_spirit_shaped",
+  "category": "misc",
+  "biome": "minecraft:jungle",
+  "pattern": [
+    "CJC",
+    "JBJ",
+    "CJC"
+  ],
+  "key": {
+    "C": { "item": "minecraft:cocoa_beans" },
+    "J": { "item": "minecraft:jungle_log" },
+    "B": { "item": "miehex_revolution:biome_spirit" }
+  },
+  "result": {
+    "item": "miehex_revolution:biome_spirit"
+  }
+}

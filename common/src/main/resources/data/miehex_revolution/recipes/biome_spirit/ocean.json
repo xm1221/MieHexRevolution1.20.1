@@ -1,0 +1,18 @@
+{
+  "type": "miehex_revolution:biome_spirit_shaped",
+  "category": "misc",
+  "biome": "minecraft:ocean",
+  "pattern": [
+    "KSK",
+    "SBS",
+    "KSK"
+  ],
+  "key": {
+    "K": { "item": "minecraft:kelp" },
+    "S": { "item": "minecraft:sand" },
+    "B": { "item": "miehex_revolution:biome_spirit" }
+  },
+  "result": {
+    "item": "miehex_revolution:biome_spirit"
+  }
+}

@@ -3,11 +3,13 @@ package cn.xm1221.MieHexRevolution.interop.inline
 import cn.xm1221.MieHexRevolution.Miehex_revolution
 import cn.xm1221.MieHexRevolution.api.casting.iota.NoiseMapIota
 import cn.xm1221.MieHexRevolution.api.casting.iota.RealmBlueprintIota
+import cn.xm1221.MieHexRevolution.api.casting.iota.RealmIota
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseMap
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
 import cn.xm1221.MieHexRevolution.ideawork.tooltip.NoiseMapTooltipData
 import cn.xm1221.MieHexRevolution.ideawork.tooltip.RealmBlueprintTooltipData
+import cn.xm1221.MieHexRevolution.ideawork.tooltip.RealmTooltipData
 import com.mojang.serialization.Codec
 import com.samsthenerd.inline.api.InlineAPI
 import com.samsthenerd.inline.api.InlineData
@@ -75,6 +77,34 @@ class RealmBlueprintInlineData(val blueprint: RealmBlueprint) : InlineData<Realm
 
     companion object {
         val RENDERER_ID: ResourceLocation = Miehex_revolution.id("realm_blueprint")
+    }
+}
+
+class RealmInlineData(val realm: RealmIota.Data) : InlineData<RealmInlineData> {
+    override fun getType(): InlineDataType<RealmInlineData> = Type
+
+    override fun getRendererId(): ResourceLocation = RENDERER_ID
+
+    override fun getExtraStyle(): Style {
+        val stack = CustomTooltipManager.getForTooltip(RealmTooltipProvider, realm)
+        return Style.EMPTY.withHoverEvent(HoverEvent(HoverEvent.Action.SHOW_ITEM, HoverEvent.ItemStackInfo(stack)))
+    }
+
+    override fun asText(withExtra: Boolean): Component =
+        Component.literal(".").withStyle(asStyle(withExtra))
+
+    object Type : InlineDataType<RealmInlineData> {
+        private val ID = Miehex_revolution.id("realm")
+        private val CODEC: Codec<RealmInlineData> =
+            RealmIota.Data.CODEC.xmap(::RealmInlineData) { it.realm }
+
+        override fun getId(): ResourceLocation = ID
+
+        override fun getCodec(): Codec<RealmInlineData> = CODEC
+    }
+
+    companion object {
+        val RENDERER_ID: ResourceLocation = Miehex_revolution.id("realm")
     }
 }
 
@@ -157,6 +187,28 @@ object RealmBlueprintTooltipProvider : CustomTooltipManager.CustomTooltipProvide
     override fun getCodec(): Codec<RealmBlueprint> = RealmBlueprint.CODEC
 }
 
+object RealmTooltipProvider : CustomTooltipManager.CustomTooltipProvider<RealmIota.Data> {
+    private val ID = Miehex_revolution.id("realm_tt")
+
+    override fun getId(): ResourceLocation = ID
+
+    override fun getTooltipText(content: RealmIota.Data): List<Component> {
+        val lifeComp = Component.translatable(
+            if (content.ephemeral) "miehex_revolution.tooltip.realm.ephemeral" else "miehex_revolution.tooltip.realm.persistent",
+        )
+        return listOf(
+            Component.translatable("miehex_revolution.tooltip.realm.header", lifeComp)
+                .withStyle(ChatFormatting.AQUA),
+            Component.literal("ID: ${content.dimId}").withStyle(ChatFormatting.GRAY),
+        )
+    }
+
+    override fun getTooltipData(content: RealmIota.Data): Optional<TooltipComponent> =
+        Optional.of(RealmTooltipData(content))
+
+    override fun getCodec(): Codec<RealmIota.Data> = RealmIota.Data.CODEC
+}
+
 /**
  * Isolated Inline interop helper. Loaded only when `Platform.isModLoaded("inline")` is true.
  */
@@ -168,8 +220,10 @@ object InlineNoiseInterop {
         initialized = true
         InlineAPI.INSTANCE.addDataType(NoiseMapInlineData.Type)
         InlineAPI.INSTANCE.addDataType(RealmBlueprintInlineData.Type)
+        InlineAPI.INSTANCE.addDataType(RealmInlineData.Type)
         CustomTooltipManager.registerProvider(NoiseMapTooltipProvider)
         CustomTooltipManager.registerProvider(RealmBlueprintTooltipProvider)
+        CustomTooltipManager.registerProvider(RealmTooltipProvider)
     }
 
     fun formatNoiseMapDisplay(map: NoiseMap): Component {
@@ -194,5 +248,15 @@ object InlineNoiseInterop {
         return Component.empty()
             .append(inlineData.asText(true))
             .append(Component.literal(" $modeTag$biomeSuffix").withStyle(hoverStyle))
+    }
+
+    fun formatRealmDisplay(realm: RealmIota.Data): Component {
+        val inlineData = RealmInlineData(realm)
+        val hoverStyle = inlineData.extraStyle.withColor(TextColor.fromRgb(realm.colorRgb and 0xFFFFFF))
+        val suffix = if (realm.ephemeral) " ⏳" else if (realm.infinite) " ∞" else ""
+        val biomeSuffix = if (realm.biomeCount > 0) " [${realm.biomeCount}B]" else ""
+        return Component.empty()
+            .append(inlineData.asText(true))
+            .append(Component.literal(" ${realm.shortName()}$suffix$biomeSuffix").withStyle(hoverStyle))
     }
 }

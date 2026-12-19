@@ -1,7 +1,9 @@
 package cn.xm1221.MieHexRevolution.mixin;
 
 import cn.xm1221.MieHexRevolution.client.EngravedItemOverlayRenderer;
+import cn.xm1221.MieHexRevolution.client.ideawork.BiomeSpiritRenderer;
 import cn.xm1221.MieHexRevolution.client.pigment.CustomPigmentRenderer;
+import cn.xm1221.MieHexRevolution.item.BiomeSpiritItem;
 import cn.xm1221.MieHexRevolution.item.ItemCustomPigment;
 import cn.xm1221.MieHexRevolution.util.IdeaItemAppearance;
 import cn.xm1221.MieHexRevolution.util.RendererHelper;
@@ -96,6 +98,11 @@ public abstract class MixinItemRenderer {
                 : ((ItemRenderer) (Object) this).getModel(faker, Minecraft.getInstance().level, null, 0);
         if (faker.getItem() instanceof ItemCustomPigment &&
                 CustomPigmentRenderer.INSTANCE.render(faker, displayContext, leftHand, poseStack, buffer,
+                        combinedLight, combinedOverlay, effectiveModel)) {
+            return;
+        }
+        if (faker.getItem() instanceof BiomeSpiritItem &&
+                BiomeSpiritRenderer.INSTANCE.render(faker, displayContext, leftHand, poseStack, buffer,
                         combinedLight, combinedOverlay, effectiveModel)) {
             return;
         }

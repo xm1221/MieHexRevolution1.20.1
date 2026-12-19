@@ -6,11 +6,14 @@ import cn.xm1221.MieHexRevolution.client.EngravedItemOverlayRenderer
 import cn.xm1221.MieHexRevolution.client.ideawork.BiomeSpiritClientVisuals
 import cn.xm1221.MieHexRevolution.client.ideawork.BiomeSpiritTooltipComponent
 import cn.xm1221.MieHexRevolution.client.ideawork.NoiseMapTooltipComponent
+import cn.xm1221.MieHexRevolution.client.ideawork.NoisePreviewTextureCache
 import cn.xm1221.MieHexRevolution.client.ideawork.RealmBlueprintTooltipComponent
+import cn.xm1221.MieHexRevolution.client.ideawork.RealmTooltipComponent
 import cn.xm1221.MieHexRevolution.client.pigment.CustomPigmentTextures
 import cn.xm1221.MieHexRevolution.ideawork.tooltip.BiomeSpiritTooltipData
 import cn.xm1221.MieHexRevolution.ideawork.tooltip.NoiseMapTooltipData
 import cn.xm1221.MieHexRevolution.ideawork.tooltip.RealmBlueprintTooltipData
+import cn.xm1221.MieHexRevolution.ideawork.tooltip.RealmTooltipData
 import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionBlocks
 import net.minecraftforge.client.ConfigScreenHandler.ConfigScreenFactory
 import net.minecraftforge.client.event.ModelEvent
@@ -36,6 +39,7 @@ object ForgeMiehex_revolutionClient {
         event.register(NoiseMapTooltipData::class.java, ::NoiseMapTooltipComponent)
         event.register(RealmBlueprintTooltipData::class.java, ::RealmBlueprintTooltipComponent)
         event.register(BiomeSpiritTooltipData::class.java, ::BiomeSpiritTooltipComponent)
+        event.register(RealmTooltipData::class.java, ::RealmTooltipComponent)
     }
 
     @SubscribeEvent
@@ -50,6 +54,7 @@ object ForgeMiehex_revolutionClient {
     fun onRegisterReloadListeners(event: RegisterClientReloadListenersEvent) {
         event.registerReloadListener(CustomPigmentTextures.RELOAD_LISTENER)
         event.registerReloadListener(EngravedItemOverlayRenderer.RELOAD_LISTENER)
+        event.registerReloadListener(NoisePreviewTextureCache.RELOAD_LISTENER)
     }
 
     @SubscribeEvent

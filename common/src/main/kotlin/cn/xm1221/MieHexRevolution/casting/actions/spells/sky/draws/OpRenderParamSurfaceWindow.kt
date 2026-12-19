@@ -27,7 +27,7 @@ import cn.xm1221.MieLib.render.RenderShape
 import net.minecraft.Util
 
 /**
- * 参数曲面观察窗（`targetSpec` 也支持传入已有观察窗 [RenderIota] 复用内容与默认样式/时长；
+ * 参数曲面观察窗（`targetSpec` 也支持传入已有观察窗 [RenderIota] 复用画面与默认样式/时长；
  * 若将 `fn/uSpec/vSpec` 置为 `Null` 或将 `fn` 置为新中心向量，则直接复制该窗网格）：
  * `[fn | Vec3 | Null, uSpec | Null, vSpec | Null, targetSpec | windowIota, style | Null, durationSec | Null] -> RenderIota`
  */
@@ -44,11 +44,8 @@ class OpRenderParamSurfaceWindow : Action {
         val args = stack.takeLast(argc)
         repeat(argc) { stack.removeLast() }
 
-        val shapeSource = (args[0] as? RenderIota)?.let {
-            AbstractDraw.resolveWindowHandle(it, args[0], argc - 1, env)
-        }
-        val parsedTarget = AbstractDraw.parseWindowTargetWithSource(args, 3, argc, env, fallbackWindow = shapeSource)
-        val template = shapeSource ?: parsedTarget.source
+        val parsedTarget = AbstractDraw.parseWindowTargetWithSource(args, 3, argc, env)
+        val template = parsedTarget.source
         val style = AbstractDraw.parseStyle(args, 4, argc, env, fallback = template?.entry?.style)
         val (durationTicks, effSec) = AbstractDraw.parseDuration(
             args, 5, argc,
@@ -59,12 +56,12 @@ class OpRenderParamSurfaceWindow : Action {
             AbstractDraw.precheckPermanentLimit(env, env.castingEntity?.uuid ?: Util.NIL_UUID)
         }
 
-        if (template != null && (shapeSource != null || args[0] is NullIota || args[0] is Vec3Iota) && args[1] is NullIota && args[2] is NullIota) {
-            val newCenter = if (shapeSource == null) (args[0] as? Vec3Iota)?.vec3 else null
+        if (template != null && (args[0] is NullIota || args[0] is Vec3Iota) && args[1] is NullIota && args[2] is NullIota) {
+            val newCenter = (args[0] as? Vec3Iota)?.vec3
             if (newCenter != null && !AbstractDraw.isFiniteVec(newCenter)) {
                 throw MishapInvalidIota.of(args[0], argc - 1, "render_vec_list")
             }
-            val geom = AbstractDraw.cloneWindowGeometry((shapeSource ?: template).window, newCenter, env)
+            val geom = AbstractDraw.cloneWindowGeometry(template.window, newCenter, env)
             val target = parsedTarget.spec
             val shape = RenderShape.Window(
                 mesh = geom.mesh,

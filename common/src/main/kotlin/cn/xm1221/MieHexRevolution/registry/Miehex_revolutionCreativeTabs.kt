@@ -27,8 +27,21 @@ object Miehex_revolutionCreativeTabs {
             shard,
             ItemStack(Miehex_revolutionBlocks.CUSTOM_PIGMENT.get()),
             BiomeSpiritItem.createBlankStack(),
+            BiomeSpiritItem.createExistingStack(ResourceLocation("minecraft", "plains")),
+            BiomeSpiritItem.createExistingStack(ResourceLocation("minecraft", "forest")),
+            BiomeSpiritItem.createExistingStack(ResourceLocation("minecraft", "jungle")),
+            BiomeSpiritItem.createExistingStack(ResourceLocation("minecraft", "desert")),
+            BiomeSpiritItem.createExistingStack(ResourceLocation("minecraft", "ocean")),
+            BiomeSpiritItem.createExistingStack(ResourceLocation("minecraft", "warm_ocean")),
+            BiomeSpiritItem.createExistingStack(ResourceLocation("minecraft", "frozen_ocean")),
             BiomeSpiritItem.createExistingStack(ResourceLocation("minecraft", "cherry_grove")),
             BiomeSpiritItem.createExistingStack(ResourceLocation("minecraft", "mushroom_fields")),
+            BiomeSpiritItem.createExistingStack(ResourceLocation("minecraft", "snowy_slopes")),
+            BiomeSpiritItem.createExistingStack(ResourceLocation("minecraft", "badlands")),
+            BiomeSpiritItem.createExistingStack(ResourceLocation("minecraft", "crimson_forest")),
+            BiomeSpiritItem.createExistingStack(ResourceLocation("minecraft", "warped_forest")),
+            BiomeSpiritItem.createExistingStack(ResourceLocation("minecraft", "lush_caves")),
+            BiomeSpiritItem.createExistingStack(ResourceLocation("minecraft", "deep_dark")),
         )
     }
 }

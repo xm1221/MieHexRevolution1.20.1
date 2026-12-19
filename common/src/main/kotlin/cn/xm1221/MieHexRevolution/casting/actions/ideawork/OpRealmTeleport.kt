@@ -13,9 +13,11 @@ import cn.xm1221.MieHexRevolution.casting.actions.spells.sky.draws.AbstractDraw
 import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmRuntime
 import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmSavedData
 import cn.xm1221.MieHexRevolution.ideawork.RealmPalette
+import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
 import cn.xm1221.ideawork.IdeaWork
 import cn.xm1221.ideawork.api.vfx.BuiltinVfxPresets
 import cn.xm1221.ideawork.api.vfx.VfxCue
+import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.level.ServerPlayer
@@ -98,7 +100,15 @@ class OpRealmTeleport : SpellAction {
                     val padPalette = meta?.let {
                         RealmPalette.fromMeta(it.primaryRgb, it.secondaryRgb, it.seedItemId)
                     } ?: palette
-                    val landing = RealmActionSupport.findOrPrepareLanding(targetLevel, padPalette.surfaceBlock)
+                    val customPadBlock = meta?.blueprintTag
+                        ?.let { RealmBlueprint.fromTag(it) }
+                        ?.biomes?.firstOrNull()?.spirit?.effectiveTopBlockId()
+                        ?.let { BuiltInRegistries.BLOCK.getOptional(it).orElse(null)?.defaultBlockState() }
+                        ?.takeIf { !it.isAir }
+                    val landing = RealmActionSupport.findOrPrepareLanding(
+                        targetLevel,
+                        customPadBlock ?: padPalette.surfaceBlock,
+                    )
 
                     if (target is ServerPlayer) {
                         val res = dimService.teleportPlayer(dimId, target, checkAcl = true)

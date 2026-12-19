@@ -6,6 +6,8 @@ import at.petrak.hexcasting.api.casting.iota.Iota
 import at.petrak.hexcasting.api.casting.iota.NullIota
 import cn.xm1221.MieHexRevolution.api.casting.iota.RealmIota
 import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmSavedData
+import cn.xm1221.MieHexRevolution.ideawork.RealmPalette
+import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
 import cn.xm1221.ideawork.IdeaWork
 import cn.xm1221.ideawork.api.dimension.DimensionLifetime
 import net.minecraft.Util
@@ -27,14 +29,31 @@ class OpRealmCurrent : ConstMediaAction {
         if (meta == null && handle == null) {
             return listOf(NullIota())
         }
+        val bp = meta?.blueprintTag?.let { RealmBlueprint.fromTag(it) }
+        val skyKey = bp?.skyPreset?.key ?: when (meta?.dimensionTypeId) {
+            RealmPalette.DIM_TYPE_DAY -> "day"
+            RealmPalette.DIM_TYPE_NIGHT -> "night"
+            RealmPalette.DIM_TYPE_END -> "end"
+            RealmPalette.DIM_TYPE_NETHER -> "nether"
+            else -> "twilight"
+        }
+        val accents = bp?.biomes?.take(RealmIota.Data.MAX_ACCENT_COLORS)?.map {
+            it.spirit.resolveDisplayColors().surfaceRgb
+        } ?: emptyList()
+        val displayRgb = bp?.biomes?.firstOrNull()?.spirit?.resolveDisplayColors()?.skyRgb
+            ?: meta?.primaryRgb
+            ?: RealmIota.DEFAULT_COLOR
         val iota = RealmIota(
             RealmIota.Data(
                 dimId = dimId,
                 presetIndex = meta?.presetIndex ?: 0,
                 ephemeral = meta?.ephemeral ?: (handle?.lifetime == DimensionLifetime.EPHEMERAL),
                 ownerUuid = meta?.ownerUuid ?: handle?.owner ?: Util.NIL_UUID,
-                colorRgb = meta?.primaryRgb ?: RealmIota.DEFAULT_COLOR,
+                colorRgb = displayRgb,
                 infinite = meta?.infinite ?: false,
+                skyPresetKey = skyKey,
+                biomeCount = bp?.biomes?.size ?: 0,
+                accentColors = accents,
             ),
         )
         return listOf(iota)

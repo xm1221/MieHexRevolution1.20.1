@@ -18,23 +18,42 @@
     },
     {
       "type": "patchouli:crafting",
-      "recipe": "miehex_revolution:biome_spirit/cherry_grove",
-      "recipe2": "miehex_revolution:biome_spirit/mushroom_fields"
+      "recipe": "miehex_revolution:biome_spirit/plains",
+      "recipe2": "miehex_revolution:biome_spirit/forest"
     },
     {
       "type": "patchouli:crafting",
-      "recipe": "miehex_revolution:biome_spirit/snowy_slopes",
-      "recipe2": "miehex_revolution:biome_spirit/badlands"
+      "recipe": "miehex_revolution:biome_spirit/jungle",
+      "recipe2": "miehex_revolution:biome_spirit/desert"
     },
     {
       "type": "patchouli:crafting",
-      "recipe": "miehex_revolution:biome_spirit/crimson_forest",
-      "recipe2": "miehex_revolution:biome_spirit/warped_forest"
+      "recipe": "miehex_revolution:biome_spirit/ocean",
+      "recipe2": "miehex_revolution:biome_spirit/warm_ocean"
     },
     {
       "type": "patchouli:crafting",
-      "recipe": "miehex_revolution:biome_spirit/lush_caves",
-      "recipe2": "miehex_revolution:biome_spirit/deep_dark"
+      "recipe": "miehex_revolution:biome_spirit/frozen_ocean",
+      "recipe2": "miehex_revolution:biome_spirit/cherry_grove"
+    },
+    {
+      "type": "patchouli:crafting",
+      "recipe": "miehex_revolution:biome_spirit/mushroom_fields",
+      "recipe2": "miehex_revolution:biome_spirit/snowy_slopes"
+    },
+    {
+      "type": "patchouli:crafting",
+      "recipe": "miehex_revolution:biome_spirit/badlands",
+      "recipe2": "miehex_revolution:biome_spirit/crimson_forest"
+    },
+    {
+      "type": "patchouli:crafting",
+      "recipe": "miehex_revolution:biome_spirit/warped_forest",
+      "recipe2": "miehex_revolution:biome_spirit/lush_caves"
+    },
+    {
+      "type": "patchouli:crafting",
+      "recipe": "miehex_revolution:biome_spirit/deep_dark"
     },
     {
       "type": "patchouli:text",
