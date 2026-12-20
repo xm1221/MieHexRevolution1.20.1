@@ -8,11 +8,12 @@ import at.petrak.hexcasting.api.casting.eval.vm.CastingImage
 import at.petrak.hexcasting.api.casting.getIntBetween
 import at.petrak.hexcasting.api.casting.getVec3
 import at.petrak.hexcasting.api.casting.iota.Iota
+import at.petrak.hexcasting.api.casting.iota.Vec3Iota
 import at.petrak.hexcasting.api.casting.mishaps.MishapInvalidIota
 import cn.xm1221.MieHexRevolution.api.casting.iota.NoiseMapIota
-import cn.xm1221.MieHexRevolution.api.casting.iota.RealmBlueprintIota
 import cn.xm1221.MieHexRevolution.api.casting.iota.RenderIota
 import cn.xm1221.MieHexRevolution.api.casting.mishap.MishapRenderLimit
+import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlockEntity
 import cn.xm1221.MieHexRevolution.casting.actions.spells.sky.draws.AbstractDraw
 import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmRuntime
 import cn.xm1221.MieHexRevolution.ideawork.RealmPalette
@@ -23,10 +24,11 @@ import cn.xm1221.MieLib.render.MieRenderException
 import cn.xm1221.MieLib.render.RenderShape
 import cn.xm1221.MieLib.render.RenderStyle
 import net.minecraft.Util
+import net.minecraft.core.BlockPos
 import net.minecraft.world.phys.Vec3
 
 /**
- * `[NoiseMap | RealmBlueprint, Vec(origin), Num(radius 2..24), Num(durationSec 1..120)] -> [RenderIota]`
+ * `[NoiseMap | Vec(keystonePos), Vec(origin), Num(radius 2..24), Num(durationSec 1..120)] -> [RenderIota]`
  * Samples a 16x16 world-coordinate surface mesh and projects it as a holographic [RenderIota].
  */
 class OpPreviewNoise : SpellAction {
@@ -35,8 +37,12 @@ class OpPreviewNoise : SpellAction {
     override fun execute(args: List<Iota>, env: CastingEnvironment): SpellAction.Result {
         val targetMap: NoiseMap? = when (val arg0 = args[0]) {
             is NoiseMapIota -> arg0.map
-            is RealmBlueprintIota -> arg0.blueprint.heightMap
-            else -> throw MishapInvalidIota.ofType(arg0, argc - 1, "noise_map_or_blueprint")
+            is Vec3Iota -> {
+                val bp = BlockPos.containing(arg0.vec3)
+                env.assertPosInRange(bp)
+                (env.world.getBlockEntity(bp) as? RealmKeystoneBlockEntity)?.blueprint?.heightMap
+            }
+            else -> throw MishapInvalidIota.ofType(arg0, argc - 1, "noise_map_or_keystone")
         }
         val origin = args.getVec3(1, argc)
         env.assertVecInRange(origin)

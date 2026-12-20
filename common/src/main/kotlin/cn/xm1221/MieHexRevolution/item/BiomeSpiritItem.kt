@@ -138,6 +138,12 @@ class BiomeSpiritItem(properties: Properties) : Item(properties) {
                 writeSpec(stack, spec.copy(mode = BiomeSpiritMode.CUSTOM))
             }
 
+        fun createStackFromSpec(spec: BiomeSpiritSpec): ItemStack = when (spec.mode) {
+            BiomeSpiritMode.BLANK -> createBlankStack()
+            BiomeSpiritMode.EXISTING -> spec.existingBiomeId?.let { createExistingStack(it) } ?: createBlankStack()
+            BiomeSpiritMode.CUSTOM -> createCustomStack(spec)
+        }
+
         private fun biomeDisplayName(id: ResourceLocation?): Component {
             if (id == null) return Component.literal("unknown")
             return Component.translatable("biome.${id.namespace}.${id.path}")

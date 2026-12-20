@@ -25,6 +25,9 @@ class ForgeMiehex_revolution {
             addListener(ForgeMiehex_revolutionServer::init)
         }
         MinecraftForge.EVENT_BUS.addGenericListener(ItemStack::class.java, ForgePigmentCapabilities::attachItemCaps)
+        if (FMLEnvironment.dist.isClient) {
+            MinecraftForge.EVENT_BUS.addListener(ForgeMiehex_revolutionClient::onRenderLevelStage)
+        }
         Miehex_revolution.init()
     }
 

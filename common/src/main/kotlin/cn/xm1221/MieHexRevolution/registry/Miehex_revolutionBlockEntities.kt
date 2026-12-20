@@ -2,6 +2,7 @@ package cn.xm1221.MieHexRevolution.registry
 
 import cn.xm1221.MieHexRevolution.Miehex_revolution
 import cn.xm1221.MieHexRevolution.block.idea.IdeaBlockEntity
+import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlockEntity
 import dev.architectury.registry.registries.DeferredRegister
 import dev.architectury.registry.registries.RegistrySupplier
 import net.minecraft.core.BlockPos
@@ -24,6 +25,20 @@ object Miehex_revolutionBlockEntities {
             Factory::create,
             Miehex_revolutionBlocks.IDEA_FULL.get(),
         ).build(null).also { Factory.type = it }
+    }
+
+    private object KeystoneFactory {
+        lateinit var type: BlockEntityType<RealmKeystoneBlockEntity>
+
+        fun create(pos: BlockPos, state: BlockState): RealmKeystoneBlockEntity =
+            RealmKeystoneBlockEntity(type, pos, state)
+    }
+
+    val REALM_KEYSTONE_BE: RegistrySupplier<BlockEntityType<RealmKeystoneBlockEntity>> = BLOCK_ENTITIES.register("realm_keystone_be") {
+        BlockEntityType.Builder.of(
+            KeystoneFactory::create,
+            Miehex_revolutionBlocks.REALM_KEYSTONE.get(),
+        ).build(null).also { KeystoneFactory.type = it }
     }
 
     fun init() {

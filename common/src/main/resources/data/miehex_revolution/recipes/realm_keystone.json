@@ -1,0 +1,28 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "CEC",
+    "OAO",
+    "SSS"
+  ],
+  "key": {
+    "C": {
+      "item": "hexcasting:charged_amethyst"
+    },
+    "E": {
+      "item": "minecraft:ender_eye"
+    },
+    "O": {
+      "item": "minecraft:crying_obsidian"
+    },
+    "A": {
+      "item": "minecraft:amethyst_block"
+    },
+    "S": {
+      "item": "hexcasting:slate_block"
+    }
+  },
+  "result": {
+    "item": "miehex_revolution:realm_keystone"
+  }
+}

@@ -54,6 +54,7 @@ class OpRealmCurrent : ConstMediaAction {
                 skyPresetKey = skyKey,
                 biomeCount = bp?.biomes?.size ?: 0,
                 accentColors = accents,
+                chunkRadius = meta?.chunkRadius ?: 0,
             ),
         )
         return listOf(iota)

@@ -60,6 +60,7 @@ object IdeaStemBuilder {
         server: MinecraftServer,
         palette: RealmPalette,
         blueprint: RealmBlueprint,
+        chunkRadius: Int = 0,
     ): LevelStem {
         val resolvedBiomes = resolveBlueprintBiomes(server, blueprint)
         val heightMap = blueprint.heightMap
@@ -146,7 +147,12 @@ object IdeaStemBuilder {
             false,
             false,
         )
-        return LevelStem(typeHolder, NoiseBasedChunkGenerator(biomeSource, Holder.direct(genSettings)))
+        val noiseLookup = registries.lookupOrThrow(Registries.NOISE)
+        val worldSeed = server.overworld().seed
+        return LevelStem(
+            typeHolder,
+            FiniteRealmChunkGenerator(biomeSource, Holder.direct(genSettings), noiseLookup, worldSeed, chunkRadius),
+        )
     }
 
     fun resolveForRestart(server: MinecraftServer, dimensionId: ResourceLocation): LevelStem? {
@@ -154,7 +160,7 @@ object IdeaStemBuilder {
         val palette = RealmPalette.fromMeta(meta.primaryRgb, meta.secondaryRgb, meta.seedItemId)
         if (meta.blueprintTag != null) {
             val blueprint = RealmBlueprint.fromTag(meta.blueprintTag) ?: return null
-            return buildBlueprintStem(server, palette, blueprint)
+            return buildBlueprintStem(server, palette, blueprint, meta.chunkRadius)
         }
         if (meta.infinite) {
             return buildFiniteVoidStem(server, meta.dimensionTypeId, palette.biomeKey)

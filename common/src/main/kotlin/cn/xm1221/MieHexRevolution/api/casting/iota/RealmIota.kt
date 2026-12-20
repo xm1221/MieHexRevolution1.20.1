@@ -2,6 +2,7 @@ package cn.xm1221.MieHexRevolution.api.casting.iota
 
 import at.petrak.hexcasting.api.casting.iota.Iota
 import at.petrak.hexcasting.api.casting.iota.IotaType
+import cn.xm1221.MieHexRevolution.ideawork.noise.FiniteChunkMath
 import cn.xm1221.MieHexRevolution.interop.inline.InlineNoiseInterop
 import com.mojang.serialization.Codec
 import com.mojang.serialization.DataResult
@@ -34,7 +35,10 @@ class RealmIota(val data: Data) : Iota(Type, data) {
         val skyPresetKey: String? = null,
         val biomeCount: Int = 0,
         val accentColors: List<Int> = emptyList(),
+        val chunkRadius: Int = 0,
     ) {
+        fun chunkCount(): Int = FiniteChunkMath.chunksForRadius(chunkRadius)
+
         fun shortName(): String {
             val s = dimId.toString()
             return s.substringAfter(':').substringAfterLast('/').ifEmpty { s }
@@ -52,6 +56,7 @@ class RealmIota(val data: Data) : Iota(Type, data) {
             if (accentColors.isNotEmpty()) {
                 putIntArray(KEY_ACCENTS, accentColors.take(MAX_ACCENT_COLORS).map { it and 0xFFFFFF }.toIntArray())
             }
+            putInt(KEY_CHUNK_RADIUS, chunkRadius.coerceAtLeast(0))
         }
 
         companion object {
@@ -88,6 +93,11 @@ class RealmIota(val data: Data) : Iota(Type, data) {
                 } else {
                     emptyList()
                 }
+                val chunkRadius = if (tag.contains(KEY_CHUNK_RADIUS)) {
+                    tag.getInt(KEY_CHUNK_RADIUS).coerceAtLeast(0)
+                } else {
+                    0
+                }
                 return Data(
                     dimId = dimId,
                     presetIndex = preset,
@@ -98,6 +108,7 @@ class RealmIota(val data: Data) : Iota(Type, data) {
                     skyPresetKey = sky,
                     biomeCount = biomeCount,
                     accentColors = accents,
+                    chunkRadius = chunkRadius,
                 )
             }
         }
@@ -129,12 +140,15 @@ class RealmIota(val data: Data) : Iota(Type, data) {
             val shortName = dimStr.substringAfter(':').substringAfterLast('/').ifEmpty { dimStr }
             val ephemeral = ctag.getBoolean(KEY_EPHEMERAL)
             val infinite = ctag.getBoolean(KEY_INFINITE)
+            val chunkRadius = if (ctag.contains(KEY_CHUNK_RADIUS)) ctag.getInt(KEY_CHUNK_RADIUS).coerceAtLeast(0) else 0
+            val side = 2 * chunkRadius + 1
+            val chunkCount = side * side
             val rgb = (if (ctag.contains(KEY_COLOR)) ctag.getInt(KEY_COLOR) else DEFAULT_COLOR) and 0xFFFFFF
             val lifeComp = Component.translatable(
                 if (ephemeral) "miehex_revolution.tooltip.realm.ephemeral" else "miehex_revolution.tooltip.realm.persistent",
             )
             val modeComp = if (infinite) {
-                Component.translatable("miehex_revolution.tooltip.realm.mode_infinite")
+                Component.translatable("miehex_revolution.tooltip.realm.mode_finite", chunkCount, side, side)
             } else {
                 Component.translatable("miehex_revolution.tooltip.realm.mode_void")
             }
@@ -146,7 +160,7 @@ class RealmIota(val data: Data) : Iota(Type, data) {
                 .append("\n")
                 .append(Component.translatable("miehex_revolution.tooltip.realm.form", modeComp).withStyle(ChatFormatting.GRAY))
 
-            val suffix = if (ephemeral) " ⏳" else if (infinite) " ∞" else ""
+            val suffix = if (ephemeral) " ⏳" else if (infinite) " [${side}×${side}]" else ""
             val style = Style.EMPTY
                 .withColor(TextColor.fromRgb(rgb))
                 .withHoverEvent(HoverEvent(HoverEvent.Action.SHOW_TEXT, tooltip))
@@ -168,5 +182,6 @@ class RealmIota(val data: Data) : Iota(Type, data) {
         private const val KEY_SKY = "sky"
         private const val KEY_BIOME_COUNT = "biomes"
         private const val KEY_ACCENTS = "accents"
+        private const val KEY_CHUNK_RADIUS = "chunkRadius"
     }
 }

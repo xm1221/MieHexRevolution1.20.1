@@ -79,6 +79,34 @@ object Miehex_revolutionServerConfig {
         var enableInfiniteNoiseRealms: Boolean = true
             private set
 
+        @Tooltip
+        var maxKeystoneChunkRadius: Int = 4
+            private set
+
+        @Tooltip
+        var keystoneTopBlocksPerChunk: Int = 64
+            private set
+
+        @Tooltip
+        var keystoneUnderBlocksPerChunk: Int = 128
+            private set
+
+        @Tooltip
+        var keystoneBaseStonePerChunk: Int = 128
+            private set
+
+        @Tooltip
+        var keystoneMediaDustPerChunk: Int = 80
+            private set
+
+        @Tooltip
+        var keystoneBaseIncubationTicks: Int = 200
+            private set
+
+        @Tooltip
+        var keystoneIncubationTicksPerChunk: Int = 20
+            private set
+
         fun encode(buf: FriendlyByteBuf) {
             buf.writeInt(dummyServerConfigOption)
             buf.writeVarInt(maxPersistentRealmsPerPlayer)
@@ -86,6 +114,13 @@ object Miehex_revolutionServerConfig {
             buf.writeVarInt(defaultEphemeralLifetimeTicks)
             buf.writeVarInt(maxFiniteGenesisRadius)
             buf.writeBoolean(enableInfiniteNoiseRealms)
+            buf.writeVarInt(maxKeystoneChunkRadius)
+            buf.writeVarInt(keystoneTopBlocksPerChunk)
+            buf.writeVarInt(keystoneUnderBlocksPerChunk)
+            buf.writeVarInt(keystoneBaseStonePerChunk)
+            buf.writeVarInt(keystoneMediaDustPerChunk)
+            buf.writeVarInt(keystoneBaseIncubationTicks)
+            buf.writeVarInt(keystoneIncubationTicksPerChunk)
         }
 
         fun decode(buf: FriendlyByteBuf): ServerConfig {
@@ -95,6 +130,13 @@ object Miehex_revolutionServerConfig {
             defaultEphemeralLifetimeTicks = buf.readVarInt().coerceAtLeast(100)
             maxFiniteGenesisRadius = buf.readVarInt().coerceIn(8, 64)
             enableInfiniteNoiseRealms = buf.readBoolean()
+            maxKeystoneChunkRadius = buf.readVarInt().coerceIn(0, 8)
+            keystoneTopBlocksPerChunk = buf.readVarInt().coerceAtLeast(1)
+            keystoneUnderBlocksPerChunk = buf.readVarInt().coerceAtLeast(1)
+            keystoneBaseStonePerChunk = buf.readVarInt().coerceAtLeast(1)
+            keystoneMediaDustPerChunk = buf.readVarInt().coerceAtLeast(1)
+            keystoneBaseIncubationTicks = buf.readVarInt().coerceIn(20, 1200)
+            keystoneIncubationTicksPerChunk = buf.readVarInt().coerceIn(0, 200)
             return this
         }
     }

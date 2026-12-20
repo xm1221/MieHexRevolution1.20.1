@@ -28,6 +28,7 @@ class IdeaRealmSavedData : SavedData() {
         val blueprintTag: CompoundTag?,
         val worldSeed: Long,
         val ephemeralExpireServerTick: Long,
+        val chunkRadius: Int = 0,
     ) {
         fun toTag(): CompoundTag = CompoundTag().apply {
             putString(KEY_DIM, dimId.toString())
@@ -43,6 +44,7 @@ class IdeaRealmSavedData : SavedData() {
             if (blueprintTag != null) put(KEY_BLUEPRINT, blueprintTag.copy())
             putLong(KEY_WORLD_SEED, worldSeed)
             putLong(KEY_EXPIRE_TICK, ephemeralExpireServerTick)
+            putInt(KEY_CHUNK_RADIUS, chunkRadius.coerceAtLeast(0))
         }
 
         companion object {
@@ -59,6 +61,7 @@ class IdeaRealmSavedData : SavedData() {
             private const val KEY_BLUEPRINT = "blueprint"
             private const val KEY_WORLD_SEED = "seed"
             private const val KEY_EXPIRE_TICK = "expireTick"
+            private const val KEY_CHUNK_RADIUS = "chunkRadius"
 
             fun fromTag(tag: CompoundTag): RealmMeta? {
                 val dimId = ResourceLocation.tryParse(tag.getString(KEY_DIM)) ?: return null
@@ -90,6 +93,7 @@ class IdeaRealmSavedData : SavedData() {
                     blueprintTag = bpTag,
                     worldSeed = tag.getLong(KEY_WORLD_SEED),
                     ephemeralExpireServerTick = tag.getLong(KEY_EXPIRE_TICK),
+                    chunkRadius = if (tag.contains(KEY_CHUNK_RADIUS)) tag.getInt(KEY_CHUNK_RADIUS).coerceAtLeast(0) else 0,
                 )
             }
         }

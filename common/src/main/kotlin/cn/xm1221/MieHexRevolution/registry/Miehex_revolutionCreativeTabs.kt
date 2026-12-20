@@ -24,6 +24,7 @@ object Miehex_revolutionCreativeTabs {
         )
         return listOf(
             ItemStack(Miehex_revolutionBlocks.IDEA_FULL.get()),
+            ItemStack(Miehex_revolutionBlocks.REALM_KEYSTONE.get()),
             shard,
             ItemStack(Miehex_revolutionBlocks.CUSTOM_PIGMENT.get()),
             BiomeSpiritItem.createBlankStack(),

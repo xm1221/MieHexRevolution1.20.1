@@ -1,7 +1,6 @@
 package cn.xm1221.MieHexRevolution.client.ideawork
 
 import cn.xm1221.MieHexRevolution.interop.inline.NoiseMapInlineData
-import cn.xm1221.MieHexRevolution.interop.inline.RealmBlueprintInlineData
 import cn.xm1221.MieHexRevolution.interop.inline.RealmInlineData
 import com.mojang.blaze3d.systems.RenderSystem
 import com.samsthenerd.inline.api.client.GlowHandling
@@ -50,50 +49,6 @@ object NoiseMapInlineRenderer : InlineRenderer<NoiseMapInlineData> {
             1f,
             44,
             44,
-            cached.width,
-            cached.height,
-        )
-        pose.popPose()
-        return 9
-    }
-}
-
-object RealmBlueprintInlineRenderer : InlineRenderer<RealmBlueprintInlineData> {
-    override fun getId(): ResourceLocation = RealmBlueprintInlineData.RENDERER_ID
-
-    override fun charWidth(data: RealmBlueprintInlineData?, style: Style?, codepoint: Int): Int = 9
-
-    override fun getGlowPreference(forData: RealmBlueprintInlineData?): GlowHandling = GlowHandling.None()
-
-    override fun render(
-        data: RealmBlueprintInlineData?,
-        context: GuiGraphics?,
-        index: Int,
-        style: Style?,
-        codepoint: Int,
-        trContext: InlineRenderer.TextRenderingContext?,
-    ): Int {
-        if (data == null || context == null) return 0
-        if (trContext != null && trContext.isGlowy) return 9
-        val cached = NoisePreviewTextureCache.getOrCreateBlueprint(data.blueprint)
-        val pose = context.pose()
-        pose.pushPose()
-        pose.translate(0f, -0.5f, 1f)
-        RenderSystem.enableDepthTest()
-        RenderSystem.enableBlend()
-        RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
-        // Parchment mini-map border around 8x8 initial-chunk thumbnail
-        context.fill(0, 0, 8, 8, 0xFFCFB888.toInt())
-        context.blit(
-            cached.textureId,
-            1,
-            1,
-            6,
-            6,
-            0f,
-            0f,
-            cached.width,
-            cached.height,
             cached.width,
             cached.height,
         )
@@ -162,7 +117,6 @@ object InlineNoiseClientInterop {
         if (initialized) return
         initialized = true
         InlineClientAPI.INSTANCE.addRenderer(NoiseMapInlineRenderer)
-        InlineClientAPI.INSTANCE.addRenderer(RealmBlueprintInlineRenderer)
         InlineClientAPI.INSTANCE.addRenderer(RealmInlineRenderer)
     }
 }

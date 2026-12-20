@@ -217,7 +217,7 @@ object BiomeSpiritRenderer {
                 rgb: Int,
                 alpha: Float,
             ) {
-                val vc = buffer.getBuffer(RenderType.entityTranslucent(InventoryMenu.BLOCK_ATLAS))
+                val vc = buffer.getBuffer(RenderType.entityTranslucentCull(InventoryMenu.BLOCK_ATLAS))
                 drawSpriteBox(poseStack.last(), vc, atlas.apply(WATER_STILL_LOC), rgb, alpha, x0, y0, z0, x1, y1, z1, light, overlay)
             }
 
@@ -372,7 +372,6 @@ object BiomeSpiritRenderer {
     ) {
         val mc = Minecraft.getInstance()
         val atlas = mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS)
-        val cutoutVc = buffer.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS))
         val pose = poseStack.last()
         val colors = visuals.colors
 
@@ -387,14 +386,19 @@ object BiomeSpiritRenderer {
         val s = 0.135f // Voxel size in item-space units
 
         if (visuals.isOcean) {
-            renderOceanBasin(spec, colors, pose, cutoutVc, buffer, s, light, overlay, atlas, timeSec)
+            renderOceanBasin(spec, colors, pose, buffer, s, light, overlay, atlas, timeSec)
         } else {
-            renderStandardIslandBase(
+            val cutoutVc = buffer.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS))
+            renderStandardIslandBlocks(
                 topState, underState, deepState, colors, !visuals.isDry,
-                pose, cutoutVc, buffer, s, light, overlay, atlas, timeSec,
+                pose, cutoutVc, s, light, overlay, atlas,
             )
             // --- 4. Miniature 3D Vegetation / Biome Feature ---
             renderVegetation(spec, visuals, pose, cutoutVc, s, light, overlay, atlas)
+            // --- 5. Translucent Water Pool (corner 1, 1) drawn after all cutout geometry ---
+            if (!visuals.isDry) {
+                renderStandardIslandPond(colors, pose, buffer, s, light, overlay, atlas, timeSec)
+            }
         }
 
         // --- 6. Dynamic Atmospheric Halo, Hexagonal Ring, Climate Motes & Fauna Wisps ---
@@ -415,6 +419,28 @@ object BiomeSpiritRenderer {
         overlay: Int,
         atlas: java.util.function.Function<ResourceLocation, TextureAtlasSprite>,
         timeSec: Double,
+    ) {
+        renderStandardIslandBlocks(
+            topState, underState, deepState, colors, includePond,
+            pose, cutoutVc, s, light, overlay, atlas,
+        )
+        if (includePond) {
+            renderStandardIslandPond(colors, pose, buffer, s, light, overlay, atlas, timeSec)
+        }
+    }
+
+    private fun renderStandardIslandBlocks(
+        topState: BlockState,
+        underState: BlockState,
+        deepState: BlockState,
+        colors: BiomeSpiritSpec.DisplayColors,
+        includePond: Boolean,
+        pose: PoseStack.Pose,
+        cutoutVc: VertexConsumer,
+        s: Float,
+        light: Int,
+        overlay: Int,
+        atlas: java.util.function.Function<ResourceLocation, TextureAtlasSprite>,
     ) {
         // --- 1. Tapered Underside Spire (y = -2..-1) ---
         drawBlockVoxel(
@@ -469,20 +495,31 @@ object BiomeSpiritRenderer {
             }
         }
 
-        // --- 5. Translucent Water Pool (corner 1, 1) ---
-        if (includePond) {
-            val translucentAtlasVc = buffer.getBuffer(RenderType.entityTranslucent(InventoryMenu.BLOCK_ATLAS))
-            val waterSprite = atlas.apply(WATER_STILL_LOC)
-            val waterBob = (sin(timeSec * 3.1) * 0.03f * s).toFloat()
-            val wx0 = 0.5f * s
-            val wz0 = 0.5f * s
-            drawSpriteBox(
-                pose, translucentAtlasVc, waterSprite, colors.waterRgb, 0.84f,
-                wx0, 0.28f * s, wz0,
-                wx0 + s, 0.86f * s + waterBob, wz0 + s,
-                light, overlay,
-            )
-        }
+    }
+
+    private fun renderStandardIslandPond(
+        colors: BiomeSpiritSpec.DisplayColors,
+        pose: PoseStack.Pose,
+        buffer: MultiBufferSource,
+        s: Float,
+        light: Int,
+        overlay: Int,
+        atlas: java.util.function.Function<ResourceLocation, TextureAtlasSprite>,
+        timeSec: Double,
+    ) {
+        val translucentAtlasVc = buffer.getBuffer(RenderType.entityTranslucentCull(InventoryMenu.BLOCK_ATLAS))
+        val waterSprite = atlas.apply(WATER_STILL_LOC)
+        val waterBob = (sin(timeSec * 3.1) * 0.03f * s).toFloat()
+        val wx0 = 0.5f * s
+        val wz0 = 0.5f * s
+        val pad = 0.016f * s
+        drawSpriteBox(
+            pose, translucentAtlasVc, waterSprite, colors.waterRgb, 0.84f,
+            wx0 + pad, 0.28f * s + pad, wz0 + pad,
+            wx0 + s - pad, 0.86f * s + waterBob, wz0 + s - pad,
+            light, overlay,
+            skipFaces = setOf(Direction.WEST, Direction.NORTH, Direction.DOWN),
+        )
     }
 
     private fun renderAuraAndMotes(
@@ -545,7 +582,6 @@ object BiomeSpiritRenderer {
         spec: BiomeSpiritSpec,
         colors: BiomeSpiritSpec.DisplayColors,
         pose: PoseStack.Pose,
-        cutoutVc: VertexConsumer,
         buffer: MultiBufferSource,
         s: Float,
         light: Int,
@@ -553,6 +589,7 @@ object BiomeSpiritRenderer {
         atlas: java.util.function.Function<ResourceLocation, TextureAtlasSprite>,
         timeSec: Double,
     ) {
+        val cutoutVc = buffer.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS))
         val refPath = spec.referenceBiomeId()?.path ?: "ocean"
         val isWarm = refPath.contains("warm") || refPath.contains("lukewarm")
         val isFrozen = refPath.contains("frozen")
@@ -611,10 +648,10 @@ object BiomeSpiritRenderer {
                 val brainCoral = Blocks.BRAIN_CORAL_BLOCK.defaultBlockState()
                 val tubeCoral = Blocks.TUBE_CORAL_BLOCK.defaultBlockState()
                 val c1 = 0.62f * s
-                drawBlockVoxel(pose, cutoutVc, brainCoral, colors, -1.18f * s, 0.26f * s, -1.15f * s, -1.18f * s + c1, 0.26f * s + c1, -1.15f * s + c1, light, overlay, atlas)
+                drawBlockVoxel(pose, cutoutVc, brainCoral, colors, -1.18f * s, 0.265f * s, -1.15f * s, -1.18f * s + c1, 0.265f * s + c1, -1.15f * s + c1, light, overlay, atlas)
                 val c2 = 0.52f * s
-                drawBlockVoxel(pose, cutoutVc, tubeCoral, colors, 0.45f * s, 0.26f * s, -0.95f * s, 0.45f * s + c2, 0.26f * s + c2, -0.95f * s + c2, light, overlay, atlas)
-                drawCrossSprite(pose, cutoutVc, atlas.apply(TUBE_CORAL_LOC), 0xFFFFFF, -0.86f * s, 0.26f * s + c1, -0.84f * s, 0.34f * s, 0.55f * s, LightTexture.FULL_BRIGHT, overlay)
+                drawBlockVoxel(pose, cutoutVc, tubeCoral, colors, 0.45f * s, 0.265f * s, -0.95f * s, 0.45f * s + c2, 0.265f * s + c2, -0.95f * s + c2, light, overlay, atlas)
+                drawCrossSprite(pose, cutoutVc, atlas.apply(TUBE_CORAL_LOC), 0xFFFFFF, -0.86f * s, 0.265f * s + c1, -0.84f * s, 0.34f * s, 0.55f * s, LightTexture.FULL_BRIGHT, overlay)
                 drawCrossSprite(pose, cutoutVc, atlas.apply(FIRE_CORAL_LOC), 0xFFFFFF, 0.12f * s, 0.26f * s, 0.35f * s, 0.36f * s, 0.62f * s, LightTexture.FULL_BRIGHT, overlay)
                 drawCrossSprite(pose, cutoutVc, atlas.apply(BRAIN_CORAL_LOC), 0xFFFFFF, -0.55f * s, 0.26f * s, 0.62f * s, 0.34f * s, 0.55f * s, LightTexture.FULL_BRIGHT, overlay)
             }
@@ -630,13 +667,13 @@ object BiomeSpiritRenderer {
                 val cap = 0.60f * s
                 drawBlockVoxel(pose, cutoutVc, snow, colors, -1.00f * s, 0.62f * s + iceA, -1.00f * s, -1.00f * s + cap, 0.62f * s + iceA + 0.26f * s, -1.00f * s + cap, light, overlay, atlas)
                 // Small drifting ice floe
-                drawBlockVoxel(pose, cutoutVc, packed, colors, 0.38f * s, 0.82f * s, 0.35f * s, 1.12f * s, 1.08f * s, 1.08f * s, light, overlay, atlas)
+                drawBlockVoxel(pose, cutoutVc, packed, colors, 0.38f * s, 0.78f * s, 0.35f * s, 1.12f * s, 1.18f * s, 1.08f * s, light, overlay, atlas)
             }
             else -> {
                 // Classic Ocean: tiny rocky sandbar + underwater swaying kelp & seagrass
                 val stone = Blocks.STONE.defaultBlockState()
                 val rock = 0.64f * s
-                drawBlockVoxel(pose, cutoutVc, stone, colors, -1.20f * s, 0.26f * s, -1.18f * s, -1.20f * s + rock, 0.26f * s + rock, -1.18f * s + rock, light, overlay, atlas)
+                drawBlockVoxel(pose, cutoutVc, stone, colors, -1.20f * s, 0.265f * s, -1.18f * s, -1.20f * s + rock, 0.265f * s + rock, -1.18f * s + rock, light, overlay, atlas)
                 val kelpSprite = atlas.apply(KELP_PLANT_LOC)
                 val grassSprite = atlas.apply(SEAGRASS_LOC)
                 drawCrossSprite(pose, cutoutVc, kelpSprite, 0xFFFFFF, 0.45f * s, 0.26f * s, -0.45f * s, 0.32f * s, 0.92f * s, light, overlay)
@@ -646,14 +683,15 @@ object BiomeSpiritRenderer {
         }
 
         // Full 3x3 translucent animated water volume
-        val translucentAtlasVc = buffer.getBuffer(RenderType.entityTranslucent(InventoryMenu.BLOCK_ATLAS))
+        val translucentAtlasVc = buffer.getBuffer(RenderType.entityTranslucentCull(InventoryMenu.BLOCK_ATLAS))
         val waterSprite = atlas.apply(WATER_STILL_LOC)
         val wave = (sin(timeSec * 2.8) * 0.035f * s).toFloat()
         drawSpriteBox(
             pose, translucentAtlasVc, waterSprite, colors.waterRgb, 0.72f,
-            -1.48f * s, 0.26f * s, -1.48f * s,
-            1.48f * s, 1.06f * s + wave, 1.48f * s,
+            -1.47f * s, 0.278f * s, -1.47f * s,
+            1.47f * s, 1.06f * s + wave, 1.47f * s,
             light, overlay,
+            skipFaces = setOf(Direction.DOWN),
         )
     }
 
@@ -1021,11 +1059,15 @@ object BiomeSpiritRenderer {
             // Draw tinted grass overhang overlay on the 4 horizontal sides of grass_block
             if (isGrassBlock && dir.axis.isHorizontal) {
                 val overlaySprite = atlas.apply(GRASS_SIDE_OVERLAY_LOC)
-                val eps = 0.0025f
+                val eps = 0.0012f
+                val ox0 = if (dir == Direction.WEST) x0 - eps else x0
+                val ox1 = if (dir == Direction.EAST) x1 + eps else x1
+                val oz0 = if (dir == Direction.NORTH) z0 - eps else z0
+                val oz1 = if (dir == Direction.SOUTH) z1 + eps else z1
                 emitFace(
                     pose, vc, dir, overlaySprite, colors.grassRgb, 1.0f,
-                    x0 - eps, y0, z0 - eps,
-                    x1 + eps, y1, z1 + eps,
+                    ox0, y0, oz0,
+                    ox1, y1, oz1,
                     light, overlay,
                 )
             }
@@ -1046,8 +1088,10 @@ object BiomeSpiritRenderer {
         z1: Float,
         light: Int,
         overlay: Int,
+        skipFaces: Set<Direction> = emptySet(),
     ) {
         for (dir in Direction.entries) {
+            if (dir in skipFaces) continue
             emitFace(pose, vc, dir, sprite, rgb, alpha, x0, y0, z0, x1, y1, z1, light, overlay)
         }
     }

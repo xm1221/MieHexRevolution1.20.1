@@ -9,6 +9,8 @@ import cn.xm1221.MieHexRevolution.api.client.BiomeSpiritRenderContext
 import cn.xm1221.MieHexRevolution.api.client.BiomeSpiritRenderRegistry
 import cn.xm1221.MieHexRevolution.api.client.BiomeVisualProfile
 import cn.xm1221.MieHexRevolution.client.ideawork.NoisePreviewTextureCache
+import cn.xm1221.MieHexRevolution.ideawork.keystone.RealmKeystoneCost
+import cn.xm1221.MieHexRevolution.ideawork.noise.FiniteChunkMath
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseMap
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseMapLimitException
@@ -178,7 +180,7 @@ class IdeaRealmUnitTest {
         ).toSet()
 
         val newPatterns = listOf(
-            "realm/create_blueprint" to (HexDir.NORTH_EAST to "qeqewwqe"),
+            "realm/genesis" to (HexDir.NORTH_EAST to "qeqewwqe"),
             "realm/teleport" to (HexDir.NORTH_EAST to "wedwewwdwew"),
             "realm/banish" to (HexDir.NORTH_EAST to "edwewwdwew"),
             "realm/destroy" to (HexDir.EAST to "wqaqqqqeawqwqwqwqw"),
@@ -188,11 +190,10 @@ class IdeaRealmUnitTest {
             "noise/create" to (HexDir.EAST to "qdwawwdwq"),
             "noise/scale" to (HexDir.EAST to "qwdwwae"),
             "noise/stamp" to (HexDir.EAST to "qwaawwwddwe"),
-            "realm/blueprint" to (HexDir.EAST to "wqaqqqqe"),
-            "realm/blueprint_slot" to (HexDir.EAST to "wqaqqqqeawqwqwqwqwqwwqqeadaeqqeqqeadaeqq"),
-            "realm/blueprint_sea" to (HexDir.EAST to "wqaqqqqeaqeaeqqqeaeq"),
-            "realm/blueprint_sky" to (HexDir.EAST to "wqaqqqqeqwqqwwwwqqw"),
-            "realm/blueprint_biome" to (HexDir.EAST to "wqaqqqqeeqwqqe"),
+            "realm/keystone_noise" to (HexDir.EAST to "wqaqqqqeawqwqwqwqwqwwqqeadaeqqeqqeadaeqq"),
+            "realm/keystone_config" to (HexDir.EAST to "wqaqqqqeaqeaeqqqeaeq"),
+            "realm/keystone_biome" to (HexDir.EAST to "wqaqqqqeeqwqqe"),
+            "realm/keystone_infuse" to (HexDir.EAST to "wqaqqqqeqwqqwwwwqqw"),
         )
 
         val seen = HashSet<String>(existingSignatures)
@@ -248,6 +249,14 @@ class IdeaRealmUnitTest {
             root.resolve("data/miehex_revolution/recipes/biome_spirit/lush_caves.json"),
             root.resolve("data/miehex_revolution/recipes/biome_spirit/deep_dark.json"),
             root.resolve("assets/miehex_revolution/models/item/biome_spirit.json"),
+            root.resolve("assets/miehex_revolution/blockstates/realm_keystone.json"),
+            root.resolve("assets/miehex_revolution/models/block/realm_keystone.json"),
+            root.resolve("assets/miehex_revolution/models/item/realm_keystone.json"),
+            root.resolve("data/miehex_revolution/loot_tables/blocks/realm_keystone.json"),
+            root.resolve("data/miehex_revolution/recipes/realm_keystone.json"),
+            root.resolve("data/hexcasting/tags/hexcasting/action/can_start_enlighten.json"),
+            root.resolve("data/hexcasting/tags/hexcasting/action/per_world_pattern.json"),
+            root.resolve("data/hexcasting/tags/hexcasting/action/requires_enlightenment.json"),
         )
         for (file in jsonFiles) {
             assertTrue(Files.exists(file), "Missing resource file: $file")
@@ -306,9 +315,18 @@ class IdeaRealmUnitTest {
             .withClimateBiome(custom, 0.2, 0.7, 0.5)
             .withClimateBiome(existing, 0.9, -0.8, 0.3)
         assertFalse(multiBp.isSingleBiome)
-        assertEquals(2, multiBp.biomes.size)
+        // Promoting the initial single-biome entry keeps all 3 sealed biomes instead of overwriting #1
+        assertEquals(3, multiBp.biomes.size)
+        assertTrue(multiBp.biomes.all { it.climateAnchor != null })
         assertNotEquals(singleBp.cacheKey(), multiBp.cacheKey())
         assertEquals(multiBp, RealmBlueprint.fromTag(multiBp.toTag()))
+
+        // withAutoAddedBiome promotes first single biome and preserves both spirits
+        val autoBp = RealmBlueprint()
+            .withAutoAddedBiome(custom)
+            .withAutoAddedBiome(existing)
+        assertEquals(2, autoBp.biomes.size)
+        assertTrue(autoBp.biomes.all { it.climateAnchor != null })
 
         val pixels = NoisePreviewTextureCache.renderBlueprintPixels(multiBp, 64)
         assertEquals(64 * 64, pixels.size)
@@ -339,9 +357,11 @@ class IdeaRealmUnitTest {
             skyPresetKey = "twilight",
             biomeCount = 3,
             accentColors = listOf(0xFF99CC, 0x44BBEE, 0x62E6B8),
+            chunkRadius = 2,
         )
         val decoded = RealmIota.Data.fromTag(rich.toTag())
         assertEquals(rich, decoded)
+        assertEquals(25, decoded!!.chunkCount())
 
         // Legacy NBT without sky / biomes / accents still decodes cleanly
         val legacyTag = net.minecraft.nbt.CompoundTag().apply {
@@ -358,6 +378,73 @@ class IdeaRealmUnitTest {
         assertNull(legacy.skyPresetKey)
         assertEquals(0, legacy.biomeCount)
         assertTrue(legacy.accentColors.isEmpty())
+        assertEquals(0, legacy.chunkRadius)
+        assertEquals(1, legacy.chunkCount())
+    }
+
+    @Test
+    fun `finite chunk geometry and keystone proportional cost model enforce anti-smuggling rules`() {
+        assertEquals(1, FiniteChunkMath.chunksForRadius(0))
+        assertEquals(9, FiniteChunkMath.chunksForRadius(1))
+        assertEquals(25, FiniteChunkMath.chunksForRadius(2))
+        assertEquals(49, FiniteChunkMath.chunksForRadius(3))
+        assertEquals(9, FiniteChunkMath.deltaChunks(-1, 1))
+        assertEquals(8, FiniteChunkMath.deltaChunks(0, 1))
+        assertEquals(16, FiniteChunkMath.deltaChunks(1, 2))
+        assertEquals(0, FiniteChunkMath.deltaChunks(2, 2))
+
+        // Void blueprint cost scales with delta chunks
+        val voidReq = RealmKeystoneCost.compute(
+            blueprint = RealmBlueprint(),
+            builtRadius = -1,
+            targetRadius = 1,
+            topBlocksPerChunk = 64,
+            underBlocksPerChunk = 128,
+            baseStonePerChunk = 128,
+            mediaDustPerChunk = 80,
+            baseIncubationTicks = 200,
+            incubationTicksPerChunk = 20,
+        )
+        assertEquals(9, voidReq.deltaChunks)
+        assertEquals(9 * 32, voidReq.materials[ResourceLocation("minecraft", "stone")])
+        assertEquals(9 * 4, voidReq.materials[ResourceLocation("minecraft", "amethyst_block")])
+        assertEquals(380, voidReq.incubationTicks)
+
+        // Custom valuable blocks always pay at least 1 share even when deltaChunks < biome count (anti-smuggling)
+        val diamondSpirit = BiomeSpiritSpec(
+            mode = BiomeSpiritMode.CUSTOM,
+            topBlockId = ResourceLocation("minecraft", "diamond_block"),
+            underBlockId = ResourceLocation("minecraft", "gold_block"),
+        )
+        val plainsSpirit = BiomeSpiritSpec(
+            mode = BiomeSpiritMode.EXISTING,
+            existingBiomeId = ResourceLocation("minecraft", "plains"),
+        )
+        val bp = RealmBlueprint()
+            .withChannel(NoiseChannel.HEIGHT, NoiseMap.create(1L, 48.0, 96.0))
+            .withClimateBiome(plainsSpirit, 0.0, 0.0, 0.0)
+            .withClimateBiome(diamondSpirit, 0.8, 0.2, 0.5)
+        val singleChunkReq = RealmKeystoneCost.compute(
+            blueprint = bp,
+            builtRadius = -1,
+            targetRadius = 0,
+            topBlocksPerChunk = 64,
+            underBlocksPerChunk = 128,
+            baseStonePerChunk = 128,
+            mediaDustPerChunk = 80,
+            baseIncubationTicks = 200,
+            incubationTicksPerChunk = 20,
+        )
+        assertEquals(1, singleChunkReq.deltaChunks)
+        assertEquals(64, singleChunkReq.materials[ResourceLocation("minecraft", "diamond_block")])
+        assertEquals(128, singleChunkReq.materials[ResourceLocation("minecraft", "gold_block")])
+        assertEquals(128, singleChunkReq.materials[ResourceLocation("minecraft", "stone")])
+
+        // Survival substitutes allowed only on base strata, never on valuable custom blocks
+        assertTrue(RealmKeystoneCost.matchesRequirement(ResourceLocation("minecraft", "grass_block"), ResourceLocation("minecraft", "dirt")))
+        assertTrue(RealmKeystoneCost.matchesRequirement(ResourceLocation("minecraft", "stone"), ResourceLocation("minecraft", "cobblestone")))
+        assertFalse(RealmKeystoneCost.matchesRequirement(ResourceLocation("minecraft", "diamond_block"), ResourceLocation("minecraft", "dirt")))
+        assertTrue(RealmKeystoneCost.matchesRequirement(ResourceLocation("minecraft", "diamond_block"), ResourceLocation("minecraft", "diamond_block")))
     }
 
     @Test

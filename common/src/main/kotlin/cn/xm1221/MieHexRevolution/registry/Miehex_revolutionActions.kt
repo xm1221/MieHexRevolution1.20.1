@@ -9,11 +9,11 @@ import at.petrak.hexcasting.common.lib.hex.HexActions
 import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpNoiseMapOps
 import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpPreviewNoise
 import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpRealmBanish
-import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpRealmBlueprintOps
 import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpRealmContract
-import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpRealmCreateBlueprint
 import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpRealmCurrent
 import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpRealmDestroy
+import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpRealmGenesis
+import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpRealmKeystoneOps
 import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpRealmTeleport
 import cn.xm1221.MieHexRevolution.casting.actions.imports.OpImportGet
 import cn.xm1221.MieHexRevolution.casting.actions.imports.OpImportsBind
@@ -128,7 +128,7 @@ object Miehex_revolutionActions : Miehex_revolutionRegistrar<ActionRegistryEntry
     val ERASE_ALL_RENDER = make("erase_all_render", HexDir.EAST, "wedwewdaa", OpEraseRender.All)
 
     // IdeaWork Realms & Genesis
-    val REALM_CREATE_BLUEPRINT = make("realm/create_blueprint", HexDir.NORTH_EAST, "qeqewwqe", OpRealmCreateBlueprint())
+    val REALM_GENESIS = make("realm/genesis", HexDir.NORTH_EAST, "qeqewwqe", OpRealmGenesis())
     val REALM_TELEPORT = make("realm/teleport", HexDir.NORTH_EAST, "wedwewwdwew", OpRealmTeleport())
     val REALM_BANISH = make("realm/banish", HexDir.NORTH_EAST, "edwewwdwew", OpRealmBanish())
     val REALM_DESTROY = make("realm/destroy", HexDir.EAST, "wqaqqqqeawqwqwqwqw", OpRealmDestroy())
@@ -136,15 +136,14 @@ object Miehex_revolutionActions : Miehex_revolutionRegistrar<ActionRegistryEntry
     val REALM_CURRENT = make("realm/current", HexDir.EAST, "wqaqqqqeawqwqwqwqwqw", OpRealmCurrent())
     val REALM_PREVIEW_NOISE = make("realm/preview_noise", HexDir.EAST, "wqaqqqqeqqqwwwqqeqqwwwqq", OpPreviewNoise())
 
-    // 6-Channel NoiseMap & RealmBlueprint Assembly
+    // 6-Channel NoiseMap & World Keystone Configuration
     val NOISE_CREATE = make("noise/create", HexDir.EAST, "qdwawwdwq", OpNoiseMapOps.Create)
     val NOISE_SCALE = make("noise/scale", HexDir.EAST, "qwdwwae", OpNoiseMapOps.Scale)
     val NOISE_STAMP = make("noise/stamp", HexDir.EAST, "qwaawwwddwe", OpNoiseMapOps.Stamp)
-    val REALM_BLUEPRINT = make("realm/blueprint", HexDir.EAST, "wqaqqqqe", OpRealmBlueprintOps.Empty)
-    val REALM_BLUEPRINT_SLOT = make("realm/blueprint_slot", HexDir.EAST, "wqaqqqqeawqwqwqwqwqwwqqeadaeqqeqqeadaeqq", OpRealmBlueprintOps.BindSlot)
-    val REALM_BLUEPRINT_SEA = make("realm/blueprint_sea", HexDir.EAST, "wqaqqqqeaqeaeqqqeaeq", OpRealmBlueprintOps.SetSeaLevel)
-    val REALM_BLUEPRINT_SKY = make("realm/blueprint_sky", HexDir.EAST, "wqaqqqqeqwqqwwwwqqw", OpRealmBlueprintOps.SetSky)
-    val REALM_BLUEPRINT_BIOME = make("realm/blueprint_biome", HexDir.EAST, "wqaqqqqeeqwqqe", OpRealmBlueprintOps.BindBiome)
+    val REALM_KEYSTONE_NOISE = make("realm/keystone_noise", HexDir.EAST, "wqaqqqqeawqwqwqwqwqwwqqeadaeqqeqqeadaeqq", OpRealmKeystoneOps.BindNoise)
+    val REALM_KEYSTONE_CONFIG = make("realm/keystone_config", HexDir.EAST, "wqaqqqqeaqeaeqqqeaeq", OpRealmKeystoneOps.Configure)
+    val REALM_KEYSTONE_BIOME = make("realm/keystone_biome", HexDir.EAST, "wqaqqqqeeqwqqe", OpRealmKeystoneOps.BindBiome)
+    val REALM_KEYSTONE_INFUSE = make("realm/keystone_infuse", HexDir.EAST, "wqaqqqqeqwqqwwwwqqw", OpRealmKeystoneOps.InfuseMedia)
 
     private fun make(name: String, startDir: HexDir, signature: String, action: Action) =
         make(name, startDir, signature) { action }

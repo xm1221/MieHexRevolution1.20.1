@@ -141,9 +141,27 @@ data class RealmBlueprint(
             humidity.coerceIn(-1.0, 1.0),
             continents.coerceIn(-1.0, 1.0),
         )
-        val base = biomes.filter { it.climateAnchor != null }
+        // Promote any existing single-biome entry to its derived climate anchor instead of discarding it.
+        val base = biomes.mapIndexed { idx, entry ->
+            if (entry.climateAnchor != null) entry
+            else entry.copy(climateAnchor = derivedClimateAnchor(entry.spirit, idx))
+        }
         val updated = (base + SealedBiomeEntry(spirit = spirit, climateAnchor = anchor)).take(MAX_BIOMES)
         return copy(biomes = updated)
+    }
+
+    fun withAutoAddedBiome(spirit: BiomeSpiritSpec): RealmBlueprint {
+        if (biomes.isEmpty()) return withSingleBiome(spirit)
+        val anchor = derivedClimateAnchor(spirit, biomes.size)
+        return withClimateBiome(spirit, anchor.first, anchor.second, anchor.third)
+    }
+
+    private fun derivedClimateAnchor(spirit: BiomeSpiritSpec, index: Int): Triple<Double, Double, Double> {
+        val (temp, downfall, _) = spirit.effectiveClimate()
+        val t = (temp - 0.5).coerceIn(-1.0, 1.0)
+        val m = (downfall * 2.0 - 1.0).coerceIn(-1.0, 1.0)
+        val c = if (spirit.isOceanBiome()) -0.6 else (-0.2 + (index % 5) * 0.2).coerceIn(-1.0, 1.0)
+        return Triple(t, m, c)
     }
 
     fun clearBiomes(): RealmBlueprint = copy(biomes = emptyList())

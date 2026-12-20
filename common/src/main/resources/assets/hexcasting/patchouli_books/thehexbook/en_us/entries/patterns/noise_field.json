@@ -1,7 +1,7 @@
 {
   "name": "miehex_revolution.entry.noise_field",
   "category": "hexcasting:patterns",
-  "icon": "minecraft:amethyst_cluster",
+  "icon": "miehex_revolution:realm_keystone",
   "sortnum": 12,
   "advancement": "hexcasting:root",
   "read_by_default": false,
@@ -36,43 +36,35 @@
     },
     {
       "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:realm/blueprint",
-      "anchor": "miehex_revolution:realm/blueprint",
-      "input": "",
-      "output": "blueprint",
-      "text": "miehex_revolution.page.realm/blueprint"
+      "op_id": "miehex_revolution:realm/keystone_noise",
+      "anchor": "miehex_revolution:realm/keystone_noise",
+      "input": "vector, num, noise_map | null",
+      "output": "",
+      "text": "miehex_revolution.page.realm/keystone_noise"
     },
     {
       "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:realm/blueprint_slot",
-      "anchor": "miehex_revolution:realm/blueprint_slot",
-      "input": "blueprint, num, noise_map | null",
-      "output": "blueprint",
-      "text": "miehex_revolution.page.realm/blueprint_slot"
+      "op_id": "miehex_revolution:realm/keystone_config",
+      "anchor": "miehex_revolution:realm/keystone_config",
+      "input": "vector, num | null, num | null, num | null",
+      "output": "",
+      "text": "miehex_revolution.page.realm/keystone_config"
     },
     {
       "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:realm/blueprint_sea",
-      "anchor": "miehex_revolution:realm/blueprint_sea",
-      "input": "blueprint, num",
-      "output": "blueprint",
-      "text": "miehex_revolution.page.realm/blueprint_sea"
+      "op_id": "miehex_revolution:realm/keystone_biome",
+      "anchor": "miehex_revolution:realm/keystone_biome",
+      "input": "vector, vector | null",
+      "output": "",
+      "text": "miehex_revolution.page.realm/keystone_biome"
     },
     {
       "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:realm/blueprint_sky",
-      "anchor": "miehex_revolution:realm/blueprint_sky",
-      "input": "blueprint, num | null",
-      "output": "blueprint",
-      "text": "miehex_revolution.page.realm/blueprint_sky"
-    },
-    {
-      "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:realm/blueprint_biome",
-      "anchor": "miehex_revolution:realm/blueprint_biome",
-      "input": "blueprint, vector | null",
-      "output": "blueprint",
-      "text": "miehex_revolution.page.realm/blueprint_biome"
+      "op_id": "miehex_revolution:realm/keystone_infuse",
+      "anchor": "miehex_revolution:realm/keystone_infuse",
+      "input": "vector, num",
+      "output": "",
+      "text": "miehex_revolution.page.realm/keystone_infuse"
     }
   ]
 }

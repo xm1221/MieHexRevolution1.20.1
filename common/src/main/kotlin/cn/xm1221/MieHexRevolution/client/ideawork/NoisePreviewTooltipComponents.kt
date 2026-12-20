@@ -2,11 +2,9 @@ package cn.xm1221.MieHexRevolution.client.ideawork
 
 import cn.xm1221.MieHexRevolution.api.client.BiomeSpiritDioramaContext
 import cn.xm1221.MieHexRevolution.api.client.BiomeSpiritRenderRegistry
-import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmSkyPreset
 import cn.xm1221.MieHexRevolution.ideawork.tooltip.BiomeSpiritTooltipData
 import cn.xm1221.MieHexRevolution.ideawork.tooltip.NoiseMapTooltipData
-import cn.xm1221.MieHexRevolution.ideawork.tooltip.RealmBlueprintTooltipData
 import cn.xm1221.MieHexRevolution.ideawork.tooltip.RealmTooltipData
 import cn.xm1221.MieHexRevolution.item.BiomeSpiritSpec
 import cn.xm1221.ideawork.api.biome.BiomeVegetationPreset
@@ -47,119 +45,6 @@ class NoiseMapTooltipComponent(
             cached.width,
             cached.height,
         )
-    }
-}
-
-class RealmBlueprintTooltipComponent(
-    private val data: RealmBlueprintTooltipData,
-) : ClientTooltipComponent {
-
-    override fun getHeight(): Int = if (data.blueprint.biomes.isNotEmpty()) 132 else 120
-
-    override fun getWidth(font: Font): Int = 158
-
-    override fun renderImage(font: Font, x: Int, y: Int, guiGraphics: GuiGraphics) {
-        val bp = data.blueprint
-        val cached = NoisePreviewTextureCache.getOrCreateBlueprint(bp)
-
-        val frameX = x + 1
-        val frameY = y + 2
-        val mapX = frameX + 4
-        val mapY = frameY + 4
-        val mapSize = 96
-
-        // Cartographic parchment-and-slate map bezel (Minecraft map vibe fused with Hex slate)
-        drawMapFrame(guiGraphics, frameX, frameY, mapSize + 8, mapSize + 8)
-
-        RenderSystem.enableBlend()
-        RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
-        guiGraphics.blit(
-            cached.textureId,
-            mapX,
-            mapY,
-            mapSize,
-            mapSize,
-            0f,
-            0f,
-            cached.width,
-            cached.height,
-            cached.width,
-            cached.height,
-        )
-
-        // Subtle animated pulse beacon over world origin (0, 0) at map center
-        val timeSec = (Util.getMillis() % 60_000L) / 1000.0
-        val pulse = 0.5 + 0.5 * sin(timeSec * 3.6)
-        val cx = mapX + mapSize / 2
-        val cy = mapY + mapSize / 2
-        val ringAlpha = ((0.20 + 0.45 * pulse) * 255).roundToInt().coerceIn(0, 255)
-        val ringColor = (ringAlpha shl 24) or 0x62E6B8
-        guiGraphics.fill(cx - 3, cy - 3, cx + 4, cy - 2, ringColor)
-        guiGraphics.fill(cx - 3, cy + 3, cx + 4, cy + 4, ringColor)
-        guiGraphics.fill(cx - 3, cy - 2, cx - 2, cy + 3, ringColor)
-        guiGraphics.fill(cx + 3, cy - 2, cx + 4, cy + 3, ringColor)
-
-        // North compass pill at top center of map bezel
-        val northX = frameX + (mapSize + 8) / 2 - 5
-        guiGraphics.fill(northX, frameY - 1, northX + 10, frameY + 8, 0xEE231F32.toInt())
-        guiGraphics.fill(northX + 1, frameY, northX + 9, frameY + 7, 0xFF3A3252.toInt())
-        guiGraphics.drawString(font, "N", northX + 2, frameY, 0xF8E39A, false)
-
-        // Chunk scale caption beneath map
-        val scaleLabel = Component.translatable(
-            "miehex_revolution.tooltip.realm_blueprint.chunks",
-            NoisePreviewTextureCache.BLUEPRINT_CHUNKS_ACROSS,
-            NoisePreviewTextureCache.BLUEPRINT_CHUNKS_ACROSS,
-        )
-        guiGraphics.drawString(font, scaleLabel, frameX + 2, frameY + mapSize + 10, 0xC8BFA8, false)
-
-        // Right-hand telemetry column: 6 channel slots + sky preset chip
-        val badgeX = frameX + mapSize + 13
-        val badgeW = 44
-        for (channel in NoiseChannel.entries) {
-            val mounted = bp.channels[channel] != null
-            val rowY = frameY + channel.slot * 14
-            val bg = if (mounted) 0xD4233344.toInt() else 0xB0161824.toInt()
-            val accent = if (mounted) channelAccentArgb(channel) else 0xFF454C5E.toInt()
-            guiGraphics.fill(badgeX, rowY, badgeX + badgeW, rowY + 12, bg)
-            guiGraphics.fill(badgeX, rowY, badgeX + 2, rowY + 12, accent)
-            val label = "${channel.shortCode} ${if (mounted) "✓" else "·"}"
-            val textColor = if (mounted) 0xECFFF8 else 0x7A8396
-            guiGraphics.drawString(font, label, badgeX + 5, rowY + 2, textColor, false)
-        }
-
-        // Sky preset mini pill under channel slots
-        val skyY = frameY + 6 * 14 + 2
-        val skyPreset = bp.skyPreset
-        val skyDot = skyPresetColor(skyPreset)
-        guiGraphics.fill(badgeX, skyY, badgeX + badgeW, skyY + 16, 0xCC1B192B.toInt())
-        guiGraphics.fill(badgeX + 3, skyY + 4, badgeX + 9, skyY + 10, (0xFF shl 24) or skyDot)
-        val skyShort = (skyPreset?.key ?: "auto").uppercase().take(4)
-        guiGraphics.drawString(font, skyShort, badgeX + 12, skyY + 4, 0xDCD5F2, false)
-
-        // Sealed biomes dual-swatch strip at bottom
-        if (bp.biomes.isNotEmpty()) {
-            val stripY = frameY + mapSize + 21
-            val maxDots = bp.biomes.size.coerceAtMost(11)
-            for (i in 0 until maxDots) {
-                val colors = BiomeSpiritClientVisuals.resolveColors(bp.biomes[i].spirit)
-                val sx = frameX + 2 + i * 11
-                guiGraphics.fill(sx - 1, stripY - 1, sx + 9, stripY + 9, 0xFF2B283A.toInt())
-                guiGraphics.fill(sx, stripY, sx + 8, stripY + 4, (0xFF shl 24) or colors.skyRgb)
-                guiGraphics.fill(sx, stripY + 4, sx + 8, stripY + 8, (0xFF shl 24) or colors.surfaceRgb)
-            }
-            val countText = "${bp.biomes.size}✦"
-            guiGraphics.drawString(font, countText, badgeX + 2, stripY, 0xD8B4FE, false)
-        }
-    }
-
-    private fun channelAccentArgb(channel: NoiseChannel): Int = when (channel) {
-        NoiseChannel.HEIGHT -> 0xFF62E6B8.toInt()
-        NoiseChannel.TEMPERATURE -> 0xFFFF8C66.toInt()
-        NoiseChannel.HUMIDITY -> 0xFF5AD2F4.toInt()
-        NoiseChannel.CONTINENTS -> 0xFFF5C969.toInt()
-        NoiseChannel.EROSION -> 0xFF8EA8FF.toInt()
-        NoiseChannel.WEIRDNESS -> 0xFFD48CFF.toInt()
     }
 }
 
@@ -455,10 +340,10 @@ class RealmTooltipComponent(
 
     override fun getWidth(font: Font): Int {
         val realm = data.realm
-        if (realm.biomeCount <= 0) return 168
+        if (realm.biomeCount <= 0) return 180
         val biomeText = Component.translatable("miehex_revolution.tooltip.realm_blueprint.biomes", realm.biomeCount)
         val needed = 68 + font.width(biomeText) + 6 + realm.accentColors.size * 7
-        return maxOf(168, needed)
+        return maxOf(180, needed)
     }
 
     override fun renderImage(font: Font, x: Int, y: Int, guiGraphics: GuiGraphics) {
@@ -521,8 +406,13 @@ class RealmTooltipComponent(
         val lifeAccent = if (realm.ephemeral) 0xFFFFB74D.toInt() else 0xFF62E6B8.toInt()
         drawInfoPill(guiGraphics, font, infoX, boxY + 1, 96, Component.translatable(lifeKey), lifeAccent)
 
-        val modeKey = if (realm.infinite) "miehex_revolution.tooltip.realm.mode_infinite" else "miehex_revolution.tooltip.realm.mode_void"
-        drawInfoPill(guiGraphics, font, infoX, boxY + 16, 96, Component.translatable(modeKey), (0xFF shl 24) or realm.colorRgb)
+        val side = 2 * realm.chunkRadius + 1
+        val modeLabel = if (realm.infinite) {
+            Component.translatable("miehex_revolution.tooltip.realm.mode_finite", realm.chunkCount(), side, side)
+        } else {
+            Component.translatable("miehex_revolution.tooltip.realm.mode_void")
+        }
+        drawInfoPill(guiGraphics, font, infoX, boxY + 16, 108, modeLabel, (0xFF shl 24) or realm.colorRgb)
 
         val skyText = Component.translatable(
             "miehex_revolution.tooltip.realm.sky",

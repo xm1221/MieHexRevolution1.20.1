@@ -2,6 +2,7 @@ package cn.xm1221.MieHexRevolution.registry
 
 import at.petrak.hexcasting.api.misc.MediaConstants
 import cn.xm1221.MieHexRevolution.block.idea.*
+import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlock
 import cn.xm1221.MieHexRevolution.item.BiomeSpiritItem
 import cn.xm1221.MieHexRevolution.item.ItemCustomPigment
 import cn.xm1221.MieHexRevolution.item.ItemIdeaShard
@@ -19,6 +20,7 @@ object Miehex_revolutionBlocks {
     private val ITEMS = DeferredRegister.create(Miehex_revolution.MODID, Registries.ITEM)
 
     val IDEA_FULL: RegistrySupplier<IdeaFullBlock> = registerBlockItem("idea_full", ::IdeaFullBlock)
+    val REALM_KEYSTONE: RegistrySupplier<RealmKeystoneBlock> = registerBlockItem("realm_keystone", ::RealmKeystoneBlock)
     val IDEA_SHARD: RegistrySupplier<ItemIdeaShard> = ITEMS.register("idea_shard") { ItemIdeaShard(Item.Properties().stacksTo(1).rarity(
         Rarity.UNCOMMON)) }
     val CUSTOM_PIGMENT: RegistrySupplier<ItemCustomPigment> = ITEMS.register("custom_pigment") {

@@ -1,0 +1,118 @@
+{
+  "credit": "MieHexRevolution World Keystone Pedestal (zero-overlap UV-mapped)",
+  "ambientocclusion": true,
+  "textures": {
+    "particle": "miehex_revolution:block/realm_keystone_side",
+    "top": "miehex_revolution:block/realm_keystone_top",
+    "side": "miehex_revolution:block/realm_keystone_side",
+    "bottom": "miehex_revolution:block/realm_keystone_bottom",
+    "core": "miehex_revolution:block/realm_keystone_core"
+  },
+  "elements": [
+    {
+      "name": "base_plinth",
+      "from": [0, 0, 0],
+      "to": [16, 4, 16],
+      "faces": {
+        "north": {"uv": [0, 12, 16, 16], "texture": "#side", "cullface": "north"},
+        "south": {"uv": [0, 12, 16, 16], "texture": "#side", "cullface": "south"},
+        "east": {"uv": [0, 12, 16, 16], "texture": "#side", "cullface": "east"},
+        "west": {"uv": [0, 12, 16, 16], "texture": "#side", "cullface": "west"},
+        "up": {"uv": [0, 0, 16, 16], "texture": "#bottom"},
+        "down": {"uv": [0, 0, 16, 16], "texture": "#bottom", "cullface": "down"}
+      }
+    },
+    {
+      "name": "lower_collar",
+      "from": [1, 4, 1],
+      "to": [15, 5, 15],
+      "faces": {
+        "north": {"uv": [1, 11, 15, 12], "texture": "#side"},
+        "south": {"uv": [1, 11, 15, 12], "texture": "#side"},
+        "east": {"uv": [1, 11, 15, 12], "texture": "#side"},
+        "west": {"uv": [1, 11, 15, 12], "texture": "#side"},
+        "up": {"uv": [1, 1, 15, 15], "texture": "#bottom"}
+      }
+    },
+    {
+      "name": "central_shaft",
+      "from": [3, 5, 3],
+      "to": [13, 12, 13],
+      "faces": {
+        "north": {"uv": [3, 4, 13, 11], "texture": "#side"},
+        "south": {"uv": [3, 4, 13, 11], "texture": "#side"},
+        "east": {"uv": [3, 4, 13, 11], "texture": "#side"},
+        "west": {"uv": [3, 4, 13, 11], "texture": "#side"}
+      }
+    },
+    {
+      "name": "buttress_nw",
+      "from": [1, 5, 1],
+      "to": [3, 12, 3],
+      "faces": {
+        "north": {"uv": [1, 4, 3, 11], "texture": "#side"},
+        "west": {"uv": [1, 4, 3, 11], "texture": "#side"},
+        "south": {"uv": [1, 4, 3, 11], "texture": "#side"},
+        "east": {"uv": [1, 4, 3, 11], "texture": "#side"}
+      }
+    },
+    {
+      "name": "buttress_ne",
+      "from": [13, 5, 1],
+      "to": [15, 12, 3],
+      "faces": {
+        "north": {"uv": [13, 4, 15, 11], "texture": "#side"},
+        "east": {"uv": [13, 4, 15, 11], "texture": "#side"},
+        "south": {"uv": [13, 4, 15, 11], "texture": "#side"},
+        "west": {"uv": [13, 4, 15, 11], "texture": "#side"}
+      }
+    },
+    {
+      "name": "buttress_sw",
+      "from": [1, 5, 13],
+      "to": [3, 12, 15],
+      "faces": {
+        "south": {"uv": [1, 4, 3, 11], "texture": "#side"},
+        "west": {"uv": [1, 4, 3, 11], "texture": "#side"},
+        "north": {"uv": [1, 4, 3, 11], "texture": "#side"},
+        "east": {"uv": [1, 4, 3, 11], "texture": "#side"}
+      }
+    },
+    {
+      "name": "buttress_se",
+      "from": [13, 5, 13],
+      "to": [15, 12, 15],
+      "faces": {
+        "south": {"uv": [13, 4, 15, 11], "texture": "#side"},
+        "east": {"uv": [13, 4, 15, 11], "texture": "#side"},
+        "north": {"uv": [13, 4, 15, 11], "texture": "#side"},
+        "west": {"uv": [13, 4, 15, 11], "texture": "#side"}
+      }
+    },
+    {
+      "name": "crown_table",
+      "from": [1, 12, 1],
+      "to": [15, 15, 15],
+      "faces": {
+        "north": {"uv": [1, 0, 15, 3], "texture": "#side"},
+        "south": {"uv": [1, 0, 15, 3], "texture": "#side"},
+        "east": {"uv": [1, 0, 15, 3], "texture": "#side"},
+        "west": {"uv": [1, 0, 15, 3], "texture": "#side"},
+        "up": {"uv": [0, 0, 16, 16], "texture": "#top"},
+        "down": {"uv": [1, 1, 15, 15], "texture": "#bottom"}
+      }
+    },
+    {
+      "name": "crystal_focus",
+      "from": [5, 15, 5],
+      "to": [11, 16, 11],
+      "faces": {
+        "north": {"uv": [0, 0, 16, 2], "texture": "#core"},
+        "south": {"uv": [0, 0, 16, 2], "texture": "#core"},
+        "east": {"uv": [0, 0, 16, 2], "texture": "#core"},
+        "west": {"uv": [0, 0, 16, 2], "texture": "#core"},
+        "up": {"uv": [0, 0, 16, 16], "texture": "#core"}
+      }
+    }
+  ]
+}

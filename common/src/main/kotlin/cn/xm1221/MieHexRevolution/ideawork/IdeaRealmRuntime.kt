@@ -50,6 +50,7 @@ object IdeaRealmRuntime {
         }
 
         LifecycleEvent.SERVER_STOPPING.register { server ->
+            FiniteRealmExpander.clear()
             // Ephemeral dimensions are cleaned up by IdeaWork; prune their saved metadata too.
             val data = IdeaRealmSavedData.get(server)
             for (meta in data.all()) {
@@ -86,6 +87,7 @@ object IdeaRealmRuntime {
     )
 
     private fun onServerTick(server: MinecraftServer) {
+        FiniteRealmExpander.tick(server)
         val tick = server.tickCount
         if (tick % TINT_REFRESH_INTERVAL == 0) {
             val saved = IdeaRealmSavedData.get(server)
