@@ -16,6 +16,7 @@ import net.minecraft.server.packs.PackType
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
 import cn.xm1221.MieHexRevolution.casting.actions.spells.OpWorldLoader
+import cn.xm1221.MieHexRevolution.command.MieHexDebugCommands
 import cn.xm1221.MieHexRevolution.compat.parse.ImportsParseCompat
 import cn.xm1221.MieHexRevolution.config.Miehex_revolutionServerConfig
 import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmRuntime
@@ -88,6 +89,7 @@ object Miehex_revolution {
         MieHexRevolutionWorkers.init()
         OpWorldLoader.init()
         IdeaRealmRuntime.init()
+        MieHexDebugCommands.init()
         if (Platform.isModLoaded("inline")) {
             InlineNoiseInterop.init()
         }

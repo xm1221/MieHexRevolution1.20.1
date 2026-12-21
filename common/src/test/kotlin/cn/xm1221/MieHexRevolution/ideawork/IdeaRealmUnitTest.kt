@@ -16,6 +16,7 @@ import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseMap
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseMapLimitException
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmSkyPreset
+import cn.xm1221.MieHexRevolution.ideawork.noise.WorldGenSettingsFilter
 import cn.xm1221.MieHexRevolution.item.BiomeSpiritMobEntry
 import cn.xm1221.MieHexRevolution.item.BiomeSpiritMode
 import cn.xm1221.MieHexRevolution.item.BiomeSpiritNaming
@@ -591,5 +592,23 @@ class IdeaRealmUnitTest {
         val builtName = BiomeSpiritNaming.buildName(customCherry)
         assertTrue(builtName.siblings.size >= 4, "Expected multi-slot styled components, got ${builtName.siblings.size}")
         assertTrue(builtName.siblings.all { it.style.color != null || it.string.isEmpty() || it.contents.toString().contains("sep") })
+    }
+
+    @Test
+    fun `worldgen settings filter excludes runtime ideawork keys and mixin is registered`() {
+        assertTrue(WorldGenSettingsFilter.shouldExcludeKey(ResourceLocation("ideawork", "hex_ee42fa47_ks_1")))
+        assertFalse(WorldGenSettingsFilter.shouldExcludeKey(ResourceLocation("minecraft", "overworld")))
+        assertFalse(WorldGenSettingsFilter.shouldExcludeKey(ResourceLocation("minecraft", "the_nether")))
+        assertFalse(WorldGenSettingsFilter.shouldExcludeKey(ResourceLocation("minecraft", "the_end")))
+        assertFalse(WorldGenSettingsFilter.shouldExcludeKey(ResourceLocation("twilightforest", "twilight_forest")))
+
+        val mixinJsonPath = Path.of("src", "main", "resources", "miehex_revolution-common.mixins.json")
+        assertTrue(Files.exists(mixinJsonPath))
+        val mixinsObj = JsonParser.parseString(Files.readString(mixinJsonPath)).asJsonObject
+        val mixinNames = mixinsObj.getAsJsonArray("mixins").map { it.asString }
+        assertTrue("MixinWorldGenSettings" in mixinNames, "Expected MixinWorldGenSettings in miehex_revolution-common.mixins.json")
+
+        FiniteRealmExpander.clear()
+        assertEquals(0 to 0, FiniteRealmExpander.pendingCounts())
     }
 }

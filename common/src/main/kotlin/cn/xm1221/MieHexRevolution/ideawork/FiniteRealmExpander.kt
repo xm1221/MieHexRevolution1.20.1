@@ -56,6 +56,8 @@ object FiniteRealmExpander {
         decorateQueue.clear()
     }
 
+    fun pendingCounts(): Pair<Int, Int> = terrainQueue.size to decorateQueue.size
+
     fun expandRealm(
         server: MinecraftServer,
         dimId: ResourceLocation,

@@ -382,6 +382,35 @@ class RealmKeystoneBlockEntity(
         return removed
     }
 
+    /** OP debug helper: fills all required materials & media and transitions to INCUBATING or READY. */
+    fun debugFillRequirements(skipIncubation: Boolean): Boolean {
+        if (isReturnGate) return false
+        val req = currentRequirement()
+        if (req.isEmpty && phase == KeystonePhase.OPEN) return false
+        for ((id, needed) in req.materials) {
+            if (needed > 0) suppliedMaterials[id] = needed
+        }
+        suppliedMedia = req.mediaCost
+        if (skipIncubation) {
+            incubationTicks = req.incubationTicks
+            phase = KeystonePhase.READY
+        } else {
+            incubationTicks = 0
+            phase = KeystonePhase.INCUBATING
+        }
+        markDirtyAndSync()
+        return true
+    }
+
+    /** OP debug helper: clears all sealed biome spirits before realm genesis. */
+    fun debugClearBiomes(): Boolean {
+        if (isCreated || isReturnGate || blueprint.biomes.isEmpty()) return false
+        blueprint = blueprint.copy(biomes = emptyList())
+        resetIncubationIfNeeded()
+        markDirtyAndSync()
+        return true
+    }
+
     fun infuseMedia(amount: Long): Long {
         if (isReturnGate || amount <= 0L) return 0L
         val req = currentRequirement()
