@@ -127,6 +127,13 @@ data class RealmBlueprint(
 
     fun withSkyPreset(preset: RealmSkyPreset?): RealmBlueprint = copy(skyPreset = preset)
 
+    fun hasBiome(spirit: BiomeSpiritSpec): Boolean = indexOfBiome(spirit) >= 0
+
+    fun indexOfBiome(spirit: BiomeSpiritSpec): Int {
+        val targetKey = spirit.identityKey()
+        return biomes.indexOfFirst { it.spirit.identityKey() == targetKey }
+    }
+
     fun withSingleBiome(spirit: BiomeSpiritSpec): RealmBlueprint =
         copy(biomes = listOf(SealedBiomeEntry(spirit = spirit, climateAnchor = null)))
 
@@ -146,14 +153,51 @@ data class RealmBlueprint(
             if (entry.climateAnchor != null) entry
             else entry.copy(climateAnchor = derivedClimateAnchor(entry.spirit, idx))
         }
-        val updated = (base + SealedBiomeEntry(spirit = spirit, climateAnchor = anchor)).take(MAX_BIOMES)
+        val targetKey = spirit.identityKey()
+        val existingIdx = base.indexOfFirst { it.spirit.identityKey() == targetKey }
+        val updated = if (existingIdx >= 0) {
+            base.toMutableList().apply {
+                this[existingIdx] = this[existingIdx].copy(climateAnchor = anchor)
+            }.toList()
+        } else {
+            (base + SealedBiomeEntry(spirit = spirit, climateAnchor = anchor)).take(MAX_BIOMES)
+        }
         return copy(biomes = updated)
     }
 
     fun withAutoAddedBiome(spirit: BiomeSpiritSpec): RealmBlueprint {
+        if (hasBiome(spirit)) return this
         if (biomes.isEmpty()) return withSingleBiome(spirit)
         val anchor = derivedClimateAnchor(spirit, biomes.size)
         return withClimateBiome(spirit, anchor.first, anchor.second, anchor.third)
+    }
+
+    fun sampleBiomeIndexAt(wx: Double, wz: Double): Int {
+        if (biomes.isEmpty()) return -1
+        if (biomes.size == 1 || biomes[0].climateAnchor == null) return 0
+        val t = channels[NoiseChannel.TEMPERATURE]?.sampleForChannel(wx, wz, NoiseChannel.TEMPERATURE) ?: 0.0
+        val m = channels[NoiseChannel.HUMIDITY]?.sampleForChannel(wx, wz, NoiseChannel.HUMIDITY) ?: 0.0
+        val c = channels[NoiseChannel.CONTINENTS]?.sampleForChannel(wx, wz, NoiseChannel.CONTINENTS) ?: 0.0
+        return pickBiomeIndex(t, m, c)
+    }
+
+    fun pickBiomeIndex(t: Double, m: Double, c: Double): Int {
+        if (biomes.isEmpty()) return -1
+        if (biomes.size == 1 || biomes[0].climateAnchor == null) return 0
+        var bestDist = Double.MAX_VALUE
+        var bestIdx = 0
+        for (i in biomes.indices) {
+            val anchor = biomes[i].climateAnchor ?: continue
+            val dt = t - anchor.first
+            val dm = m - anchor.second
+            val dc = c - anchor.third
+            val d2 = dt * dt + dm * dm + dc * dc
+            if (d2 < bestDist) {
+                bestDist = d2
+                bestIdx = i
+            }
+        }
+        return bestIdx
     }
 
     private fun derivedClimateAnchor(spirit: BiomeSpiritSpec, index: Int): Triple<Double, Double, Double> {

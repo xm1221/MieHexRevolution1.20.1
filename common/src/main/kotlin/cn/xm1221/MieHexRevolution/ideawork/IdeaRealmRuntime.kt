@@ -1,6 +1,7 @@
 package cn.xm1221.MieHexRevolution.ideawork
 
 import cn.xm1221.MieHexRevolution.Miehex_revolution
+import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlockEntity
 import cn.xm1221.MieHexRevolution.ideawork.noise.IdeaStemBuilder
 import cn.xm1221.MieHexRevolution.networking.msg.MsgSkyTintS2C
 import cn.xm1221.ideawork.IdeaWork
@@ -51,6 +52,7 @@ object IdeaRealmRuntime {
 
         LifecycleEvent.SERVER_STOPPING.register { server ->
             FiniteRealmExpander.clear()
+            RealmKeystoneBlockEntity.clearTeleportCooldowns()
             // Ephemeral dimensions are cleaned up by IdeaWork; prune their saved metadata too.
             val data = IdeaRealmSavedData.get(server)
             for (meta in data.all()) {

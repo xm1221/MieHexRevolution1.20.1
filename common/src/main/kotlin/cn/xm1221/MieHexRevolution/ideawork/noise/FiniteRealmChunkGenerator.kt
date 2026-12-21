@@ -42,7 +42,7 @@ class FiniteRealmChunkGenerator(
     initialChunkRadius: Int,
 ) : ChunkGenerator(biomeSource) {
 
-    private val delegate = NoiseBasedChunkGenerator(biomeSource, settings)
+    val delegate = NoiseBasedChunkGenerator(biomeSource, settings)
     val ownRandomState: RandomState = RandomState.create(settings.value(), noiseLookup, worldSeed)
     val chunkRadius: AtomicInteger = AtomicInteger(initialChunkRadius.coerceAtLeast(0))
 

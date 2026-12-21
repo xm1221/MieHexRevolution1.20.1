@@ -37,7 +37,14 @@ object NoisePreviewTextureCache {
 
     const val BLUEPRINT_MAP_SIZE = 96
     const val BLUEPRINT_CHUNKS_ACROSS = 6
+    const val KEYSTONE_MAP_SIZE = 160
     private const val MAX_ENTRIES = 48
+
+    enum class PreviewLayerMode {
+        TERRAIN_BIOME,
+        ELEVATION,
+        BIOME_ZONES,
+    }
 
     private val cache = object : LinkedHashMap<String, CachedTexture>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedTexture>?): Boolean {
@@ -84,6 +91,29 @@ object NoisePreviewTextureCache {
         val key = "bp_map:${bp.cacheKey()}"
         cache[key]?.let { return it }
         val built = buildBlueprintTexture(bp)
+        cache[key] = built
+        return built
+    }
+
+    fun getOrCreateKeystoneMap(
+        bp: RealmBlueprint,
+        builtRadius: Int,
+        targetRadius: Int,
+        layerMode: PreviewLayerMode,
+        mapSize: Int = KEYSTONE_MAP_SIZE,
+    ): CachedTexture {
+        val key = "ks_map:${bp.cacheKey()}:$builtRadius:$targetRadius:${layerMode.name}:$mapSize"
+        cache[key]?.let { return it }
+        val pixels = renderKeystoneMapPixels(bp, builtRadius, targetRadius, layerMode, mapSize) { spec ->
+            BiomeSpiritClientVisuals.resolveColors(spec)
+        }
+        val image = NativeImage(mapSize, mapSize, false)
+        for (y in 0 until mapSize) {
+            for (x in 0 until mapSize) {
+                image.setPixelRGBA(x, y, argbToAbgr(pixels[y * mapSize + x]))
+            }
+        }
+        val built = registerTexture(image)
         cache[key] = built
         return built
     }
@@ -335,6 +365,274 @@ object NoisePreviewTextureCache {
         // Highlight spawn chunk (0, 0) border and draw map spawn cursor at (0, 0)
         drawSpawnChunkOverlay(pixels, size, minBlockX, minBlockZ, totalBlocks, 0xFF62E6B8.toInt())
         return pixels
+    }
+
+    /**
+     * Pure-JVM ARGB pixel renderer for the full target Keystone realm `(2*targetRadius + 1)^2` chunks,
+     * aligned strictly to Minecraft chunk bounds (`chunk (0,0) = [0..15]`) and supporting Terrain,
+     * Elevation, and Biome Zone inspection layers plus built-vs-pending expansion borders.
+     */
+    fun renderKeystoneMapPixels(
+        bp: RealmBlueprint,
+        builtRadius: Int,
+        targetRadius: Int,
+        layerMode: PreviewLayerMode = PreviewLayerMode.TERRAIN_BIOME,
+        size: Int = KEYSTONE_MAP_SIZE,
+        colorResolver: (BiomeSpiritSpec) -> BiomeSpiritSpec.DisplayColors = { it.resolveDisplayColors() },
+    ): IntArray {
+        val pixels = IntArray(size * size)
+        val safeRadius = targetRadius.coerceIn(0, 8)
+        val chunksAcross = 2 * safeRadius + 1
+        val totalBlocks = chunksAcross * 16
+        val minBlockX = -safeRadius * 16
+        val minBlockZ = -safeRadius * 16
+
+        val firstBiomeColors = bp.biomes.firstOrNull()?.let { colorResolver(it.spirit) }
+        val hMap = bp.heightMap
+        if (bp.isVoid || hMap == null) {
+            drawVoidChunkMapPixels(pixels, size, chunksAcross, minBlockX, minBlockZ, totalBlocks, bp, firstBiomeColors)
+            drawRadiusRingBorders(pixels, size, safeRadius, builtRadius)
+            return pixels
+        }
+
+        val resolvedEntries = bp.biomes.map { it to colorResolver(it.spirit) }
+        val tMap = bp.channels[NoiseChannel.TEMPERATURE]
+        val mMap = bp.channels[NoiseChannel.HUMIDITY]
+        val cMap = bp.channels[NoiseChannel.CONTINENTS]
+        val isDry = bp.seaLevel <= -64
+        val step = totalBlocks.toDouble() / size.toDouble()
+
+        val heights = DoubleArray((size + 1) * size)
+        var minH = Double.POSITIVE_INFINITY
+        var maxH = Double.NEGATIVE_INFINITY
+        for (row in 0..size) {
+            val wz = minBlockZ + (row - 1) * step
+            for (px in 0 until size) {
+                val wx = minBlockX + px * step
+                val h = hMap.sampleForChannel(wx, wz, NoiseChannel.HEIGHT)
+                heights[row * size + px] = h
+                if (row > 0) {
+                    if (h < minH) minH = h
+                    if (h > maxH) maxH = h
+                }
+            }
+        }
+        val hSpan = (maxH - minH).coerceAtLeast(1.0)
+        val biomeIndices = IntArray(size * size)
+
+        for (py in 0 until size) {
+            val wz = minBlockZ + py * step
+            val blockZ = floor(wz).toInt()
+            for (px in 0 until size) {
+                val wx = minBlockX + px * step
+                val blockX = floor(wx).toInt()
+                val h = heights[(py + 1) * size + px]
+                val dh = h - heights[py * size + px]
+                val hasExplicitClimate = bp.biomes.isNotEmpty()
+                val temp = tMap?.sampleForChannel(wx, wz, NoiseChannel.TEMPERATURE)
+                    ?: if (hasExplicitClimate) 0.0 else fallbackClimateNoise(wx, wz, 0x51A3L)
+                val hum = mMap?.sampleForChannel(wx, wz, NoiseChannel.HUMIDITY)
+                    ?: if (hasExplicitClimate) 0.0 else fallbackClimateNoise(wx, wz, 0x9C2FL)
+                val cont = cMap?.sampleForChannel(wx, wz, NoiseChannel.CONTINENTS)
+                    ?: if (hasExplicitClimate) 0.0 else fallbackClimateNoise(wx, wz, 0x37E1L)
+
+                val biomeIdx = bp.pickBiomeIndex(temp, hum, cont)
+                biomeIndices[py * size + px] = biomeIdx
+                val matched = if (biomeIdx in resolvedEntries.indices) resolvedEntries[biomeIdx] else null
+                val isUnderwater = !isDry && h < bp.seaLevel.toDouble()
+
+                var argb = when (layerMode) {
+                    PreviewLayerMode.TERRAIN_BIOME -> {
+                        if (isUnderwater) {
+                            val depth = bp.seaLevel.toDouble() - h
+                            val waterBase = matched?.second?.let { (0xFF shl 24) or it.waterRgb } ?: 0xFF3F76E4.toInt()
+                            val waterDeep = matched?.second?.let {
+                                blendArgb(darkenArgb(waterBase, 0.56), (0xFF shl 24) or it.fogRgb, 0.12)
+                            } ?: 0xFF1D4491.toInt()
+                            val waterShallow = brightenArgb(waterBase, 0.18)
+                            val checker = ((px + py) and 1) == 0
+                            when {
+                                depth < 2.2 -> if (checker) waterShallow else waterBase
+                                depth < 5.5 -> if (checker) waterBase else darkenArgb(waterBase, 0.88)
+                                depth < 11.0 -> darkenArgb(waterBase, 0.80)
+                                depth < 18.0 -> if (checker) darkenArgb(waterBase, 0.74) else waterDeep
+                                else -> waterDeep
+                            }
+                        } else {
+                            val baseLand = if (matched != null) {
+                                val (entry, colors) = matched
+                                val surfaceArgb = (0xFF shl 24) or colors.surfaceRgb
+                                applyVegetationSpeckle(surfaceArgb, entry.spirit, colors, blockX, blockZ)
+                            } else {
+                                classifyOverworldMapColor(h, bp.seaLevel, isDry, temp, hum, blockX, blockZ)
+                            }
+                            val shade = when {
+                                dh > 0.75 -> 1.07
+                                dh > 0.22 -> 0.99
+                                dh < -0.75 -> 0.71
+                                dh < -0.22 -> 0.82
+                                else -> 0.90
+                            }
+                            scaleArgb(baseLand, shade)
+                        }
+                    }
+
+                    PreviewLayerMode.ELEVATION -> {
+                        val norm = ((h - minH) / hSpan).coerceIn(0.0, 1.0)
+                        var col = if (isUnderwater) {
+                            val waterT = (1.0 - (bp.seaLevel - h) / 36.0).coerceIn(0.0, 1.0)
+                            rampArgb(
+                                waterT,
+                                intArrayOf(0xFF142854.toInt(), 0xFF21559E.toInt(), 0xFF4BA3D8.toInt()),
+                            )
+                        } else {
+                            rampArgb(
+                                norm,
+                                intArrayOf(
+                                    0xFF2E6F40.toInt(),
+                                    0xFF69A84F.toInt(),
+                                    0xFFD9C06C.toInt(),
+                                    0xFFB86B3D.toInt(),
+                                    0xFFEAEFF7.toInt(),
+                                ),
+                            )
+                        }
+                        if (!isDry && abs(h - bp.seaLevel) < 1.1) {
+                            col = blendArgb(col, 0xFF8BE9FD.toInt(), 0.70)
+                        } else {
+                            val contourStep = (hSpan / 10.0).coerceAtLeast(4.0)
+                            val mod = (((h - minH) % contourStep) + contourStep) % contourStep
+                            if (mod < contourStep * 0.09) {
+                                col = darkenArgb(col, 0.78)
+                            }
+                        }
+                        col
+                    }
+
+                    PreviewLayerMode.BIOME_ZONES -> {
+                        var col = if (matched != null) {
+                            val (_, colors) = matched
+                            val zoneColor = (0xFF shl 24) or colors.surfaceRgb
+                            if (isUnderwater) blendArgb(zoneColor, (0xFF shl 24) or colors.waterRgb, 0.55) else zoneColor
+                        } else {
+                            classifyOverworldMapColor(h, bp.seaLevel, isDry, temp, hum, blockX, blockZ)
+                        }
+                        if (px > 0 && biomeIndices[py * size + (px - 1)] != biomeIdx) {
+                            col = darkenArgb(col, 0.48)
+                        } else if (py > 0 && biomeIndices[(py - 1) * size + px] != biomeIdx) {
+                            col = darkenArgb(col, 0.48)
+                        }
+                        col
+                    }
+                }
+
+                // Chunk grid lines
+                val onChunkEdgeX = floorMod(blockX, 16) == 0
+                val onChunkEdgeZ = floorMod(blockZ, 16) == 0
+                if (onChunkEdgeX || onChunkEdgeZ) {
+                    val isOriginAxis = blockX == 0 || blockZ == 0
+                    val gridColor = if (isOriginAxis) 0xFFEFE6C8.toInt() else 0xFF151824.toInt()
+                    val gridAlpha = if (isOriginAxis) 0.40 else 0.24
+                    argb = blendArgb(argb, gridColor, gridAlpha)
+                }
+
+                pixels[py * size + px] = argb
+            }
+        }
+
+        // Stamps overlay
+        for (stamp in hMap.stamps) {
+            val sx = ((stamp.cx - minBlockX) / totalBlocks) * size
+            val sz = ((stamp.cz - minBlockZ) / totalBlocks) * size
+            val sr = (stamp.radius / totalBlocks) * size
+            if (sx + sr < 0 || sx - sr >= size || sz + sr < 0 || sz - sr >= size) continue
+            val ringArgb = if (stamp.mode == StampMode.ADD) 0xFFFFC15E.toInt() else 0xFF8BE9FD.toInt()
+            val steps = (sr * 6.0).roundToInt().coerceIn(24, 180)
+            for (i in 0 until steps step 2) {
+                val angle = (2.0 * Math.PI * i) / steps
+                val rx = (sx + cos(angle) * sr).roundToInt()
+                val rz = (sz + sin(angle) * sr).roundToInt()
+                if (rx in 1 until (size - 1) && rz in 1 until (size - 1)) {
+                    pixels[rz * size + rx] = blendArgb(pixels[rz * size + rx], ringArgb, 0.72)
+                }
+            }
+        }
+
+        drawSpawnChunkOverlay(pixels, size, minBlockX, minBlockZ, totalBlocks, 0xFF62E6B8.toInt())
+        drawRadiusRingBorders(pixels, size, safeRadius, builtRadius)
+        return pixels
+    }
+
+    private fun drawRadiusRingBorders(
+        pixels: IntArray,
+        size: Int,
+        targetRadius: Int,
+        builtRadius: Int,
+    ) {
+        val chunksAcross = 2 * targetRadius + 1
+        // Golden outer target perimeter
+        drawRectOutline(pixels, size, 0, 0, size - 1, size - 1, 0xFFE8B84A.toInt())
+        // Cyan built-chunk boundary inside when expanding (0 <= builtRadius < targetRadius)
+        if (builtRadius in 0 until targetRadius) {
+            val bStartChunk = targetRadius - builtRadius
+            val bEndChunk = targetRadius + builtRadius + 1
+            val x0 = ((bStartChunk.toDouble() / chunksAcross) * size).roundToInt().coerceIn(1, size - 2)
+            val y0 = x0
+            val x1 = (((bEndChunk.toDouble() / chunksAcross) * size).roundToInt() - 1).coerceIn(x0 + 1, size - 2)
+            val y1 = x1
+            drawRectOutline(pixels, size, x0, y0, x1, y1, 0xFF56E8FF.toInt())
+        }
+    }
+
+    private fun drawRectOutline(pixels: IntArray, size: Int, x0: Int, y0: Int, x1: Int, y1: Int, argb: Int) {
+        for (x in x0..x1) {
+            pixels[y0 * size + x] = argb
+            pixels[y1 * size + x] = argb
+        }
+        for (y in y0..y1) {
+            pixels[y * size + x0] = argb
+            pixels[y * size + x1] = argb
+        }
+    }
+
+    /**
+     * Pure-JVM helper calculating each sealed biome's percentage share across the target
+     * (or pending expansion) chunks using the exact same 2x2 sub-chunk climate sampling.
+     */
+    fun computeBiomeBreakdown(
+        bp: RealmBlueprint,
+        builtRadius: Int,
+        targetRadius: Int,
+    ): List<Pair<SealedBiomeEntry, Float>> {
+        val biomes = bp.biomes
+        if (biomes.isEmpty()) return emptyList()
+        if (biomes.size == 1 || biomes[0].climateAnchor == null) {
+            return listOf(biomes[0] to 100f)
+        }
+        val safeTarget = targetRadius.coerceIn(0, 8)
+        val startRing = if (builtRadius in 0 until safeTarget) builtRadius + 1 else 0
+        val hits = IntArray(biomes.size)
+        val offsets = doubleArrayOf(4.0, 12.0)
+        for (r in startRing..safeTarget) {
+            for (cx in -r..r) {
+                for (cz in -r..r) {
+                    if (max(abs(cx), abs(cz)) != r) continue
+                    val baseX = (cx shl 4).toDouble()
+                    val baseZ = (cz shl 4).toDouble()
+                    for (ox in offsets) {
+                        for (oz in offsets) {
+                            val idx = bp.sampleBiomeIndexAt(baseX + ox, baseZ + oz)
+                            if (idx in hits.indices) hits[idx]++
+                        }
+                    }
+                }
+            }
+        }
+        val total = hits.sum().coerceAtLeast(1)
+        return biomes.indices
+            .filter { hits[it] > 0 }
+            .map { idx -> biomes[idx] to (hits[idx].toFloat() * 100f / total.toFloat()) }
+            .sortedByDescending { it.second }
     }
 
     private fun drawVoidChunkMapPixels(

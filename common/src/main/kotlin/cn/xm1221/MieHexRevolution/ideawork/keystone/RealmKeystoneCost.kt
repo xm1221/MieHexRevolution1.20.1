@@ -9,6 +9,8 @@ import cn.xm1221.MieHexRevolution.item.BiomeSpiritMode
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.Items
+import kotlin.math.abs
+import kotlin.math.max
 
 /**
  * Simplified proportional billing & incubation model for World Keystone creation and ring expansion.
@@ -91,23 +93,48 @@ object RealmKeystoneCost {
         if (biomes.isEmpty()) {
             addMaterial(GRASS_BLOCK_ID, delta * topPer)
             addMaterial(DIRT_ID, delta * underPer)
+        } else if (biomes.size == 1 || biomes[0].climateAnchor == null) {
+            val spirit = biomes[0].spirit
+            addMaterial(spirit.effectiveTopBlockId(), delta * topPer)
+            addMaterial(spirit.effectiveUnderBlockId(), delta * underPer)
         } else {
-            val count = biomes.size
-            val baseShare = delta / count
-            val remainder = delta % count
+            val hits = IntArray(biomes.size)
+            val startRing = (builtRadius + 1).coerceAtLeast(0)
+            val endRing = targetRadius.coerceAtLeast(0)
+            for (r in startRing..endRing) {
+                for (cx in -r..r) {
+                    for (cz in -r..r) {
+                        if (max(abs(cx), abs(cz)) != r) continue
+                        val baseX = (cx shl 4).toDouble()
+                        val baseZ = (cz shl 4).toDouble()
+                        // 2x2 sub-chunk sampling matches climate noise channels used in terrain generation.
+                        for (ox in SAMPLE_OFFSETS) {
+                            for (oz in SAMPLE_OFFSETS) {
+                                val idx = blueprint.sampleBiomeIndexAt(baseX + ox, baseZ + oz)
+                                if (idx in hits.indices) {
+                                    hits[idx]++
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            val totalSamples = hits.sum()
+            val topAlloc = distributeProportional(hits, totalSamples, delta * topPer)
+            val underAlloc = distributeProportional(hits, totalSamples, delta * underPer)
             biomes.forEachIndexed { idx, entry ->
+                if (hits[idx] <= 0) return@forEachIndexed
                 val spirit = entry.spirit
-                val share = baseShare + if (idx < remainder) 1 else 0
                 val isCustomTop = spirit.mode == BiomeSpiritMode.CUSTOM && spirit.topBlockId != null
                 val isCustomUnder = spirit.mode == BiomeSpiritMode.CUSTOM && spirit.underBlockId != null
-                // Ensure every custom surface/subsurface block pays at least 1 share (anti-smuggling).
-                val topShare = if (isCustomTop) share.coerceAtLeast(1) else share
-                val underShare = if (isCustomUnder) share.coerceAtLeast(1) else share
-                if (topShare > 0) {
-                    addMaterial(spirit.effectiveTopBlockId(), topShare * topPer)
+                // Ensure every actually-generated custom surface/subsurface block pays at least 1 chunk share (anti-smuggling).
+                val topAmt = if (isCustomTop) max(topAlloc[idx], topPer) else topAlloc[idx]
+                val underAmt = if (isCustomUnder) max(underAlloc[idx], underPer) else underAlloc[idx]
+                if (topAmt > 0) {
+                    addMaterial(spirit.effectiveTopBlockId(), topAmt)
                 }
-                if (underShare > 0) {
-                    addMaterial(spirit.effectiveUnderBlockId(), underShare * underPer)
+                if (underAmt > 0) {
+                    addMaterial(spirit.effectiveUnderBlockId(), underAmt)
                 }
             }
         }
@@ -115,6 +142,36 @@ object RealmKeystoneCost {
         addMaterial(STONE_ID, delta * stonePer)
         val media = delta.toLong() * dustPer.toLong() * MediaConstants.DUST_UNIT
         return KeystoneRequirement(delta, materials, media, incubation)
+    }
+
+    private val SAMPLE_OFFSETS = doubleArrayOf(4.0, 12.0)
+
+    private fun distributeProportional(hits: IntArray, totalSamples: Int, totalBudget: Int): IntArray {
+        val result = IntArray(hits.size)
+        if (totalSamples <= 0 || totalBudget <= 0) return result
+        val remainders = LongArray(hits.size)
+        var allocated = 0
+        for (i in hits.indices) {
+            if (hits[i] <= 0) continue
+            val numerator = hits[i].toLong() * totalBudget.toLong()
+            val floorVal = (numerator / totalSamples.toLong()).toInt()
+            result[i] = floorVal
+            remainders[i] = numerator % totalSamples.toLong()
+            allocated += floorVal
+        }
+        var leftover = totalBudget - allocated
+        if (leftover > 0) {
+            val order = hits.indices
+                .filter { hits[it] > 0 }
+                .sortedWith(compareByDescending<Int> { remainders[it] }.thenBy { it })
+            var cursor = 0
+            while (leftover > 0 && order.isNotEmpty()) {
+                result[order[cursor % order.size]]++
+                cursor++
+                leftover--
+            }
+        }
+        return result
     }
 
     /**

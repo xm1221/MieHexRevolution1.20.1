@@ -45,18 +45,27 @@ import net.minecraft.server.level.ServerPlayer
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
 import net.minecraft.world.WorldlyContainer
-import net.minecraft.world.entity.item.ItemEntity
+import net.minecraft.world.entity.RelativeMovement
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.entity.BlockEntityType
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.min
+
+enum class SealBiomeResult {
+    ADDED,
+    DUPLICATE,
+    FULL,
+    LOCKED,
+}
 
 enum class KeystonePhase(val lightLevel: Int) {
     CONFIGURING(7),
@@ -103,15 +112,50 @@ class RealmKeystoneBlockEntity(
         private set
     var lastAbsorbRgb: Int = 0x7CE8FF
         private set
+    var isReturnGate: Boolean = false
+        private set
+    var returnTargetDimId: ResourceLocation? = null
+        private set
+    var returnTargetPos: BlockPos? = null
+        private set
+    var returnGatePlaced: Boolean = false
+        private set
 
     private var pendingInput: ItemStack = ItemStack.EMPTY
-    private val teleportCooldowns = HashMap<UUID, Long>()
     private var serverTickCounter: Int = 0
 
-    val isCreated: Boolean get() = builtRadius >= 0 && linkedDimId != null
+    private var cachedReqBlueprint: RealmBlueprint? = null
+    private var cachedReqBuiltRadius: Int = Int.MIN_VALUE
+    private var cachedReqTargetRadius: Int = Int.MIN_VALUE
+    private var cachedReqConfig: Miehex_revolutionServerConfig.ServerConfig? = null
+    private var cachedReqValue: RealmKeystoneCost.KeystoneRequirement? = null
 
-    fun currentRequirement(): RealmKeystoneCost.KeystoneRequirement =
-        RealmKeystoneCost.compute(blueprint, builtRadius, targetRadius)
+    val isCreated: Boolean get() = !isReturnGate && builtRadius >= 0 && linkedDimId != null
+
+    val hasOpenGate: Boolean get() = isCreated || (isReturnGate && returnTargetDimId != null)
+
+    fun currentRequirement(): RealmKeystoneCost.KeystoneRequirement {
+        if (isReturnGate) {
+            return EMPTY_REQUIREMENT
+        }
+        val cfg = Miehex_revolutionServerConfig.config
+        val cached = cachedReqValue
+        if (cached != null &&
+            cachedReqBlueprint == blueprint &&
+            cachedReqBuiltRadius == builtRadius &&
+            cachedReqTargetRadius == targetRadius &&
+            cachedReqConfig === cfg
+        ) {
+            return cached
+        }
+        val computed = RealmKeystoneCost.compute(blueprint, builtRadius, targetRadius, cfg)
+        cachedReqBlueprint = blueprint
+        cachedReqBuiltRadius = builtRadius
+        cachedReqTargetRadius = targetRadius
+        cachedReqConfig = cfg
+        cachedReqValue = computed
+        return computed
+    }
 
     fun remainingMedia(req: RealmKeystoneCost.KeystoneRequirement = currentRequirement()): Long =
         (req.mediaCost - suppliedMedia).coerceAtLeast(0L)
@@ -181,9 +225,33 @@ class RealmKeystoneBlockEntity(
         val accepted: Boolean get() = consumedCount > 0 || mediaAdded > 0L
     }
 
+    fun configureAsReturnGate(
+        sourceDimId: ResourceLocation,
+        sourcePos: BlockPos,
+        realmDimId: ResourceLocation,
+        bp: RealmBlueprint,
+        owner: UUID?,
+        radius: Int,
+    ) {
+        isReturnGate = true
+        returnTargetDimId = sourceDimId
+        returnTargetPos = sourcePos
+        linkedDimId = realmDimId
+        blueprint = bp
+        ownerUuid = owner
+        builtRadius = radius.coerceAtLeast(0)
+        targetRadius = radius.coerceAtLeast(0)
+        phase = KeystonePhase.OPEN
+        suppliedMaterials.clear()
+        suppliedMedia = 0L
+        incubationTicks = 0
+        cachedReqValue = null
+        markDirtyAndSync()
+    }
+
     fun initializeOnPlace(owner: UUID?, worldSeed: Long, pos: BlockPos) {
         ownerUuid = owner
-        if (blueprint.heightMap == null && !isCreated) {
+        if (blueprint.heightMap == null && !isCreated && !isReturnGate) {
             val defaultHeight = NoiseMap.create(worldSeed xor pos.asLong(), 54.0, 88.0)
                 .withWavelength(96.0)
                 .boundToChannel(NoiseChannel.HEIGHT)
@@ -193,7 +261,7 @@ class RealmKeystoneBlockEntity(
     }
 
     fun canAcceptItem(stack: ItemStack): Boolean {
-        if (stack.isEmpty || phase != KeystonePhase.CONFIGURING) return false
+        if (isReturnGate || stack.isEmpty || phase != KeystonePhase.CONFIGURING) return false
         val req = currentRequirement()
         if (req.isEmpty) return false
         val needMedia = remainingMedia(req)
@@ -209,7 +277,7 @@ class RealmKeystoneBlockEntity(
     }
 
     fun bindNoiseChannel(slot: Int, map: NoiseMap?): Boolean {
-        if (isCreated) return false
+        if (isCreated || isReturnGate) return false
         val channel = NoiseChannel.fromSlot(slot) ?: return false
         blueprint = blueprint.withChannel(channel, map)
         resetIncubationIfNeeded()
@@ -218,6 +286,9 @@ class RealmKeystoneBlockEntity(
     }
 
     fun configure(radius: Int?, seaLevel: Int?, skyPreset: RealmSkyPreset?) {
+        if (isReturnGate) {
+            throw MishapRealmOperation(MishapRealmOperation.Reason.KEYSTONE_LOCKED)
+        }
         val cfg = Miehex_revolutionServerConfig.config
         val maxR = cfg.maxKeystoneChunkRadius.coerceIn(0, 8)
         if (radius != null) {
@@ -253,31 +324,40 @@ class RealmKeystoneBlockEntity(
         markDirtyAndSync()
     }
 
-    fun sealBiomeSpiritAuto(spec: BiomeSpiritSpec): Boolean {
-        if (isCreated) return false
+    fun sealBiomeSpiritAuto(spec: BiomeSpiritSpec): SealBiomeResult {
+        if (isCreated || isReturnGate) return SealBiomeResult.LOCKED
         val normalized = if (spec.mode == BiomeSpiritMode.BLANK) {
             spec.upgradeToCustom(level?.server?.registryAccess())
         } else {
             spec
         }
-        if (blueprint.biomes.isNotEmpty() && blueprint.biomes.size >= RealmBlueprint.MAX_BIOMES) {
-            return false
+        if (blueprint.hasBiome(normalized)) {
+            return SealBiomeResult.DUPLICATE
+        }
+        if (blueprint.biomes.size >= RealmBlueprint.MAX_BIOMES) {
+            return SealBiomeResult.FULL
         }
         blueprint = blueprint.withAutoAddedBiome(normalized)
         lastAbsorbGameTime = level?.gameTime ?: 0L
         lastAbsorbRgb = normalized.resolveDisplayColors().skyRgb
         resetIncubationIfNeeded()
         markDirtyAndSync()
-        return true
+        return SealBiomeResult.ADDED
     }
 
     fun sealBiomeSpirit(spec: BiomeSpiritSpec, anchor: Triple<Double, Double, Double>?): Boolean {
-        if (isCreated) return false
+        if (isCreated || isReturnGate) return false
         val normalized = if (spec.mode == BiomeSpiritMode.BLANK) {
             spec.upgradeToCustom(level?.server?.registryAccess())
         } else {
             spec
         }
+        val isDup = if (anchor == null) {
+            blueprint.isSingleBiome && blueprint.hasBiome(normalized)
+        } else {
+            blueprint.hasBiome(normalized)
+        }
+        if (isDup) return false
         if (anchor != null && blueprint.biomes.count { it.climateAnchor != null } >= RealmBlueprint.MAX_BIOMES) {
             return false
         }
@@ -294,7 +374,7 @@ class RealmKeystoneBlockEntity(
     }
 
     fun popLastBiomeSpirit(): BiomeSpiritSpec? {
-        if (isCreated || blueprint.biomes.isEmpty()) return null
+        if (isCreated || isReturnGate || blueprint.biomes.isEmpty()) return null
         val removed = blueprint.biomes.last().spirit
         blueprint = blueprint.copy(biomes = blueprint.biomes.dropLast(1))
         resetIncubationIfNeeded()
@@ -303,7 +383,7 @@ class RealmKeystoneBlockEntity(
     }
 
     fun infuseMedia(amount: Long): Long {
-        if (amount <= 0L) return 0L
+        if (isReturnGate || amount <= 0L) return 0L
         val req = currentRequirement()
         if (req.isEmpty || phase == KeystonePhase.READY || phase == KeystonePhase.OPEN) return 0L
         val need = remainingMedia(req)
@@ -431,6 +511,9 @@ class RealmKeystoneBlockEntity(
         palette: RealmPalette,
     ): RealmIota {
         val lvl = level ?: throw MishapRealmOperation(MishapRealmOperation.Reason.OPERATION_FAILED, "No level")
+        if (isReturnGate) {
+            throw MishapRealmOperation(MishapRealmOperation.Reason.KEYSTONE_LOCKED)
+        }
         val cfg = Miehex_revolutionServerConfig.config
         if (phase == KeystonePhase.OPEN && targetRadius <= builtRadius) {
             return buildRealmIota(server)
@@ -499,12 +582,38 @@ class RealmKeystoneBlockEntity(
             suppliedMedia = 0L
             incubationTicks = 0
             phase = KeystonePhase.OPEN
+
+            val targetLevel = server.getLevel(ResourceKey.create(Registries.DIMENSION, dimId))
+            if (targetLevel != null) {
+                val padState = resolveLandingPadBlock(blueprint, palette.surfaceBlock)
+                val landing = RealmActionSupport.findOrPrepareLanding(targetLevel, padState)
+                val placed = RealmActionSupport.placeReturnGateNearLanding(
+                    targetLevel = targetLevel,
+                    landing = landing,
+                    padState = padState,
+                    sourceDimId = lvl.dimension().location(),
+                    sourcePos = worldPosition,
+                    realmDimId = dimId,
+                    blueprint = blueprint,
+                    ownerUuid = actualOwner,
+                    builtRadius = finalRadius,
+                )
+                returnGatePlaced = placed != null
+            }
+
             markDirtyAndSync()
 
             lvl.playSound(null, worldPosition, SoundEvents.END_PORTAL_SPAWN, SoundSource.BLOCKS, 1.0f, 0.9f)
             playGenesisVfx(lvl.dimension().location(), center, dimColorPrimary, dimColorSecondary)
         } else {
             val dimId = linkedDimId!!
+            val dimService = IdeaWork.dimensionService()
+            if (!dimService.isMounted(dimId)) {
+                val mounted = dimService.mount(dimId)
+                if (!mounted.isSuccess) {
+                    throw MishapRealmOperation(MishapRealmOperation.Reason.OPERATION_FAILED, mounted.message)
+                }
+            }
             val oldRadius = builtRadius
             val newRadius = targetRadius.coerceIn(oldRadius, cfg.maxKeystoneChunkRadius.coerceIn(0, 8))
             FiniteRealmExpander.expandRealm(server, dimId, oldRadius, newRadius, blueprint, dimColorPrimary)
@@ -574,9 +683,24 @@ class RealmKeystoneBlockEntity(
         )
     }
 
-    fun teleportPlayerThroughGate(player: ServerPlayer): Boolean {
-        val dimId = linkedDimId ?: return false
+    private fun resolveLandingPadBlock(bp: RealmBlueprint, fallback: BlockState): BlockState =
+        bp.biomes.firstOrNull()?.spirit?.effectiveTopBlockId()
+            ?.let { BuiltInRegistries.BLOCK.getOptional(it).orElse(null)?.defaultBlockState() }
+            ?.takeIf { !it.isAir }
+            ?: fallback
+
+    fun teleportPlayerThroughGate(player: ServerPlayer, fromWalkIn: Boolean = false): Boolean {
         val server = player.server ?: return false
+        val now = server.tickCount.toLong()
+        val minCooldown = if (fromWalkIn) GATE_WALK_COOLDOWNS_TICKS else GATE_CLICK_COOLDOWN_TICKS
+        val last = GLOBAL_TELEPORT_COOLDOWNS[player.uuid] ?: -999L
+        if (now - last < minCooldown) return false
+
+        if (isReturnGate) {
+            return teleportPlayerReturn(player, now)
+        }
+
+        val dimId = linkedDimId ?: return false
         val dimService = IdeaWork.dimensionService()
         if (!dimService.canEnter(dimId, player.uuid, player.hasPermissions(2))) {
             player.displayClientMessage(
@@ -593,20 +717,138 @@ class RealmKeystoneBlockEntity(
         val targetKey = ResourceKey.create(Registries.DIMENSION, dimId)
         val targetLevel = server.getLevel(targetKey) ?: return false
         val meta = IdeaRealmSavedData.get(server).get(dimId)
-        val customPadBlock = blueprint.biomes.firstOrNull()?.spirit?.effectiveTopBlockId()
-            ?.let { BuiltInRegistries.BLOCK.getOptional(it).orElse(null)?.defaultBlockState() }
-            ?.takeIf { !it.isAir }
         val fallbackPad = meta?.let {
             RealmPalette.fromMeta(it.primaryRgb, it.secondaryRgb, it.seedItemId).surfaceBlock
-        } ?: net.minecraft.world.level.block.Blocks.STONE.defaultBlockState()
-        val landing = RealmActionSupport.findOrPrepareLanding(targetLevel, customPadBlock ?: fallbackPad)
+        } ?: Blocks.STONE.defaultBlockState()
+        val padState = resolveLandingPadBlock(blueprint, fallbackPad)
+        val landing = RealmActionSupport.findOrPrepareLanding(targetLevel, padState)
 
         val res = dimService.teleportPlayer(dimId, player, checkAcl = true)
         if (!res.isSuccess) return false
+        GLOBAL_TELEPORT_COOLDOWNS[player.uuid] = now
+        val actualLanding = res.value ?: landing
+
+        if (!returnGatePlaced) {
+            val sourceDimId = level?.dimension()?.location()
+            if (sourceDimId != null) {
+                val placed = RealmActionSupport.placeReturnGateNearLanding(
+                    targetLevel = targetLevel,
+                    landing = actualLanding,
+                    padState = padState,
+                    sourceDimId = sourceDimId,
+                    sourcePos = worldPosition,
+                    realmDimId = dimId,
+                    blueprint = blueprint,
+                    ownerUuid = ownerUuid,
+                    builtRadius = builtRadius.coerceAtLeast(0),
+                )
+                if (placed != null) {
+                    returnGatePlaced = true
+                    markDirtyAndSync()
+                }
+            }
+        }
+
         IdeaRealmRuntime.applyRealmTintIfInside(player)
         runCatching {
             IdeaWork.vfxService().play(
-                VfxCue.builder(BuiltinVfxPresets.REALM_SHIMMER, dimId, Vec3.atCenterOf(landing))
+                VfxCue.builder(BuiltinVfxPresets.REALM_SHIMMER, dimId, Vec3.atCenterOf(actualLanding))
+                    .radius(4.0f)
+                    .durationTicks(45)
+                    .colorRgb(primaryAccentRgb())
+                    .build(),
+            )
+        }
+        return true
+    }
+
+    private fun teleportPlayerReturn(player: ServerPlayer, nowTick: Long): Boolean {
+        val server = player.server ?: return false
+        val sourceDimId = returnTargetDimId
+        val sourcePos = returnTargetPos
+        var sourceLevel = sourceDimId?.let { dimId ->
+            val key = ResourceKey.create(Registries.DIMENSION, dimId)
+            var lvl = server.getLevel(key)
+            if (lvl == null) {
+                val dimService = IdeaWork.dimensionService()
+                if (dimService.find(dimId) != null) {
+                    dimService.mount(dimId)
+                    lvl = server.getLevel(key)
+                }
+            }
+            lvl
+        }
+
+        if (sourceLevel != null && sourcePos != null && sourceLevel.getBlockEntity(sourcePos) is RealmKeystoneBlockEntity) {
+            val safe = RealmActionSupport.findSafeStandingNear(sourceLevel, sourcePos)
+            GLOBAL_TELEPORT_COOLDOWNS[player.uuid] = nowTick
+            player.teleportTo(
+                sourceLevel,
+                safe.x + 0.5,
+                safe.y.toDouble(),
+                safe.z + 0.5,
+                emptySet<RelativeMovement>(),
+                player.yRot,
+                player.xRot,
+            )
+            sourceLevel.playSound(null, safe, SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.8f, 1.05f)
+            IdeaRealmRuntime.applyRealmTintIfInside(player)
+            runCatching {
+                IdeaWork.vfxService().play(
+                    VfxCue.builder(BuiltinVfxPresets.REALM_SHIMMER, sourceLevel.dimension().location(), Vec3.atCenterOf(safe))
+                        .radius(4.0f)
+                        .durationTicks(45)
+                        .colorRgb(primaryAccentRgb())
+                        .build(),
+                )
+            }
+            return true
+        }
+
+        // Origin keystone destroyed or dimension unavailable: fall back to respawn point or Overworld spawn.
+        var destLevel = server.overworld()
+        val overworldSpawn = destLevel.sharedSpawnPos
+        var destPos = RealmActionSupport.surfaceAt(destLevel, overworldSpawn.x, overworldSpawn.z) ?: overworldSpawn
+
+        val respawnLevel = server.getLevel(player.respawnDimension)
+        val respawnPos = player.respawnPosition
+        if (respawnLevel != null && respawnPos != null && respawnLevel.dimension() != player.level().dimension()) {
+            val found = Player.findRespawnPositionAndUseSpawnBlock(
+                respawnLevel,
+                respawnPos,
+                player.respawnAngle,
+                player.isRespawnForced,
+                true,
+            )
+            destLevel = respawnLevel
+            destPos = if (found.isPresent) {
+                val vec = found.get()
+                BlockPos.containing(vec.x, vec.y, vec.z)
+            } else {
+                RealmActionSupport.findSafeStandingNear(respawnLevel, respawnPos)
+            }
+        }
+
+        GLOBAL_TELEPORT_COOLDOWNS[player.uuid] = nowTick
+        player.teleportTo(
+            destLevel,
+            destPos.x + 0.5,
+            destPos.y.toDouble(),
+            destPos.z + 0.5,
+            emptySet<RelativeMovement>(),
+            player.yRot,
+            player.xRot,
+        )
+        destLevel.playSound(null, destPos, SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.8f, 0.95f)
+        IdeaRealmRuntime.applyRealmTintIfInside(player)
+        player.displayClientMessage(
+            Component.translatable("miehex_revolution.keystone.return.fallback")
+                .withStyle(ChatFormatting.YELLOW),
+            true,
+        )
+        runCatching {
+            IdeaWork.vfxService().play(
+                VfxCue.builder(BuiltinVfxPresets.REALM_SHIMMER, destLevel.dimension().location(), Vec3.atCenterOf(destPos))
                     .radius(4.0f)
                     .durationTicks(45)
                     .colorRgb(primaryAccentRgb())
@@ -617,6 +859,19 @@ class RealmKeystoneBlockEntity(
     }
 
     fun sendCompactStatusActionbar(player: Player) {
+        if (isReturnGate) {
+            val destDim = returnTargetDimId?.toString() ?: "minecraft:overworld"
+            val destPos = returnTargetPos
+            val msg = if (destPos != null) {
+                Component.translatable("miehex_revolution.keystone.return.target", destDim, destPos.x, destPos.y, destPos.z)
+                    .withStyle(ChatFormatting.AQUA)
+            } else {
+                Component.translatable("miehex_revolution.keystone.return.header")
+                    .withStyle(ChatFormatting.AQUA)
+            }
+            player.displayClientMessage(msg, true)
+            return
+        }
         val req = currentRequirement()
         val phaseComp = Component.translatable("miehex_revolution.keystone.phase.${phase.name.lowercase()}")
         val chunks = FiniteChunkMath.chunksForRadius(targetRadius)
@@ -669,6 +924,28 @@ class RealmKeystoneBlockEntity(
     }
 
     fun sendDetailedLensReport(player: Player) {
+        if (isReturnGate) {
+            player.displayClientMessage(
+                Component.translatable("miehex_revolution.keystone.return.header")
+                    .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
+                false,
+            )
+            val destDim = returnTargetDimId?.toString() ?: "minecraft:overworld"
+            val destPos = returnTargetPos
+            if (destPos != null) {
+                player.displayClientMessage(
+                    Component.translatable(
+                        "miehex_revolution.keystone.return.target",
+                        destDim,
+                        destPos.x,
+                        destPos.y,
+                        destPos.z,
+                    ).withStyle(ChatFormatting.GRAY),
+                    false,
+                )
+            }
+            return
+        }
         val req = currentRequirement()
         val targetSide = 2 * targetRadius + 1
         val targetChunks = FiniteChunkMath.chunksForRadius(targetRadius)
@@ -779,60 +1056,55 @@ class RealmKeystoneBlockEntity(
 
         val req = currentRequirement()
 
-        // Magnetically absorb nearby matching dropped items while configuring
-        if (phase == KeystonePhase.CONFIGURING && serverTickCounter % 5 == 0) {
-            absorbNearbyItems(level, pos)
-        }
-
         // State machine transitions
-        if (phase == KeystonePhase.CONFIGURING && !req.isEmpty && allRequirementsSatisfied(req)) {
-            maybeStartIncubation(req)
-            markDirtyAndSync()
-        } else if (phase == KeystonePhase.INCUBATING) {
-            if (req.isEmpty || !allRequirementsSatisfied(req)) {
-                phase = if (isCreated && targetRadius <= builtRadius) KeystonePhase.OPEN else KeystonePhase.CONFIGURING
-                incubationTicks = 0
+        if (!isReturnGate) {
+            if (phase == KeystonePhase.CONFIGURING && !req.isEmpty && allRequirementsSatisfied(req)) {
+                maybeStartIncubation(req)
                 markDirtyAndSync()
-            } else {
-                incubationTicks++
-                if (incubationTicks >= req.incubationTicks) {
-                    phase = KeystonePhase.READY
-                    level.playSound(null, pos, SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.BLOCKS, 1.0f, 1.25f)
-                    level.playSound(null, pos, SoundEvents.PLAYER_LEVELUP, SoundSource.BLOCKS, 0.8f, 1.1f)
-                    runCatching {
-                        IdeaWork.vfxService().play(
-                            VfxCue.builder(
-                                BuiltinVfxPresets.GENESIS_BLOOM,
-                                level.dimension().location(),
-                                Vec3.atCenterOf(pos).add(0.0, 1.4, 0.0),
+            } else if (phase == KeystonePhase.INCUBATING) {
+                if (req.isEmpty || !allRequirementsSatisfied(req)) {
+                    phase = if (isCreated && targetRadius <= builtRadius) KeystonePhase.OPEN else KeystonePhase.CONFIGURING
+                    incubationTicks = 0
+                    markDirtyAndSync()
+                } else {
+                    incubationTicks++
+                    if (incubationTicks >= req.incubationTicks) {
+                        phase = KeystonePhase.READY
+                        level.playSound(null, pos, SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.BLOCKS, 1.0f, 1.25f)
+                        level.playSound(null, pos, SoundEvents.PLAYER_LEVELUP, SoundSource.BLOCKS, 0.8f, 1.1f)
+                        runCatching {
+                            IdeaWork.vfxService().play(
+                                VfxCue.builder(
+                                    BuiltinVfxPresets.GENESIS_BLOOM,
+                                    level.dimension().location(),
+                                    Vec3.atCenterOf(pos).add(0.0, 1.4, 0.0),
+                                )
+                                    .radius(5.0f)
+                                    .durationTicks(50)
+                                    .colorRgb(primaryAccentRgb())
+                                    .build(),
                             )
-                                .radius(5.0f)
-                                .durationTicks(50)
-                                .colorRgb(primaryAccentRgb())
-                                .build(),
-                        )
+                        }
+                        markDirtyAndSync()
+                    } else if (incubationTicks % 10 == 0) {
+                        markDirtyAndSync()
                     }
-                    markDirtyAndSync()
-                } else if (incubationTicks % 10 == 0) {
-                    markDirtyAndSync()
                 }
             }
         }
 
-        // Active gate portal detection
-        if (linkedDimId != null && serverTickCounter % 4 == 0) {
+        // Active gate portal detection (shared cross-dimension cooldown prevents bounce loops)
+        if (hasOpenGate && serverTickCounter % 4 == 0) {
+            val server = level.server ?: return
             val gateBox = AABB(
                 pos.x - 0.35, pos.y + 1.0, pos.z - 0.35,
                 pos.x + 1.35, pos.y + 3.3, pos.z + 1.35,
             )
-            val now = level.gameTime
-            teleportCooldowns.entries.removeIf { now - it.value > 120L }
+            val now = server.tickCount.toLong()
+            GLOBAL_TELEPORT_COOLDOWNS.entries.removeIf { now - it.value > 200L }
             val players = level.getEntitiesOfClass(ServerPlayer::class.java, gateBox)
             for (player in players) {
-                val last = teleportCooldowns[player.uuid] ?: -999L
-                if (now - last < 60L) continue
-                teleportCooldowns[player.uuid] = now
-                teleportPlayerThroughGate(player)
+                teleportPlayerThroughGate(player, fromWalkIn = true)
             }
         }
 
@@ -840,46 +1112,6 @@ class RealmKeystoneBlockEntity(
         val desiredLight = phase.lightLevel
         if (state.hasProperty(RealmKeystoneBlock.LIGHT) && state.getValue(RealmKeystoneBlock.LIGHT) != desiredLight) {
             level.setBlock(pos, state.setValue(RealmKeystoneBlock.LIGHT, desiredLight), Block.UPDATE_ALL)
-        }
-    }
-
-    private fun absorbNearbyItems(level: Level, pos: BlockPos) {
-        val box = AABB(pos).inflate(1.5, 1.4, 1.5)
-        val items = level.getEntitiesOfClass(ItemEntity::class.java, box)
-        var anyAbsorbed = false
-        val target = Vec3(pos.x + 0.5, pos.y + 1.1, pos.z + 0.5)
-        for (entity in items) {
-            if (entity.isRemoved || entity.age < 15) continue
-            val stack = entity.item
-            if (stack.isEmpty) continue
-            val wantsSpirit = !isCreated && stack.item is BiomeSpiritItem && blueprint.biomes.size < RealmBlueprint.MAX_BIOMES
-            val wantsItem = canAcceptItem(stack)
-            if (!wantsSpirit && !wantsItem) continue
-
-            // Gently pull matching items toward pedestal center before absorbing
-            val delta = target.subtract(entity.position())
-            if (delta.lengthSqr() > 0.36) {
-                entity.deltaMovement = entity.deltaMovement.scale(0.6).add(delta.normalize().scale(0.08))
-                continue
-            }
-
-            if (wantsSpirit) {
-                val spec = BiomeSpiritItem.readSpec(stack)
-                if (sealBiomeSpiritAuto(spec)) {
-                    stack.shrink(1)
-                    if (stack.isEmpty) entity.discard() else entity.item = stack
-                    anyAbsorbed = true
-                    continue
-                }
-            }
-            val result = offerMaterialStack(stack, consumeFromStack = true)
-            if (result.accepted) {
-                if (stack.isEmpty) entity.discard() else entity.item = stack
-                anyAbsorbed = true
-            }
-        }
-        if (anyAbsorbed) {
-            level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 0.7f, 1.3f)
         }
     }
 
@@ -968,6 +1200,14 @@ class RealmKeystoneBlockEntity(
         if (!pendingInput.isEmpty) {
             tag.put(KEY_PENDING, pendingInput.save(CompoundTag()))
         }
+        if (isReturnGate) {
+            tag.putBoolean(KEY_IS_RETURN_GATE, true)
+        }
+        returnTargetDimId?.let { tag.putString(KEY_RETURN_DIM, it.toString()) }
+        returnTargetPos?.let { tag.putLong(KEY_RETURN_POS, it.asLong()) }
+        if (returnGatePlaced) {
+            tag.putBoolean(KEY_RETURN_GATE_PLACED, true)
+        }
     }
 
     override fun load(tag: CompoundTag) {
@@ -998,6 +1238,11 @@ class RealmKeystoneBlockEntity(
         } else {
             ItemStack.EMPTY
         }
+        isReturnGate = tag.getBoolean(KEY_IS_RETURN_GATE)
+        returnTargetDimId = if (tag.contains(KEY_RETURN_DIM)) ResourceLocation.tryParse(tag.getString(KEY_RETURN_DIM)) else null
+        returnTargetPos = if (tag.contains(KEY_RETURN_POS)) BlockPos.of(tag.getLong(KEY_RETURN_POS)) else null
+        returnGatePlaced = tag.getBoolean(KEY_RETURN_GATE_PLACED)
+        cachedReqValue = null
     }
 
     override fun getUpdateTag(): CompoundTag = CompoundTag().also(::saveAdditional)
@@ -1018,5 +1263,18 @@ class RealmKeystoneBlockEntity(
         private const val KEY_ABSORB_TIME = "absorbTime"
         private const val KEY_ABSORB_RGB = "absorbRgb"
         private const val KEY_PENDING = "pending"
+        private const val KEY_IS_RETURN_GATE = "isReturnGate"
+        private const val KEY_RETURN_DIM = "returnDim"
+        private const val KEY_RETURN_POS = "returnPos"
+        private const val KEY_RETURN_GATE_PLACED = "returnGatePlaced"
+
+        private const val GATE_WALK_COOLDOWNS_TICKS = 60L
+        private const val GATE_CLICK_COOLDOWN_TICKS = 15L
+        private val EMPTY_REQUIREMENT = RealmKeystoneCost.KeystoneRequirement(0, emptyMap(), 0L, 0)
+        private val GLOBAL_TELEPORT_COOLDOWNS = ConcurrentHashMap<UUID, Long>()
+
+        fun clearTeleportCooldowns() {
+            GLOBAL_TELEPORT_COOLDOWNS.clear()
+        }
     }
 }

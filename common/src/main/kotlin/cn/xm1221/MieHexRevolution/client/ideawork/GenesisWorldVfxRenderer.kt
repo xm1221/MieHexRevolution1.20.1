@@ -208,7 +208,10 @@ object GenesisWorldVfxRenderer {
 
         // Expanding ground-hugging hexagonal wavefront + glowing curtain wall
         val waveR = 0.6f + easeOut * fx.radius * 1.8f
-        drawHexArcRing(m, vc, waveR, 0.32f, fx.primaryRgb, fx.accentRgb, 0.85f * fade)
+        poseStack.pushPose()
+        poseStack.translate(0.0, 0.04, 0.0)
+        drawHexArcRing(poseStack.last().pose(), vc, waveR, 0.32f, fx.primaryRgb, fx.accentRgb, 0.85f * fade)
+        poseStack.popPose()
         drawHexBeam(m, vc, waveR, 0f, 3.2f * (1f - progress * 0.5f), fx.primaryRgb, 0.28f * fade, ageSec * 0.5)
 
         // Ascending double-helix ribbons
@@ -234,10 +237,13 @@ object GenesisWorldVfxRenderer {
         var o = -half
         while (o <= half + 0.01f) {
             drawRibbonSegment(m, vc, o, y, -half, o, y, half, 0.045f, fx.primaryRgb, 0.65f * fade)
-            drawRibbonSegment(m, vc, -half, y, o, half, y, o, 0.045f, fx.primaryRgb, 0.65f * fade)
+            drawRibbonSegment(m, vc, -half, y + 0.006f, o, half, y + 0.006f, o, 0.045f, fx.primaryRgb, 0.65f * fade)
             o += step
         }
-        drawHexArcRing(m, vc, r, 0.18f, fx.accentRgb, fx.primaryRgb, 0.85f * fade)
+        poseStack.pushPose()
+        poseStack.translate(0.0, 0.04, 0.0)
+        drawHexArcRing(poseStack.last().pose(), vc, r, 0.18f, fx.accentRgb, fx.primaryRgb, 0.85f * fade)
+        poseStack.popPose()
         drawHexBeam(m, vc, r * 0.25f, 0f, 4.5f * (1f - progress * 0.4f), fx.accentRgb, 0.35f * fade, ageSec * 1.6)
     }
 
@@ -454,6 +460,7 @@ object GenesisWorldVfxRenderer {
         halfW: Float,
         rgb: Int,
         alpha: Float,
+        rollRad: Float = 0f,
     ) {
         val (r, g, b) = unpackRgb(rgb)
         val dx = x1 - x0
@@ -494,6 +501,19 @@ object GenesisWorldVfxRenderer {
         vx = (vx / vLen) * halfW
         vy = (vy / vLen) * halfW
         vz = (vz / vLen) * halfW
+
+        if (rollRad != 0f) {
+            val rc = cos(rollRad.toDouble()).toFloat()
+            val rs = sin(rollRad.toDouble()).toFloat()
+            val rux = ux * rc + vx * rs
+            val ruy = uy * rc + vy * rs
+            val ruz = uz * rc + vz * rs
+            val rvx = -ux * rs + vx * rc
+            val rvy = -uy * rs + vy * rc
+            val rvz = -uz * rs + vz * rc
+            ux = rux; uy = ruy; uz = ruz
+            vx = rvx; vy = rvy; vz = rvz
+        }
 
         // Orthogonal plane 1
         vc.vertex(m, x0 - ux, y0 - uy, z0 - uz).color(r, g, b, alpha).endVertex()
@@ -546,17 +566,24 @@ object GenesisWorldVfxRenderer {
         halfH: Float,
         rgb: Int,
         alpha: Float,
+        rotYRad: Float = 0f,
     ) {
         val (r, g, b) = unpackRgb(rgb)
+        val c = cos(rotYRad.toDouble()).toFloat()
+        val s = sin(rotYRad.toDouble()).toFloat()
+        val dx1 = c * halfW
+        val dz1 = s * halfW
+        val dx2 = -s * halfW
+        val dz2 = c * halfW
         // Crossed diamond planes for glowing 3D shard silhouette
-        vc.vertex(m, cx - halfW, cy, cz).color(r, g, b, alpha).endVertex()
+        vc.vertex(m, cx - dx1, cy, cz - dz1).color(r, g, b, alpha).endVertex()
         vc.vertex(m, cx, cy + halfH, cz).color(1f, 1f, 1f, alpha).endVertex()
-        vc.vertex(m, cx + halfW, cy, cz).color(r, g, b, alpha).endVertex()
+        vc.vertex(m, cx + dx1, cy, cz + dz1).color(r, g, b, alpha).endVertex()
         vc.vertex(m, cx, cy - halfH, cz).color(r, g, b, alpha * 0.7f).endVertex()
 
-        vc.vertex(m, cx, cy, cz - halfW).color(r, g, b, alpha).endVertex()
+        vc.vertex(m, cx - dx2, cy, cz - dz2).color(r, g, b, alpha).endVertex()
         vc.vertex(m, cx, cy + halfH, cz).color(1f, 1f, 1f, alpha).endVertex()
-        vc.vertex(m, cx, cy, cz + halfW).color(r, g, b, alpha).endVertex()
+        vc.vertex(m, cx + dx2, cy, cz + dz2).color(r, g, b, alpha).endVertex()
         vc.vertex(m, cx, cy - halfH, cz).color(r, g, b, alpha * 0.7f).endVertex()
     }
 

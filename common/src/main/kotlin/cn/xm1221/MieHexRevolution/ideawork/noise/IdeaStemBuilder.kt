@@ -85,15 +85,16 @@ object IdeaStemBuilder {
         val terrainDensity = NoiseMapDensityFunctions.terrainDensity(cachedHeight)
         val derivedDepth = NoiseMapDensityFunctions.derivedDepth(cachedHeight)
 
+        val unboundClimate = if (resolvedBiomes.isNotEmpty()) zero else null
         val temperature = blueprint.channels[NoiseChannel.TEMPERATURE]
             ?.let { NoiseMapDensityFunctions.cached2D(it, NoiseChannel.TEMPERATURE) }
-            ?: fallback.temperature()
+            ?: unboundClimate ?: fallback.temperature()
         val vegetation = blueprint.channels[NoiseChannel.HUMIDITY]
             ?.let { NoiseMapDensityFunctions.cached2D(it, NoiseChannel.HUMIDITY) }
-            ?: fallback.vegetation()
+            ?: unboundClimate ?: fallback.vegetation()
         val continents = blueprint.channels[NoiseChannel.CONTINENTS]
             ?.let { NoiseMapDensityFunctions.cached2D(it, NoiseChannel.CONTINENTS) }
-            ?: fallback.continents()
+            ?: unboundClimate ?: fallback.continents()
         val erosion = blueprint.channels[NoiseChannel.EROSION]
             ?.let { NoiseMapDensityFunctions.cached2D(it, NoiseChannel.EROSION) }
             ?: fallback.erosion()

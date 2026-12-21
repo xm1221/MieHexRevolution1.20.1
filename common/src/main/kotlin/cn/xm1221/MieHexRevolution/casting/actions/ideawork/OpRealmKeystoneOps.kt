@@ -46,7 +46,7 @@ object OpRealmKeystoneOps {
         override fun execute(args: List<Iota>, env: CastingEnvironment): SpellAction.Result {
             val pos = args.getBlockPos(0, argc)
             val be = resolveKeystone(env, pos)
-            if (be.isCreated) {
+            if (be.isCreated || be.isReturnGate) {
                 throw MishapRealmOperation(MishapRealmOperation.Reason.KEYSTONE_LOCKED)
             }
             val slot = args.getIntBetween(1, 0, 5, argc)
@@ -80,6 +80,9 @@ object OpRealmKeystoneOps {
         override fun execute(args: List<Iota>, env: CastingEnvironment): SpellAction.Result {
             val pos = args.getBlockPos(0, argc)
             val be = resolveKeystone(env, pos)
+            if (be.isReturnGate) {
+                throw MishapRealmOperation(MishapRealmOperation.Reason.KEYSTONE_LOCKED)
+            }
             val maxR = Miehex_revolutionServerConfig.config.maxKeystoneChunkRadius.coerceIn(0, 8)
             val radius = if (args[1] is NullIota) null else args.getIntBetween(1, 0, maxR, argc)
             if (radius != null && be.isCreated && radius < be.builtRadius) {
@@ -115,7 +118,7 @@ object OpRealmKeystoneOps {
         override fun execute(args: List<Iota>, env: CastingEnvironment): SpellAction.Result {
             val pos = args.getBlockPos(0, argc)
             val be = resolveKeystone(env, pos)
-            if (be.isCreated) {
+            if (be.isCreated || be.isReturnGate) {
                 throw MishapRealmOperation(MishapRealmOperation.Reason.KEYSTONE_LOCKED)
             }
             val anchor = when (val second = args[1]) {
@@ -139,6 +142,17 @@ object OpRealmKeystoneOps {
                 rawSpec.upgradeToCustom(env.world.server.registryAccess())
             } else {
                 rawSpec
+            }
+            val isDuplicate = if (anchor == null) {
+                be.blueprint.isSingleBiome && be.blueprint.hasBiome(normalized)
+            } else {
+                be.blueprint.hasBiome(normalized)
+            }
+            if (isDuplicate) {
+                throw MishapRealmOperation(
+                    MishapRealmOperation.Reason.DUPLICATE_BIOME,
+                    held.stack.hoverName.string,
+                )
             }
             val center = Vec3.atCenterOf(pos).add(0.0, 1.1, 0.0)
             return SpellAction.Result(
@@ -166,6 +180,9 @@ object OpRealmKeystoneOps {
         override fun execute(args: List<Iota>, env: CastingEnvironment): SpellAction.Result {
             val pos = args.getBlockPos(0, argc)
             val be = resolveKeystone(env, pos)
+            if (be.isReturnGate) {
+                throw MishapRealmOperation(MishapRealmOperation.Reason.KEYSTONE_LOCKED)
+            }
             val requestedDust = args.getPositiveDouble(1, argc).coerceAtMost(100_000.0)
             val requestedMedia = (requestedDust * MediaConstants.DUST_UNIT.toDouble()).roundToLong()
             val need = be.remainingMedia()

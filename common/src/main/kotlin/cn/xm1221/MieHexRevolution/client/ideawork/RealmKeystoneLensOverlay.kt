@@ -27,6 +27,32 @@ object RealmKeystoneLensOverlay {
             Miehex_revolutionBlocks.REALM_KEYSTONE.get(),
         ) { lines, _, pos, _, level, _ ->
             val be = level.getBlockEntity(pos) as? RealmKeystoneBlockEntity ?: return@addDisplayer
+            if (be.isReturnGate) {
+                lines.add(
+                    Pair.of(
+                        ItemStack(Miehex_revolutionBlocks.REALM_KEYSTONE.get()),
+                        Component.translatable("miehex_revolution.keystone.lens.return_gate")
+                            .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
+                    ),
+                )
+                val destDim = be.returnTargetDimId?.toString() ?: "minecraft:overworld"
+                val destPos = be.returnTargetPos
+                if (destPos != null) {
+                    lines.add(
+                        Pair.of(
+                            ItemStack(Items.ENDER_PEARL),
+                            Component.translatable(
+                                "miehex_revolution.keystone.lens.return_target",
+                                destDim,
+                                destPos.x,
+                                destPos.y,
+                                destPos.z,
+                            ).withStyle(ChatFormatting.GRAY),
+                        ),
+                    )
+                }
+                return@addDisplayer
+            }
             val req = be.currentRequirement()
             val side = 2 * be.targetRadius + 1
             val chunks = FiniteChunkMath.chunksForRadius(be.targetRadius)

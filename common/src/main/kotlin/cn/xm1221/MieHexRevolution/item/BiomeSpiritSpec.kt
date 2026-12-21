@@ -277,6 +277,12 @@ data class BiomeSpiritSpec(
         return copy(mobSpawns = next.toList())
     }
 
+    fun identityKey(): String = if (mode == BiomeSpiritMode.EXISTING) {
+        "EXISTING|${existingBiomeId ?: DEFAULT_BASE_BIOME}"
+    } else {
+        cacheKey()
+    }
+
     fun cacheKey(): String = buildString(128) {
         append(mode.name)
         append('|').append(existingBiomeId ?: "-")

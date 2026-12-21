@@ -1,6 +1,7 @@
 package cn.xm1221.MieHexRevolution.ideawork
 
 import cn.xm1221.MieHexRevolution.ideawork.noise.FiniteRealmChunkGenerator
+import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
 import cn.xm1221.ideawork.IdeaWork
 import cn.xm1221.ideawork.api.vfx.BuiltinVfxPresets
@@ -8,34 +9,51 @@ import cn.xm1221.ideawork.api.vfx.VfxCue
 import net.minecraft.core.BlockPos
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
+import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket
 import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
+import net.minecraft.server.level.ServerLevel
+import net.minecraft.server.level.WorldGenRegion
+import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.chunk.ChunkAccess
+import net.minecraft.world.level.chunk.ChunkStatus
+import net.minecraft.world.level.chunk.LevelChunk
+import net.minecraft.world.level.chunk.ProtoChunk
+import net.minecraft.world.level.chunk.UpgradeData
+import net.minecraft.world.level.levelgen.Heightmap
+import net.minecraft.world.level.levelgen.blending.Blender
 import net.minecraft.world.phys.Vec3
 import java.util.ArrayDeque
+import java.util.EnumSet
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
  * Progressively populates newly unlocked outer ring chunks (`1 -> 9 -> 25 -> 49 ...`)
- * strictly into AIR blocks so player-built void bridges are never overwritten.
+ * using the full [FiniteRealmChunkGenerator] pipeline (terrain, surface rules, biome decoration,
+ * heightmaps, relighting, and full chunk packet broadcast) while strictly preserving all
+ * previously built inner chunks (`r <= safeOldRadius`) and any existing non-air blocks.
  */
 object FiniteRealmExpander {
     private data class PendingChunk(
         val dimId: ResourceLocation,
         val cx: Int,
         val cz: Int,
+        val minOuterRing: Int,
         val blueprint: RealmBlueprint,
         val primaryRgb: Int,
     )
 
-    private val queue = ArrayDeque<PendingChunk>()
+    private val terrainQueue = ArrayDeque<PendingChunk>()
+    private val decorateQueue = ArrayDeque<PendingChunk>()
 
     fun clear() {
-        queue.clear()
+        terrainQueue.clear()
+        decorateQueue.clear()
     }
 
     fun expandRealm(
@@ -46,9 +64,12 @@ object FiniteRealmExpander {
         blueprint: RealmBlueprint,
         primaryRgb: Int,
     ) {
-        if (newRadius <= oldRadius) return
         val saved = IdeaRealmSavedData.get(server)
-        saved.get(dimId)?.let { meta ->
+        val existingMeta = saved.get(dimId)
+        val safeOldRadius = max(oldRadius, existingMeta?.chunkRadius ?: oldRadius)
+        if (newRadius <= safeOldRadius) return
+
+        existingMeta?.let { meta ->
             saved.put(meta.copy(chunkRadius = newRadius))
         }
 
@@ -61,39 +82,182 @@ object FiniteRealmExpander {
 
         if (blueprint.isVoid) return
 
-        val startRing = (oldRadius + 1).coerceAtLeast(0)
+        val startRing = (safeOldRadius + 1).coerceAtLeast(0)
         for (r in startRing..newRadius) {
             for (cx in -r..r) {
                 for (cz in -r..r) {
                     if (max(abs(cx), abs(cz)) != r) continue
-                    queue.addLast(PendingChunk(dimId, cx, cz, blueprint, primaryRgb))
+                    val entry = PendingChunk(dimId, cx, cz, startRing, blueprint, primaryRgb)
+                    terrainQueue.addLast(entry)
+                    decorateQueue.addLast(entry)
                 }
             }
         }
     }
 
     fun tick(server: MinecraftServer) {
-        val task = queue.pollFirst() ?: return
-        val key = ResourceKey.create(Registries.DIMENSION, task.dimId)
-        val level = server.getLevel(key) ?: return
-        populateChunkRing(level, task)
+        if (terrainQueue.isNotEmpty()) {
+            repeat(2) {
+                val task = terrainQueue.pollFirst() ?: return@repeat
+                val key = ResourceKey.create(Registries.DIMENSION, task.dimId)
+                val level = server.getLevel(key) ?: return@repeat
+                populateChunkTerrain(level, task)
+            }
+            return
+        }
+        repeat(2) {
+            val task = decorateQueue.pollFirst() ?: return
+            val key = ResourceKey.create(Registries.DIMENSION, task.dimId)
+            val level = server.getLevel(key) ?: return@repeat
+            decorateAndSyncChunk(server, level, task)
+        }
     }
 
-    private fun populateChunkRing(
-        level: net.minecraft.server.level.ServerLevel,
+    private fun populateChunkTerrain(
+        level: ServerLevel,
+        task: PendingChunk,
+    ) {
+        // Hard invariant: never touch original inner chunks.
+        if (max(abs(task.cx), abs(task.cz)) < task.minOuterRing) return
+        val realChunk = runCatching { level.getChunk(task.cx, task.cz) }.getOrNull() ?: return
+        val gen = level.chunkSource.generator as? FiniteRealmChunkGenerator
+
+        if (gen != null) {
+            val biomeReg = level.registryAccess().registryOrThrow(Registries.BIOME)
+            val proto = ProtoChunk(ChunkPos(task.cx, task.cz), UpgradeData.EMPTY, level, biomeReg, null)
+            proto.setStatus(ChunkStatus.EMPTY)
+            gen.createBiomes(Runnable::run, gen.ownRandomState, Blender.empty(), level.structureManager(), proto).join()
+            proto.setStatus(ChunkStatus.BIOMES)
+            gen.fillFromNoise(Runnable::run, Blender.empty(), gen.ownRandomState, level.structureManager(), proto).join()
+            proto.setStatus(ChunkStatus.NOISE)
+
+            val chunks3x3 = buildChunkWindow(level, task.cx, task.cz, centerOverride = proto)
+            val surfaceRegion = WorldGenRegion(level, chunks3x3, ChunkStatus.SURFACE, 0)
+            gen.buildSurface(surfaceRegion, level.structureManager(), gen.ownRandomState, proto)
+
+            copyNonAirIntoAir(proto, realChunk, level.minBuildHeight, level.maxBuildHeight - 1)
+            runCatching {
+                realChunk.fillBiomesFromNoise(gen.biomeSource, gen.ownRandomState.sampler())
+            }
+            Heightmap.primeHeightmaps(realChunk, ALL_HEIGHTMAPS)
+            realChunk.isUnsaved = true
+            return
+        }
+
+        // Fallback if generator is unavailable
+        populateFallbackTerrain(level, realChunk, task)
+    }
+
+    private fun decorateAndSyncChunk(
+        server: MinecraftServer,
+        level: ServerLevel,
+        task: PendingChunk,
+    ) {
+        if (max(abs(task.cx), abs(task.cz)) < task.minOuterRing) return
+        val realChunk = runCatching { level.getChunk(task.cx, task.cz) }.getOrNull() ?: return
+        val gen = level.chunkSource.generator as? FiniteRealmChunkGenerator
+
+        if (gen != null) {
+            val chunks3x3 = buildChunkWindow(level, task.cx, task.cz, centerOverride = realChunk)
+            val featureRegion = WorldGenRegion(level, chunks3x3, ChunkStatus.FEATURES, 0)
+            runCatching {
+                gen.applyBiomeDecoration(featureRegion, realChunk, level.structureManager())
+            }
+            Heightmap.primeHeightmaps(realChunk, ALL_HEIGHTMAPS)
+        }
+
+        realChunk.isUnsaved = true
+        realChunk.isLightCorrect = false
+
+        val lightEngine = level.chunkSource.lightEngine
+        lightEngine.lightChunk(realChunk, false).thenRun {
+            server.execute {
+                val chunkPos = ChunkPos(task.cx, task.cz)
+                val packet = ClientboundLevelChunkWithLightPacket(realChunk, lightEngine, null, null)
+                for (player in level.chunkSource.chunkMap.getPlayers(chunkPos, false)) {
+                    player.connection.send(packet)
+                }
+            }
+        }
+
+        val startX = task.cx shl 4
+        val startZ = task.cz shl 4
+        val surfaceY = realChunk.getHeight(Heightmap.Types.MOTION_BLOCKING, 8, 8)
+            .coerceAtLeast(level.minBuildHeight + 8)
+        runCatching {
+            IdeaWork.vfxService().play(
+                VfxCue.builder(
+                    BuiltinVfxPresets.TERRA_PULSE,
+                    task.dimId,
+                    Vec3(startX + 8.0, surfaceY + 0.5, startZ + 8.0),
+                )
+                    .radius(8.5f)
+                    .durationTicks(32)
+                    .colorRgb(task.primaryRgb)
+                    .build(),
+            )
+        }
+    }
+
+    private fun buildChunkWindow(
+        level: ServerLevel,
+        cx: Int,
+        cz: Int,
+        centerOverride: ChunkAccess,
+    ): List<ChunkAccess> {
+        val list = ArrayList<ChunkAccess>(9)
+        // WorldGenRegion expects row-major ordering: dz in -1..1, dx in -1..1
+        for (dz in -1..1) {
+            for (dx in -1..1) {
+                if (dx == 0 && dz == 0) {
+                    list.add(centerOverride)
+                } else {
+                    list.add(level.getChunk(cx + dx, cz + dz))
+                }
+            }
+        }
+        return list
+    }
+
+    private fun copyNonAirIntoAir(
+        source: ProtoChunk,
+        target: LevelChunk,
+        minY: Int,
+        maxY: Int,
+    ) {
+        val startX = target.pos.minBlockX
+        val startZ = target.pos.minBlockZ
+        val mutPos = BlockPos.MutableBlockPos()
+        for (lx in 0 until 16) {
+            val wx = startX + lx
+            for (lz in 0 until 16) {
+                val wz = startZ + lz
+                for (y in minY..maxY) {
+                    mutPos.set(wx, y, wz)
+                    val genState = source.getBlockState(mutPos)
+                    if (genState.isAir) continue
+                    if (!target.getBlockState(mutPos).isAir) continue
+                    target.setBlockState(mutPos, genState, false)
+                }
+            }
+        }
+    }
+
+    private fun populateFallbackTerrain(
+        level: ServerLevel,
+        chunk: LevelChunk,
         task: PendingChunk,
     ) {
         val bp = task.blueprint
         val heightMap = bp.heightMap ?: return
-        val chunk = runCatching { level.getChunk(task.cx, task.cz) }.getOrNull() ?: return
         val minY = level.minBuildHeight
         val maxY = level.maxBuildHeight - 1
         val seaLevel = bp.seaLevel
         val isDry = seaLevel <= -64
 
-        val tempMap = bp.channels[cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel.TEMPERATURE]
-        val humidMap = bp.channels[cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel.HUMIDITY]
-        val contMap = bp.channels[cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel.CONTINENTS]
+        val tempMap = bp.channels[NoiseChannel.TEMPERATURE]
+        val humidMap = bp.channels[NoiseChannel.HUMIDITY]
+        val contMap = bp.channels[NoiseChannel.CONTINENTS]
 
         val stoneState = Blocks.STONE.defaultBlockState()
         val bedrockState = Blocks.BEDROCK.defaultBlockState()
@@ -104,7 +268,7 @@ object FiniteRealmExpander {
                 .orElse(Blocks.GRASS_BLOCK).defaultBlockState()
             val under = BuiltInRegistries.BLOCK.getOptional(entry.spirit.effectiveUnderBlockId())
                 .orElse(Blocks.DIRT).defaultBlockState()
-            Triple(entry.climateAnchor, top, under)
+            top to under
         }
         val fallbackTop = Blocks.GRASS_BLOCK.defaultBlockState()
         val fallbackUnder = Blocks.DIRT.defaultBlockState()
@@ -112,7 +276,6 @@ object FiniteRealmExpander {
         val startX = task.cx shl 4
         val startZ = task.cz shl 4
         val mutPos = BlockPos.MutableBlockPos()
-        var centerSurfaceY = seaLevel.coerceAtLeast(minY + 8)
 
         for (lx in 0 until 16) {
             val wx = startX + lx
@@ -121,16 +284,16 @@ object FiniteRealmExpander {
                 val topY = heightMap.sample(wx.toDouble(), wz.toDouble(), minY + 1.0, maxY - 1.0)
                     .roundToInt()
                     .coerceIn(minY + 1, maxY - 1)
-                if (lx == 8 && lz == 8) {
-                    centerSurfaceY = if (isDry) topY else max(topY, seaLevel)
-                }
 
-                val (topState, underState) = pickColumnBlocks(
-                    biomeBlocks, fallbackTop, fallbackUnder,
-                    tempMap?.sampleForChannel(wx.toDouble(), wz.toDouble(), cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel.TEMPERATURE) ?: 0.0,
-                    humidMap?.sampleForChannel(wx.toDouble(), wz.toDouble(), cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel.HUMIDITY) ?: 0.0,
-                    contMap?.sampleForChannel(wx.toDouble(), wz.toDouble(), cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel.CONTINENTS) ?: 0.0,
-                )
+                val t = tempMap?.sampleForChannel(wx.toDouble(), wz.toDouble(), NoiseChannel.TEMPERATURE) ?: 0.0
+                val m = humidMap?.sampleForChannel(wx.toDouble(), wz.toDouble(), NoiseChannel.HUMIDITY) ?: 0.0
+                val c = contMap?.sampleForChannel(wx.toDouble(), wz.toDouble(), NoiseChannel.CONTINENTS) ?: 0.0
+                val biomeIdx = bp.pickBiomeIndex(t, m, c)
+                val (topState, underState) = if (biomeIdx in biomeBlocks.indices) {
+                    biomeBlocks[biomeIdx]
+                } else {
+                    fallbackTop to fallbackUnder
+                }
 
                 val effectiveTop: BlockState = if (!isDry && topY < seaLevel && topState.block == Blocks.GRASS_BLOCK) {
                     underState
@@ -138,10 +301,9 @@ object FiniteRealmExpander {
                     topState
                 }
 
-                // Fill strictly into AIR so player-built void bridges and platforms are preserved
                 for (y in minY..topY) {
                     mutPos.set(wx, y, wz)
-                    if (!level.getBlockState(mutPos).isAir) continue
+                    if (!chunk.getBlockState(mutPos).isAir) continue
                     val targetState = when {
                         y == minY -> bedrockState
                         y == topY -> effectiveTop
@@ -154,66 +316,20 @@ object FiniteRealmExpander {
                 if (!isDry && topY < seaLevel) {
                     for (y in (topY + 1)..seaLevel) {
                         mutPos.set(wx, y, wz)
-                        if (!level.getBlockState(mutPos).isAir) continue
+                        if (!chunk.getBlockState(mutPos).isAir) continue
                         chunk.setBlockState(mutPos, waterState, false)
                     }
                 }
             }
         }
-
-        val gen = level.chunkSource.generator
-        val sampler = (gen as? FiniteRealmChunkGenerator)?.ownRandomState?.sampler()
-            ?: level.chunkSource.randomState().sampler()
-        runCatching {
-            chunk.fillBiomesFromNoise(gen.biomeSource, sampler)
-        }
+        Heightmap.primeHeightmaps(chunk, ALL_HEIGHTMAPS)
         chunk.isUnsaved = true
-        level.chunkSource.chunkMap.let {
-            // Notify clients inside the realm of the newly populated chunk
-            val blockPos = BlockPos(startX + 8, centerSurfaceY, startZ + 8)
-            level.sendBlockUpdated(blockPos, level.getBlockState(blockPos), level.getBlockState(blockPos), 3)
-        }
-
-        runCatching {
-            IdeaWork.vfxService().play(
-                VfxCue.builder(
-                    BuiltinVfxPresets.TERRA_PULSE,
-                    task.dimId,
-                    Vec3(startX + 8.0, centerSurfaceY + 0.5, startZ + 8.0),
-                )
-                    .radius(8.5f)
-                    .durationTicks(32)
-                    .colorRgb(task.primaryRgb)
-                    .build(),
-            )
-        }
     }
 
-    private fun pickColumnBlocks(
-        biomeBlocks: List<Triple<Triple<Double, Double, Double>?, BlockState, BlockState>>,
-        fallbackTop: BlockState,
-        fallbackUnder: BlockState,
-        t: Double,
-        m: Double,
-        c: Double,
-    ): Pair<BlockState, BlockState> {
-        if (biomeBlocks.isEmpty()) return fallbackTop to fallbackUnder
-        if (biomeBlocks.size == 1 || biomeBlocks[0].first == null) {
-            return biomeBlocks[0].second to biomeBlocks[0].third
-        }
-        var bestDist = Double.MAX_VALUE
-        var best = biomeBlocks[0]
-        for (item in biomeBlocks) {
-            val anchor = item.first ?: continue
-            val dt = t - anchor.first
-            val dm = m - anchor.second
-            val dc = c - anchor.third
-            val d2 = dt * dt + dm * dm + dc * dc
-            if (d2 < bestDist) {
-                bestDist = d2
-                best = item
-            }
-        }
-        return best.second to best.third
-    }
+    private val ALL_HEIGHTMAPS: Set<Heightmap.Types> = EnumSet.of(
+        Heightmap.Types.WORLD_SURFACE,
+        Heightmap.Types.OCEAN_FLOOR,
+        Heightmap.Types.MOTION_BLOCKING,
+        Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+    )
 }

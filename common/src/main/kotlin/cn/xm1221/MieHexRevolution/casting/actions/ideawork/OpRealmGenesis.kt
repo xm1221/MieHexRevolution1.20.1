@@ -30,6 +30,9 @@ class OpRealmGenesis : SpellAction {
         env.assertPosInRange(pos)
         val be = env.world.getBlockEntity(pos) as? RealmKeystoneBlockEntity
             ?: throw MishapRealmOperation(MishapRealmOperation.Reason.NOT_KEYSTONE, "${pos.x},${pos.y},${pos.z}")
+        if (be.isReturnGate) {
+            throw MishapRealmOperation(MishapRealmOperation.Reason.KEYSTONE_LOCKED)
+        }
 
         val isAlreadyOpen = be.phase == KeystonePhase.OPEN && be.targetRadius <= be.builtRadius
         if (!isAlreadyOpen && be.phase != KeystonePhase.READY) {

@@ -23,6 +23,7 @@ class MishapRealmOperation(
         NOISE_TOO_COMPLEX,
         INFINITE_DISABLED,
         BIOME_LIMIT_EXCEEDED,
+        DUPLICATE_BIOME,
         NOT_KEYSTONE,
         KEYSTONE_NOT_READY,
         KEYSTONE_LOCKED,

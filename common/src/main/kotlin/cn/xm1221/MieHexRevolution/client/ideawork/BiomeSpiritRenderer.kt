@@ -304,7 +304,7 @@ object BiomeSpiritRenderer {
                 buffer.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS))
 
             override fun translucentEffectBuffer(): VertexConsumer =
-                buffer.getBuffer(RenderType.entityTranslucent(getWhiteTexture()))
+                buffer.getBuffer(RenderType.entityTranslucentEmissive(getWhiteTexture(), false))
         }
 
         val ctx = BiomeSpiritRenderContext(
@@ -335,7 +335,7 @@ object BiomeSpiritRenderer {
         overlay: Int,
         timeSec: Double,
     ) {
-        val whiteVc = buffer.getBuffer(RenderType.entityTranslucent(getWhiteTexture()))
+        val whiteVc = buffer.getBuffer(RenderType.entityTranslucentEmissive(getWhiteTexture(), false))
         val pose = poseStack.last()
 
         // Inner pulsing media spark
@@ -388,13 +388,14 @@ object BiomeSpiritRenderer {
         if (visuals.isOcean) {
             renderOceanBasin(spec, colors, pose, buffer, s, light, overlay, atlas, timeSec)
         } else {
-            val cutoutVc = buffer.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS))
+            val solidVc = buffer.getBuffer(RenderType.entityCutout(InventoryMenu.BLOCK_ATLAS))
+            val spriteVc = buffer.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS))
             renderStandardIslandBlocks(
                 topState, underState, deepState, colors, !visuals.isDry,
-                pose, cutoutVc, s, light, overlay, atlas,
+                pose, solidVc, s, light, overlay, atlas,
             )
             // --- 4. Miniature 3D Vegetation / Biome Feature ---
-            renderVegetation(spec, visuals, pose, cutoutVc, s, light, overlay, atlas)
+            renderVegetation(spec, visuals, pose, solidVc, spriteVc, s, light, overlay, atlas)
             // --- 5. Translucent Water Pool (corner 1, 1) drawn after all cutout geometry ---
             if (!visuals.isDry) {
                 renderStandardIslandPond(colors, pose, buffer, s, light, overlay, atlas, timeSec)
@@ -442,12 +443,13 @@ object BiomeSpiritRenderer {
         overlay: Int,
         atlas: java.util.function.Function<ResourceLocation, TextureAtlasSprite>,
     ) {
-        // --- 1. Tapered Underside Spire (y = -2..-1) ---
+        // --- 1. Tapered Underside Spire (y = -1.75..-0.96, flush with center subsurface bottom) ---
         drawBlockVoxel(
             pose, cutoutVc, deepState, colors,
             -0.38f * s, -1.75f * s, -0.38f * s,
-            0.38f * s, -0.92f * s, 0.38f * s,
+            0.38f * s, -0.96f * s, 0.38f * s,
             light, overlay, atlas,
+            skipFaces = setOf(Direction.UP),
         )
 
         // --- 2. Subsurface Cross Layer (y = -1..0) ---
@@ -457,39 +459,66 @@ object BiomeSpiritRenderer {
                 val x0 = (ix - 0.5f) * s
                 val z0 = (iz - 0.5f) * s
                 val depth = if (ix == 0 && iz == 0) 0.96f else 0.72f
+                val skip = mutableSetOf(Direction.UP)
+                if (ix == 1) skip.add(Direction.WEST)
+                if (ix == -1) skip.add(Direction.EAST)
+                if (iz == 1) skip.add(Direction.NORTH)
+                if (iz == -1) skip.add(Direction.SOUTH)
                 drawBlockVoxel(
                     pose, cutoutVc, underState, colors,
                     x0, -depth * s, z0,
                     x0 + s, 0f, z0 + s,
                     light, overlay, atlas,
+                    skipFaces = skip,
                 )
             }
         }
 
         // --- 3. 3x3 Surface Layer (y = 0..1) ---
+        fun surfaceHeight(cx: Int, cz: Int): Float = when {
+            cx == 1 && cz == 1 && includePond -> 0.28f * s
+            cx == -1 && cz == -1 -> 1.18f * s
+            !includePond && cx == 1 && cz == 1 -> 0.84f * s
+            else -> s
+        }
+        val neighborDirs = arrayOf(
+            Triple(-1, 0, Direction.WEST),
+            Triple(1, 0, Direction.EAST),
+            Triple(0, -1, Direction.NORTH),
+            Triple(0, 1, Direction.SOUTH),
+        )
         for (ix in -1..1) {
             for (iz in -1..1) {
                 val x0 = (ix - 0.5f) * s
                 val z0 = (iz - 0.5f) * s
+                val skip = mutableSetOf<Direction>()
+                if (abs(ix) + abs(iz) <= 1) skip.add(Direction.DOWN)
                 if (ix == 1 && iz == 1 && includePond) {
+                    skip.add(Direction.WEST)
+                    skip.add(Direction.NORTH)
                     // Pond basin floor
                     drawBlockVoxel(
                         pose, cutoutVc, underState, colors,
                         x0, -0.15f * s, z0,
                         x0 + s, 0.28f * s, z0 + s,
                         light, overlay, atlas,
+                        skipFaces = skip,
                     )
                 } else {
-                    val hTop = when {
-                        ix == -1 && iz == -1 -> 1.18f * s
-                        !includePond && ix == 1 && iz == 1 -> 0.84f * s
-                        else -> s
+                    val hTop = surfaceHeight(ix, iz)
+                    for ((dx, dz, dir) in neighborDirs) {
+                        val nx = ix + dx
+                        val nz = iz + dz
+                        if (nx in -1..1 && nz in -1..1 && surfaceHeight(nx, nz) >= hTop) {
+                            skip.add(dir)
+                        }
                     }
                     drawBlockVoxel(
                         pose, cutoutVc, topState, colors,
                         x0, 0f, z0,
                         x0 + s, hTop, z0 + s,
                         light, overlay, atlas,
+                        skipFaces = skip,
                     )
                 }
             }
@@ -532,7 +561,7 @@ object BiomeSpiritRenderer {
         timeSec: Double,
     ) {
         val colors = visuals.colors
-        val whiteVc = buffer.getBuffer(RenderType.entityTranslucent(getWhiteTexture()))
+        val whiteVc = buffer.getBuffer(RenderType.entityTranslucentEmissive(getWhiteTexture(), false))
         val pose = poseStack.last()
 
         // Rotating sky-to-fog hexagonal aura ring encircling the floating island
@@ -589,7 +618,8 @@ object BiomeSpiritRenderer {
         atlas: java.util.function.Function<ResourceLocation, TextureAtlasSprite>,
         timeSec: Double,
     ) {
-        val cutoutVc = buffer.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS))
+        val solidVc = buffer.getBuffer(RenderType.entityCutout(InventoryMenu.BLOCK_ATLAS))
+        val spriteVc = buffer.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS))
         val refPath = spec.referenceBiomeId()?.path ?: "ocean"
         val isWarm = refPath.contains("warm") || refPath.contains("lukewarm")
         val isFrozen = refPath.contains("frozen")
@@ -605,12 +635,13 @@ object BiomeSpiritRenderer {
             else -> Blocks.STONE.defaultBlockState()
         }
 
-        // Tapered seabed underside
+        // Tapered seabed underside (flush at -0.90s with center subsurface bottom)
         drawBlockVoxel(
-            pose, cutoutVc, deepState, colors,
+            pose, solidVc, deepState, colors,
             -0.38f * s, -1.65f * s, -0.38f * s,
-            0.38f * s, -0.88f * s, 0.38f * s,
+            0.38f * s, -0.90f * s, 0.38f * s,
             light, overlay, atlas,
+            skipFaces = setOf(Direction.UP),
         )
         for (ix in -1..1) {
             for (iz in -1..1) {
@@ -618,25 +649,38 @@ object BiomeSpiritRenderer {
                 val x0 = (ix - 0.5f) * s
                 val z0 = (iz - 0.5f) * s
                 val depth = if (ix == 0 && iz == 0) 0.90f else 0.68f
+                val skip = mutableSetOf(Direction.UP)
+                if (ix == 1) skip.add(Direction.WEST)
+                if (ix == -1) skip.add(Direction.EAST)
+                if (iz == 1) skip.add(Direction.NORTH)
+                if (iz == -1) skip.add(Direction.SOUTH)
                 drawBlockVoxel(
-                    pose, cutoutVc, deepState, colors,
+                    pose, solidVc, deepState, colors,
                     x0, -depth * s, z0,
                     x0 + s, -0.15f * s, z0 + s,
                     light, overlay, atlas,
+                    skipFaces = skip,
                 )
             }
         }
 
-        // 3x3 seabed floor slab (y = -0.15s .. 0.25s)
+        // 3x3 seabed floor slab (y = -0.15s .. 0.26s)
         for (ix in -1..1) {
             for (iz in -1..1) {
                 val x0 = (ix - 0.5f) * s
                 val z0 = (iz - 0.5f) * s
+                val skip = mutableSetOf<Direction>()
+                if (abs(ix) + abs(iz) <= 1) skip.add(Direction.DOWN)
+                if (ix > -1) skip.add(Direction.WEST)
+                if (ix < 1) skip.add(Direction.EAST)
+                if (iz > -1) skip.add(Direction.NORTH)
+                if (iz < 1) skip.add(Direction.SOUTH)
                 drawBlockVoxel(
-                    pose, cutoutVc, seabedState, colors,
+                    pose, solidVc, seabedState, colors,
                     x0, -0.15f * s, z0,
                     x0 + s, 0.26f * s, z0 + s,
                     light, overlay, atlas,
+                    skipFaces = skip,
                 )
             }
         }
@@ -648,37 +692,37 @@ object BiomeSpiritRenderer {
                 val brainCoral = Blocks.BRAIN_CORAL_BLOCK.defaultBlockState()
                 val tubeCoral = Blocks.TUBE_CORAL_BLOCK.defaultBlockState()
                 val c1 = 0.62f * s
-                drawBlockVoxel(pose, cutoutVc, brainCoral, colors, -1.18f * s, 0.265f * s, -1.15f * s, -1.18f * s + c1, 0.265f * s + c1, -1.15f * s + c1, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, brainCoral, colors, -1.18f * s, 0.26f * s, -1.15f * s, -1.18f * s + c1, 0.26f * s + c1, -1.15f * s + c1, light, overlay, atlas, skipFaces = setOf(Direction.DOWN))
                 val c2 = 0.52f * s
-                drawBlockVoxel(pose, cutoutVc, tubeCoral, colors, 0.45f * s, 0.265f * s, -0.95f * s, 0.45f * s + c2, 0.265f * s + c2, -0.95f * s + c2, light, overlay, atlas)
-                drawCrossSprite(pose, cutoutVc, atlas.apply(TUBE_CORAL_LOC), 0xFFFFFF, -0.86f * s, 0.265f * s + c1, -0.84f * s, 0.34f * s, 0.55f * s, LightTexture.FULL_BRIGHT, overlay)
-                drawCrossSprite(pose, cutoutVc, atlas.apply(FIRE_CORAL_LOC), 0xFFFFFF, 0.12f * s, 0.26f * s, 0.35f * s, 0.36f * s, 0.62f * s, LightTexture.FULL_BRIGHT, overlay)
-                drawCrossSprite(pose, cutoutVc, atlas.apply(BRAIN_CORAL_LOC), 0xFFFFFF, -0.55f * s, 0.26f * s, 0.62f * s, 0.34f * s, 0.55f * s, LightTexture.FULL_BRIGHT, overlay)
+                drawBlockVoxel(pose, solidVc, tubeCoral, colors, 0.45f * s, 0.26f * s, -0.95f * s, 0.45f * s + c2, 0.26f * s + c2, -0.95f * s + c2, light, overlay, atlas, skipFaces = setOf(Direction.DOWN))
+                drawCrossSprite(pose, spriteVc, atlas.apply(TUBE_CORAL_LOC), 0xFFFFFF, -0.86f * s, 0.26f * s + c1, -0.84f * s, 0.34f * s, 0.55f * s, LightTexture.FULL_BRIGHT, overlay)
+                drawCrossSprite(pose, spriteVc, atlas.apply(FIRE_CORAL_LOC), 0xFFFFFF, 0.12f * s, 0.26f * s, 0.35f * s, 0.36f * s, 0.62f * s, LightTexture.FULL_BRIGHT, overlay)
+                drawCrossSprite(pose, spriteVc, atlas.apply(BRAIN_CORAL_LOC), 0xFFFFFF, -0.55f * s, 0.26f * s, 0.62f * s, 0.34f * s, 0.55f * s, LightTexture.FULL_BRIGHT, overlay)
             }
             isFrozen -> {
-                // Floating 1:1:1 packed ice + blue ice iceberg rising above the frozen water
+                // Floating 1:1:1 packed ice + blue ice iceberg rising above the frozen water (non-intersecting)
                 val packed = Blocks.PACKED_ICE.defaultBlockState()
                 val blueIce = Blocks.BLUE_ICE.defaultBlockState()
                 val snow = Blocks.SNOW_BLOCK.defaultBlockState()
                 val iceA = 0.92f * s
-                drawBlockVoxel(pose, cutoutVc, packed, colors, -1.15f * s, 0.62f * s, -1.15f * s, -1.15f * s + iceA, 0.62f * s + iceA, -1.15f * s + iceA, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, packed, colors, -1.15f * s, 0.62f * s, -1.15f * s, -1.15f * s + iceA, 0.62f * s + iceA, -1.15f * s + iceA, light, overlay, atlas)
                 val iceB = 0.68f * s
-                drawBlockVoxel(pose, cutoutVc, blueIce, colors, -0.42f * s, 0.85f * s, -0.82f * s, -0.42f * s + iceB, 0.85f * s + iceB, -0.82f * s + iceB, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, blueIce, colors, -0.22f * s, 0.85f * s, -0.82f * s, -0.22f * s + iceB, 0.85f * s + iceB, -0.82f * s + iceB, light, overlay, atlas)
                 val cap = 0.60f * s
-                drawBlockVoxel(pose, cutoutVc, snow, colors, -1.00f * s, 0.62f * s + iceA, -1.00f * s, -1.00f * s + cap, 0.62f * s + iceA + 0.26f * s, -1.00f * s + cap, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, snow, colors, -1.00f * s, 0.62f * s + iceA, -1.00f * s, -1.00f * s + cap, 0.62f * s + iceA + 0.26f * s, -1.00f * s + cap, light, overlay, atlas, skipFaces = setOf(Direction.DOWN))
                 // Small drifting ice floe
-                drawBlockVoxel(pose, cutoutVc, packed, colors, 0.38f * s, 0.78f * s, 0.35f * s, 1.12f * s, 1.18f * s, 1.08f * s, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, packed, colors, 0.38f * s, 0.78f * s, 0.35f * s, 1.12f * s, 1.18f * s, 1.08f * s, light, overlay, atlas)
             }
             else -> {
                 // Classic Ocean: tiny rocky sandbar + underwater swaying kelp & seagrass
                 val stone = Blocks.STONE.defaultBlockState()
                 val rock = 0.64f * s
-                drawBlockVoxel(pose, cutoutVc, stone, colors, -1.20f * s, 0.265f * s, -1.18f * s, -1.20f * s + rock, 0.265f * s + rock, -1.18f * s + rock, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, stone, colors, -1.20f * s, 0.26f * s, -1.18f * s, -1.20f * s + rock, 0.26f * s + rock, -1.18f * s + rock, light, overlay, atlas, skipFaces = setOf(Direction.DOWN))
                 val kelpSprite = atlas.apply(KELP_PLANT_LOC)
                 val grassSprite = atlas.apply(SEAGRASS_LOC)
-                drawCrossSprite(pose, cutoutVc, kelpSprite, 0xFFFFFF, 0.45f * s, 0.26f * s, -0.45f * s, 0.32f * s, 0.92f * s, light, overlay)
-                drawCrossSprite(pose, cutoutVc, kelpSprite, 0xFFFFFF, -0.35f * s, 0.26f * s, 0.55f * s, 0.30f * s, 0.78f * s, light, overlay)
-                drawCrossSprite(pose, cutoutVc, grassSprite, 0xFFFFFF, 0.58f * s, 0.26f * s, 0.52f * s, 0.34f * s, 0.52f * s, light, overlay)
+                drawCrossSprite(pose, spriteVc, kelpSprite, 0xFFFFFF, 0.45f * s, 0.26f * s, -0.45f * s, 0.32f * s, 0.92f * s, light, overlay)
+                drawCrossSprite(pose, spriteVc, kelpSprite, 0xFFFFFF, -0.35f * s, 0.26f * s, 0.55f * s, 0.30f * s, 0.78f * s, light, overlay)
+                drawCrossSprite(pose, spriteVc, grassSprite, 0xFFFFFF, 0.58f * s, 0.26f * s, 0.52f * s, 0.34f * s, 0.52f * s, light, overlay)
             }
         }
 
@@ -699,7 +743,8 @@ object BiomeSpiritRenderer {
         spec: BiomeSpiritSpec,
         visuals: BiomeSpiritClientVisuals.ResolvedIslandVisuals,
         pose: PoseStack.Pose,
-        vc: VertexConsumer,
+        solidVc: VertexConsumer,
+        spriteVc: VertexConsumer,
         s: Float,
         light: Int,
         overlay: Int,
@@ -716,17 +761,19 @@ object BiomeSpiritRenderer {
             val crystal = Blocks.AMETHYST_BLOCK.defaultBlockState()
             val catSize = 0.68f * s
             drawBlockVoxel(
-                pose, vc, catalyst, colors,
+                pose, solidVc, catalyst, colors,
                 -1.30f * s, 1.18f * s, -1.30f * s,
                 -1.30f * s + catSize, 1.18f * s + catSize, -1.30f * s + catSize,
                 light, overlay, atlas,
+                skipFaces = setOf(Direction.DOWN),
             )
             val crySize = 0.56f * s
             drawBlockVoxel(
-                pose, vc, crystal, colors,
+                pose, solidVc, crystal, colors,
                 -0.38f * s, 1.00f * s, -1.08f * s,
                 -0.38f * s + crySize, 1.00f * s + crySize, -1.08f * s + crySize,
                 LightTexture.FULL_BRIGHT, overlay, atlas,
+                skipFaces = setOf(Direction.DOWN),
             )
             return
         }
@@ -737,42 +784,44 @@ object BiomeSpiritRenderer {
             val azalea = Blocks.AZALEA_LEAVES.defaultBlockState()
             val bushA = 0.64f * s
             drawBlockVoxel(
-                pose, vc, flowAzalea, colors,
+                pose, solidVc, flowAzalea, colors,
                 -1.26f * s, 1.18f * s, -1.26f * s,
                 -1.26f * s + bushA, 1.18f * s + bushA, -1.26f * s + bushA,
                 light, overlay, atlas,
+                skipFaces = setOf(Direction.DOWN),
             )
             val bushB = 0.48f * s
             drawBlockVoxel(
-                pose, vc, azalea, colors,
+                pose, solidVc, azalea, colors,
                 -0.68f * s, 1.00f * s, -1.10f * s,
                 -0.68f * s + bushB, 1.00f * s + bushB, -1.10f * s + bushB,
                 light, overlay, atlas,
+                skipFaces = setOf(Direction.DOWN),
             )
             // Glowing cave vine with glow berries + spore blossom + dripleaf pad
-            drawCrossSprite(pose, vc, atlas.apply(CAVE_VINES_LIT_LOC), 0xFFFFFF, 0.25f * s, 1.00f * s, -0.68f * s, 0.34f * s, 0.88f * s, LightTexture.FULL_BRIGHT, overlay)
-            drawCrossSprite(pose, vc, atlas.apply(SPORE_BLOSSOM_LOC), 0xFFFFFF, -0.78f * s, 1.00f * s, 0.38f * s, 0.36f * s, 0.56f * s, LightTexture.FULL_BRIGHT, overlay)
-            drawFlatDecal(pose, vc, atlas.apply(BIG_DRIPLEAF_TOP_LOC), 0xFFFFFF, -0.30f * s, 1.42f * s, 0.15f * s, 0.34f * s, 0.78f * s, light, overlay)
-            drawBlockVoxel(pose, vc, Blocks.MOSS_BLOCK.defaultBlockState(), colors, -0.04f * s, 1.00f * s, 0.40f * s, 0.08f * s, 1.42f * s, 0.52f * s, light, overlay, atlas)
+            drawCrossSprite(pose, spriteVc, atlas.apply(CAVE_VINES_LIT_LOC), 0xFFFFFF, 0.25f * s, 1.00f * s, -0.68f * s, 0.34f * s, 0.88f * s, LightTexture.FULL_BRIGHT, overlay)
+            drawCrossSprite(pose, spriteVc, atlas.apply(SPORE_BLOSSOM_LOC), 0xFFFFFF, -0.78f * s, 1.00f * s, 0.38f * s, 0.36f * s, 0.56f * s, LightTexture.FULL_BRIGHT, overlay)
+            drawFlatDecal(pose, spriteVc, atlas.apply(BIG_DRIPLEAF_TOP_LOC), 0xFFFFFF, -0.30f * s, 1.435f * s, 0.15f * s, 0.34f * s, 0.78f * s, light, overlay)
+            drawBlockVoxel(pose, solidVc, Blocks.MOSS_BLOCK.defaultBlockState(), colors, -0.04f * s, 1.00f * s, 0.40f * s, 0.08f * s, 1.42f * s, 0.52f * s, light, overlay, atlas, skipFaces = setOf(Direction.DOWN, Direction.UP))
             return
         }
 
         if (refPath == "plains" && spec.vegetationPreset == BiomeVegetationPreset.INHERIT) {
             // Open sunny plains: tinted grass tufts + scattered wildflowers (no tree crowding)
             val grassSprite = atlas.apply(SHORT_GRASS_LOC)
-            drawCrossSprite(pose, vc, grassSprite, colors.grassRgb, -0.82f * s, 1.18f * s, -0.82f * s, 0.42f * s, 0.65f * s, light, overlay)
-            drawCrossSprite(pose, vc, grassSprite, colors.grassRgb, 0.18f * s, 1.00f * s, -0.78f * s, 0.38f * s, 0.58f * s, light, overlay)
-            drawCrossSprite(pose, vc, grassSprite, colors.grassRgb, -0.82f * s, 1.00f * s, 0.28f * s, 0.38f * s, 0.58f * s, light, overlay)
-            drawCrossSprite(pose, vc, atlas.apply(DANDELION_LOC), 0xFFFFFF, -0.15f * s, 1.00f * s, -0.10f * s, 0.34f * s, 0.62f * s, light, overlay)
-            drawCrossSprite(pose, vc, atlas.apply(POPPY_LOC), 0xFFFFFF, -0.85f * s, 1.00f * s, 0.85f * s, 0.34f * s, 0.62f * s, light, overlay)
-            drawCrossSprite(pose, vc, atlas.apply(OXEYE_DAISY_LOC), 0xFFFFFF, 0.82f * s, 1.00f * s, -0.78f * s, 0.34f * s, 0.62f * s, light, overlay)
+            drawCrossSprite(pose, spriteVc, grassSprite, colors.grassRgb, -0.82f * s, 1.18f * s, -0.82f * s, 0.42f * s, 0.65f * s, light, overlay)
+            drawCrossSprite(pose, spriteVc, grassSprite, colors.grassRgb, 0.18f * s, 1.00f * s, -0.78f * s, 0.38f * s, 0.58f * s, light, overlay)
+            drawCrossSprite(pose, spriteVc, grassSprite, colors.grassRgb, -0.82f * s, 1.00f * s, 0.28f * s, 0.38f * s, 0.58f * s, light, overlay)
+            drawCrossSprite(pose, spriteVc, atlas.apply(DANDELION_LOC), 0xFFFFFF, -0.15f * s, 1.00f * s, -0.10f * s, 0.34f * s, 0.62f * s, light, overlay)
+            drawCrossSprite(pose, spriteVc, atlas.apply(POPPY_LOC), 0xFFFFFF, -0.85f * s, 1.00f * s, 0.85f * s, 0.34f * s, 0.62f * s, light, overlay)
+            drawCrossSprite(pose, spriteVc, atlas.apply(OXEYE_DAISY_LOC), 0xFFFFFF, 0.82f * s, 1.00f * s, -0.78f * s, 0.34f * s, 0.62f * s, light, overlay)
             return
         }
 
-        // Base anchor on the raised corner (-1, -1) -> center (-s, 1.18s, -s)
+        // Base anchor on the raised corner (-1, -1) -> flush with top surface (-s, 1.18s, -s)
         val tx = -0.82f * s
         val tz = -0.82f * s
-        val ty = 1.16f * s
+        val ty = 1.18f * s
 
         when (veg) {
             BiomeVegetationPreset.NONE -> Unit
@@ -780,141 +829,141 @@ object BiomeSpiritRenderer {
             BiomeVegetationPreset.OAK_FOREST, BiomeVegetationPreset.INHERIT -> {
                 val log = Blocks.OAK_LOG.defaultBlockState()
                 val leaves = Blocks.OAK_LEAVES.defaultBlockState()
-                drawBlockVoxel(pose, vc, log, colors, tx - 0.18f * s, ty, tz - 0.18f * s, tx + 0.18f * s, ty + 1.15f * s, tz + 0.18f * s, light, overlay, atlas)
-                drawBlockVoxel(pose, vc, leaves, colors, tx - 0.65f * s, ty + 0.85f * s, tz - 0.65f * s, tx + 0.65f * s, ty + 1.62f * s, tz + 0.65f * s, light, overlay, atlas)
-                drawBlockVoxel(pose, vc, leaves, colors, tx - 0.42f * s, ty + 1.55f * s, tz - 0.42f * s, tx + 0.42f * s, ty + 2.02f * s, tz + 0.42f * s, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, log, colors, tx - 0.18f * s, ty, tz - 0.18f * s, tx + 0.18f * s, ty + 1.15f * s, tz + 0.18f * s, light, overlay, atlas, skipFaces = setOf(Direction.DOWN))
+                drawBlockVoxel(pose, solidVc, leaves, colors, tx - 0.65f * s, ty + 0.85f * s, tz - 0.65f * s, tx + 0.65f * s, ty + 1.60f * s, tz + 0.65f * s, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, leaves, colors, tx - 0.42f * s, ty + 1.60f * s, tz - 0.42f * s, tx + 0.42f * s, ty + 2.02f * s, tz + 0.42f * s, light, overlay, atlas, skipFaces = setOf(Direction.DOWN))
                 // Forest companion mini birch sapling + woodland poppy
                 if (refPath == "forest") {
                     val bLog = Blocks.BIRCH_LOG.defaultBlockState()
                     val bLeaves = Blocks.BIRCH_LEAVES.defaultBlockState()
                     val bx = 0.72f * s
                     val bz = -0.72f * s
-                    drawBlockVoxel(pose, vc, bLog, colors, bx - 0.13f * s, 1.00f * s, bz - 0.13f * s, bx + 0.13f * s, 1.82f * s, bz + 0.13f * s, light, overlay, atlas)
-                    drawBlockVoxel(pose, vc, bLeaves, colors, bx - 0.42f * s, 1.62f * s, bz - 0.42f * s, bx + 0.42f * s, 2.24f * s, bz + 0.42f * s, light, overlay, atlas)
-                    drawCrossSprite(pose, vc, atlas.apply(POPPY_LOC), 0xFFFFFF, -0.78f * s, 1.00f * s, 0.58f * s, 0.30f * s, 0.56f * s, light, overlay)
+                    drawBlockVoxel(pose, solidVc, bLog, colors, bx - 0.13f * s, 1.00f * s, bz - 0.13f * s, bx + 0.13f * s, 1.82f * s, bz + 0.13f * s, light, overlay, atlas, skipFaces = setOf(Direction.DOWN))
+                    drawBlockVoxel(pose, solidVc, bLeaves, colors, bx - 0.42f * s, 1.62f * s, bz - 0.42f * s, bx + 0.42f * s, 2.24f * s, bz + 0.42f * s, light, overlay, atlas)
+                    drawCrossSprite(pose, spriteVc, atlas.apply(POPPY_LOC), 0xFFFFFF, -0.78f * s, 1.00f * s, 0.58f * s, 0.30f * s, 0.56f * s, light, overlay)
                 }
             }
 
             BiomeVegetationPreset.BIRCH_FOREST -> {
                 val log = Blocks.BIRCH_LOG.defaultBlockState()
                 val leaves = Blocks.BIRCH_LEAVES.defaultBlockState()
-                drawBlockVoxel(pose, vc, log, colors, tx - 0.17f * s, ty, tz - 0.17f * s, tx + 0.17f * s, ty + 1.25f * s, tz + 0.17f * s, light, overlay, atlas)
-                drawBlockVoxel(pose, vc, leaves, colors, tx - 0.60f * s, ty + 0.95f * s, tz - 0.60f * s, tx + 0.60f * s, ty + 1.72f * s, tz + 0.60f * s, light, overlay, atlas)
-                drawBlockVoxel(pose, vc, leaves, colors, tx - 0.36f * s, ty + 1.65f * s, tz - 0.36f * s, tx + 0.36f * s, ty + 2.08f * s, tz + 0.36f * s, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, log, colors, tx - 0.17f * s, ty, tz - 0.17f * s, tx + 0.17f * s, ty + 1.25f * s, tz + 0.17f * s, light, overlay, atlas, skipFaces = setOf(Direction.DOWN))
+                drawBlockVoxel(pose, solidVc, leaves, colors, tx - 0.60f * s, ty + 0.95f * s, tz - 0.60f * s, tx + 0.60f * s, ty + 1.70f * s, tz + 0.60f * s, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, leaves, colors, tx - 0.36f * s, ty + 1.70f * s, tz - 0.36f * s, tx + 0.36f * s, ty + 2.10f * s, tz + 0.36f * s, light, overlay, atlas, skipFaces = setOf(Direction.DOWN))
             }
 
             BiomeVegetationPreset.SPRUCE_TAIGA -> {
                 val log = Blocks.SPRUCE_LOG.defaultBlockState()
                 val leaves = Blocks.SPRUCE_LEAVES.defaultBlockState()
-                drawBlockVoxel(pose, vc, log, colors, tx - 0.18f * s, ty, tz - 0.18f * s, tx + 0.18f * s, ty + 0.9f * s, tz + 0.18f * s, light, overlay, atlas)
-                drawBlockVoxel(pose, vc, leaves, colors, tx - 0.64f * s, ty + 0.55f * s, tz - 0.64f * s, tx + 0.64f * s, ty + 1.15f * s, tz + 0.64f * s, light, overlay, atlas)
-                drawBlockVoxel(pose, vc, leaves, colors, tx - 0.44f * s, ty + 1.12f * s, tz - 0.44f * s, tx + 0.44f * s, ty + 1.68f * s, tz + 0.44f * s, light, overlay, atlas)
-                drawBlockVoxel(pose, vc, leaves, colors, tx - 0.22f * s, ty + 1.65f * s, tz - 0.22f * s, tx + 0.22f * s, ty + 2.18f * s, tz + 0.22f * s, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, log, colors, tx - 0.18f * s, ty, tz - 0.18f * s, tx + 0.18f * s, ty + 0.9f * s, tz + 0.18f * s, light, overlay, atlas, skipFaces = setOf(Direction.DOWN))
+                drawBlockVoxel(pose, solidVc, leaves, colors, tx - 0.64f * s, ty + 0.55f * s, tz - 0.64f * s, tx + 0.64f * s, ty + 1.14f * s, tz + 0.64f * s, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, leaves, colors, tx - 0.44f * s, ty + 1.14f * s, tz - 0.44f * s, tx + 0.44f * s, ty + 1.68f * s, tz + 0.44f * s, light, overlay, atlas, skipFaces = setOf(Direction.DOWN))
+                drawBlockVoxel(pose, solidVc, leaves, colors, tx - 0.22f * s, ty + 1.68f * s, tz - 0.22f * s, tx + 0.22f * s, ty + 2.18f * s, tz + 0.22f * s, light, overlay, atlas, skipFaces = setOf(Direction.DOWN))
             }
 
             BiomeVegetationPreset.CHERRY_GROVE -> {
                 val log = Blocks.CHERRY_LOG.defaultBlockState()
                 val leaves = Blocks.CHERRY_LEAVES.defaultBlockState()
-                // Slightly curved cherry trunk + side bough
-                drawBlockVoxel(pose, vc, log, colors, tx - 0.17f * s, ty, tz - 0.17f * s, tx + 0.17f * s, ty + 0.85f * s, tz + 0.17f * s, light, overlay, atlas)
-                drawBlockVoxel(pose, vc, log, colors, tx - 0.02f * s, ty + 0.65f * s, tz - 0.14f * s, tx + 0.34f * s, ty + 1.18f * s, tz + 0.16f * s, light, overlay, atlas)
+                // Slightly curved cherry trunk + non-overlapping side bough
+                drawBlockVoxel(pose, solidVc, log, colors, tx - 0.17f * s, ty, tz - 0.17f * s, tx + 0.17f * s, ty + 0.95f * s, tz + 0.17f * s, light, overlay, atlas, skipFaces = setOf(Direction.DOWN, Direction.UP))
+                drawBlockVoxel(pose, solidVc, log, colors, tx + 0.17f * s, ty + 0.65f * s, tz - 0.14f * s, tx + 0.42f * s, ty + 0.95f * s, tz + 0.16f * s, light, overlay, atlas, skipFaces = setOf(Direction.WEST, Direction.UP))
                 // Wide fluffy pink cherry blossom canopy (untinted pure cherry pink)
-                drawBlockVoxel(pose, vc, leaves, colors, tx - 0.62f * s, ty + 0.95f * s, tz - 0.68f * s, tx + 0.92f * s, ty + 1.68f * s, tz + 0.72f * s, light, overlay, atlas)
-                drawBlockVoxel(pose, vc, leaves, colors, tx - 0.25f * s, ty + 1.62f * s, tz - 0.48f * s, tx + 0.68f * s, ty + 2.12f * s, tz + 0.48f * s, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, leaves, colors, tx - 0.62f * s, ty + 0.95f * s, tz - 0.68f * s, tx + 0.92f * s, ty + 1.68f * s, tz + 0.72f * s, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, leaves, colors, tx - 0.25f * s, ty + 1.68f * s, tz - 0.48f * s, tx + 0.68f * s, ty + 2.12f * s, tz + 0.48f * s, light, overlay, atlas, skipFaces = setOf(Direction.DOWN))
                 // Ground pink petals carpets resting gently above grass tiles
                 val petalSprite = atlas.apply(PINK_PETALS_LOC)
                 val petalY = 1.018f * s
-                drawFlatDecal(pose, vc, petalSprite, 0xFFFFFF, -0.45f * s, petalY, -0.45f * s, 0.42f * s, 0.42f * s, light, overlay)
-                drawFlatDecal(pose, vc, petalSprite, 0xFFFFFF, -1.40f * s, petalY, 0.55f * s, -0.58f * s, 1.38f * s, light, overlay)
-                drawFlatDecal(pose, vc, petalSprite, 0xFFFFFF, 0.55f * s, petalY, -1.38f * s, 1.38f * s, -0.56f * s, light, overlay)
+                drawFlatDecal(pose, spriteVc, petalSprite, 0xFFFFFF, -0.45f * s, petalY, -0.45f * s, 0.42f * s, 0.42f * s, light, overlay)
+                drawFlatDecal(pose, spriteVc, petalSprite, 0xFFFFFF, -1.40f * s, petalY, 0.55f * s, -0.58f * s, 1.38f * s, light, overlay)
+                drawFlatDecal(pose, spriteVc, petalSprite, 0xFFFFFF, 0.55f * s, petalY, -1.38f * s, 1.38f * s, -0.56f * s, light, overlay)
             }
 
             BiomeVegetationPreset.JUNGLE -> {
                 val log = Blocks.JUNGLE_LOG.defaultBlockState()
                 val leaves = Blocks.JUNGLE_LEAVES.defaultBlockState()
-                drawBlockVoxel(pose, vc, log, colors, tx - 0.22f * s, ty, tz - 0.22f * s, tx + 0.22f * s, ty + 1.55f * s, tz + 0.22f * s, light, overlay, atlas)
-                drawBlockVoxel(pose, vc, leaves, colors, tx - 0.78f * s, ty + 1.32f * s, tz - 0.78f * s, tx + 0.78f * s, ty + 1.95f * s, tz + 0.78f * s, light, overlay, atlas)
-                drawBlockVoxel(pose, vc, leaves, colors, tx - 0.46f * s, ty + 1.88f * s, tz - 0.46f * s, tx + 0.46f * s, ty + 2.25f * s, tz + 0.46f * s, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, log, colors, tx - 0.22f * s, ty, tz - 0.22f * s, tx + 0.22f * s, ty + 1.55f * s, tz + 0.22f * s, light, overlay, atlas, skipFaces = setOf(Direction.DOWN))
+                drawBlockVoxel(pose, solidVc, leaves, colors, tx - 0.78f * s, ty + 1.32f * s, tz - 0.78f * s, tx + 0.78f * s, ty + 1.94f * s, tz + 0.78f * s, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, leaves, colors, tx - 0.46f * s, ty + 1.94f * s, tz - 0.46f * s, tx + 0.46f * s, ty + 2.28f * s, tz + 0.46f * s, light, overlay, atlas, skipFaces = setOf(Direction.DOWN))
                 // Hanging jungle vines & dense undergrowth fern/grass
                 val vineSprite = atlas.apply(VINE_LOC)
-                drawCrossSprite(pose, vc, vineSprite, colors.foliageRgb, tx + 0.56f * s, ty + 0.45f * s, tz + 0.42f * s, 0.24f * s, 0.90f * s, light, overlay)
-                drawCrossSprite(pose, vc, vineSprite, colors.foliageRgb, tx - 0.52f * s, ty + 0.55f * s, tz + 0.46f * s, 0.24f * s, 0.80f * s, light, overlay)
-                drawCrossSprite(pose, vc, atlas.apply(SHORT_GRASS_LOC), colors.grassRgb, 0.55f * s, 1.00f * s, -0.65f * s, 0.36f * s, 0.62f * s, light, overlay)
+                drawCrossSprite(pose, spriteVc, vineSprite, colors.foliageRgb, tx + 0.56f * s, ty + 0.45f * s, tz + 0.42f * s, 0.24f * s, 0.90f * s, light, overlay)
+                drawCrossSprite(pose, spriteVc, vineSprite, colors.foliageRgb, tx - 0.52f * s, ty + 0.55f * s, tz + 0.46f * s, 0.24f * s, 0.80f * s, light, overlay)
+                drawCrossSprite(pose, spriteVc, atlas.apply(SHORT_GRASS_LOC), colors.grassRgb, 0.55f * s, 1.00f * s, -0.65f * s, 0.36f * s, 0.62f * s, light, overlay)
             }
 
             BiomeVegetationPreset.FLOWER_MEADOW -> {
                 // Real Minecraft wildflowers & grass tufts (zero wool!)
                 val grassSprite = atlas.apply(SHORT_GRASS_LOC)
-                drawCrossSprite(pose, vc, grassSprite, colors.grassRgb, tx, ty, tz, 0.44f * s, 0.68f * s, light, overlay)
-                drawCrossSprite(pose, vc, atlas.apply(POPPY_LOC), 0xFFFFFF, tx + 0.26f * s, ty, tz - 0.16f * s, 0.34f * s, 0.66f * s, light, overlay)
-                drawCrossSprite(pose, vc, atlas.apply(DANDELION_LOC), 0xFFFFFF, 0.28f * s, 1.00f * s, -0.72f * s, 0.36f * s, 0.68f * s, light, overlay)
-                drawCrossSprite(pose, vc, atlas.apply(CORNFLOWER_LOC), 0xFFFFFF, -0.72f * s, 1.00f * s, 0.42f * s, 0.36f * s, 0.68f * s, light, overlay)
-                drawCrossSprite(pose, vc, atlas.apply(ALLIUM_LOC), 0xFFFFFF, -0.10f * s, 1.00f * s, 0.08f * s, 0.36f * s, 0.70f * s, light, overlay)
+                drawCrossSprite(pose, spriteVc, grassSprite, colors.grassRgb, tx, ty, tz, 0.44f * s, 0.68f * s, light, overlay)
+                drawCrossSprite(pose, spriteVc, atlas.apply(POPPY_LOC), 0xFFFFFF, tx + 0.26f * s, ty, tz - 0.16f * s, 0.34f * s, 0.66f * s, light, overlay)
+                drawCrossSprite(pose, spriteVc, atlas.apply(DANDELION_LOC), 0xFFFFFF, 0.28f * s, 1.00f * s, -0.72f * s, 0.36f * s, 0.68f * s, light, overlay)
+                drawCrossSprite(pose, spriteVc, atlas.apply(CORNFLOWER_LOC), 0xFFFFFF, -0.72f * s, 1.00f * s, 0.42f * s, 0.36f * s, 0.68f * s, light, overlay)
+                drawCrossSprite(pose, spriteVc, atlas.apply(ALLIUM_LOC), 0xFFFFFF, -0.10f * s, 1.00f * s, 0.08f * s, 0.36f * s, 0.70f * s, light, overlay)
             }
 
             BiomeVegetationPreset.MUSHROOM_ISLAND -> {
                 val stem = Blocks.MUSHROOM_STEM.defaultBlockState()
                 val redCap = Blocks.RED_MUSHROOM_BLOCK.defaultBlockState()
                 val brownCap = Blocks.BROWN_MUSHROOM_BLOCK.defaultBlockState()
-                drawBlockVoxel(pose, vc, stem, colors, tx - 0.20f * s, ty, tz - 0.20f * s, tx + 0.20f * s, ty + 1.08f * s, tz + 0.20f * s, light, overlay, atlas)
-                drawBlockVoxel(pose, vc, redCap, colors, tx - 0.65f * s, ty + 0.95f * s, tz - 0.65f * s, tx + 0.65f * s, ty + 1.65f * s, tz + 0.65f * s, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, stem, colors, tx - 0.20f * s, ty, tz - 0.20f * s, tx + 0.20f * s, ty + 0.95f * s, tz + 0.20f * s, light, overlay, atlas, skipFaces = setOf(Direction.DOWN, Direction.UP))
+                drawBlockVoxel(pose, solidVc, redCap, colors, tx - 0.65f * s, ty + 0.95f * s, tz - 0.65f * s, tx + 0.65f * s, ty + 1.65f * s, tz + 0.65f * s, light, overlay, atlas)
                 // Small companion brown mushroom
-                drawBlockVoxel(pose, vc, stem, colors, 0.08f * s, 1.0f * s, -0.78f * s, 0.28f * s, 1.45f * s, -0.58f * s, light, overlay, atlas)
-                drawBlockVoxel(pose, vc, brownCap, colors, -0.10f * s, 1.42f * s, -0.96f * s, 0.46f * s, 1.68f * s, -0.40f * s, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, stem, colors, 0.08f * s, 1.0f * s, -0.78f * s, 0.28f * s, 1.42f * s, -0.58f * s, light, overlay, atlas, skipFaces = setOf(Direction.DOWN, Direction.UP))
+                drawBlockVoxel(pose, solidVc, brownCap, colors, -0.10f * s, 1.42f * s, -0.96f * s, 0.46f * s, 1.68f * s, -0.40f * s, light, overlay, atlas)
             }
 
             BiomeVegetationPreset.AMETHYST_CRYSTALS -> {
                 val crystal = Blocks.AMETHYST_BLOCK.defaultBlockState()
                 val mainSize = 0.62f * s
                 val sideSize = 0.44f * s
-                drawBlockVoxel(pose, vc, crystal, colors, tx - mainSize * 0.5f, ty, tz - mainSize * 0.5f, tx + mainSize * 0.5f, ty + mainSize, tz + mainSize * 0.5f, LightTexture.FULL_BRIGHT, overlay, atlas)
-                drawBlockVoxel(pose, vc, crystal, colors, -0.80f * s, 1.0f * s, 0.25f * s, -0.80f * s + sideSize, 1.0f * s + sideSize, 0.25f * s + sideSize, LightTexture.FULL_BRIGHT, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, crystal, colors, tx - mainSize * 0.5f, ty, tz - mainSize * 0.5f, tx + mainSize * 0.5f, ty + mainSize, tz + mainSize * 0.5f, LightTexture.FULL_BRIGHT, overlay, atlas, skipFaces = setOf(Direction.DOWN))
+                drawBlockVoxel(pose, solidVc, crystal, colors, -0.80f * s, 1.0f * s, 0.25f * s, -0.80f * s + sideSize, 1.0f * s + sideSize, 0.25f * s + sideSize, LightTexture.FULL_BRIGHT, overlay, atlas, skipFaces = setOf(Direction.DOWN))
                 // Crossed amethyst cluster sprite atop the base crystal cube
                 val clusterSprite = atlas.apply(AMETHYST_CLUSTER_LOC)
-                drawCrossSprite(pose, vc, clusterSprite, 0xFFFFFF, tx, ty + mainSize, tz, 0.38f * s, 0.72f * s, LightTexture.FULL_BRIGHT, overlay)
+                drawCrossSprite(pose, spriteVc, clusterSprite, 0xFFFFFF, tx, ty + mainSize, tz, 0.38f * s, 0.72f * s, LightTexture.FULL_BRIGHT, overlay)
             }
 
             BiomeVegetationPreset.BAMBOO -> {
                 val bamboo = Blocks.BAMBOO_BLOCK.defaultBlockState()
                 val leaves = Blocks.OAK_LEAVES.defaultBlockState()
-                drawBlockVoxel(pose, vc, bamboo, colors, tx - 0.14f * s, ty, tz - 0.14f * s, tx + 0.14f * s, ty + 1.95f * s, tz + 0.14f * s, light, overlay, atlas)
-                drawBlockVoxel(pose, vc, bamboo, colors, tx + 0.28f * s, ty, tz + 0.12f * s, tx + 0.50f * s, ty + 1.45f * s, tz + 0.34f * s, light, overlay, atlas)
-                drawBlockVoxel(pose, vc, leaves, colors, tx - 0.38f * s, ty + 1.60f * s, tz - 0.38f * s, tx + 0.38f * s, ty + 2.02f * s, tz + 0.38f * s, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, bamboo, colors, tx - 0.14f * s, ty, tz - 0.14f * s, tx + 0.14f * s, ty + 1.95f * s, tz + 0.14f * s, light, overlay, atlas, skipFaces = setOf(Direction.DOWN))
+                drawBlockVoxel(pose, solidVc, bamboo, colors, tx + 0.28f * s, ty, tz + 0.12f * s, tx + 0.50f * s, ty + 1.45f * s, tz + 0.34f * s, light, overlay, atlas, skipFaces = setOf(Direction.DOWN))
+                drawBlockVoxel(pose, solidVc, leaves, colors, tx - 0.38f * s, ty + 1.60f * s, tz - 0.38f * s, tx + 0.38f * s, ty + 2.02f * s, tz + 0.38f * s, light, overlay, atlas)
             }
 
             BiomeVegetationPreset.SWAMP_REEDS -> {
                 val log = Blocks.DARK_OAK_LOG.defaultBlockState()
                 val leaves = Blocks.OAK_LEAVES.defaultBlockState()
-                drawBlockVoxel(pose, vc, log, colors, tx - 0.18f * s, ty, tz - 0.18f * s, tx + 0.18f * s, ty + 1.05f * s, tz + 0.18f * s, light, overlay, atlas)
-                drawBlockVoxel(pose, vc, leaves, colors, tx - 0.68f * s, ty + 0.80f * s, tz - 0.68f * s, tx + 0.68f * s, ty + 1.48f * s, tz + 0.68f * s, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, log, colors, tx - 0.18f * s, ty, tz - 0.18f * s, tx + 0.18f * s, ty + 1.05f * s, tz + 0.18f * s, light, overlay, atlas, skipFaces = setOf(Direction.DOWN))
+                drawBlockVoxel(pose, solidVc, leaves, colors, tx - 0.68f * s, ty + 0.80f * s, tz - 0.68f * s, tx + 0.68f * s, ty + 1.48f * s, tz + 0.68f * s, light, overlay, atlas)
                 val vineSprite = atlas.apply(VINE_LOC)
-                drawCrossSprite(pose, vc, vineSprite, colors.foliageRgb, tx + 0.52f * s, ty + 0.20f * s, tz + 0.38f * s, 0.22f * s, 0.65f * s, light, overlay)
+                drawCrossSprite(pose, spriteVc, vineSprite, colors.foliageRgb, tx + 0.52f * s, ty + 0.20f * s, tz + 0.38f * s, 0.22f * s, 0.65f * s, light, overlay)
             }
 
             BiomeVegetationPreset.DESERT_CACTUS -> {
                 val cactus = Blocks.CACTUS.defaultBlockState()
-                drawBlockVoxel(pose, vc, cactus, colors, tx - 0.24f * s, ty, tz - 0.24f * s, tx + 0.24f * s, ty + 1.68f * s, tz + 0.24f * s, light, overlay, atlas)
-                drawBlockVoxel(pose, vc, cactus, colors, tx + 0.24f * s, ty + 0.72f * s, tz - 0.18f * s, tx + 0.58f * s, ty + 1.38f * s, tz + 0.18f * s, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, cactus, colors, tx - 0.24f * s, ty, tz - 0.24f * s, tx + 0.24f * s, ty + 1.68f * s, tz + 0.24f * s, light, overlay, atlas, skipFaces = setOf(Direction.DOWN))
+                drawBlockVoxel(pose, solidVc, cactus, colors, tx + 0.24f * s, ty + 0.72f * s, tz - 0.18f * s, tx + 0.58f * s, ty + 1.38f * s, tz + 0.18f * s, light, overlay, atlas, skipFaces = setOf(Direction.WEST))
                 // Dry desert dead bush accent
-                drawCrossSprite(pose, vc, atlas.apply(DEAD_BUSH_LOC), 0xFFFFFF, 0.42f * s, 1.00f * s, -0.62f * s, 0.36f * s, 0.62f * s, light, overlay)
+                drawCrossSprite(pose, spriteVc, atlas.apply(DEAD_BUSH_LOC), 0xFFFFFF, 0.42f * s, 1.00f * s, -0.62f * s, 0.36f * s, 0.62f * s, light, overlay)
             }
 
             BiomeVegetationPreset.CRIMSON_FUNGUS -> {
                 val stem = Blocks.CRIMSON_STEM.defaultBlockState()
                 val cap = Blocks.NETHER_WART_BLOCK.defaultBlockState()
                 val shroom = Blocks.SHROOMLIGHT.defaultBlockState()
-                drawBlockVoxel(pose, vc, stem, colors, tx - 0.20f * s, ty, tz - 0.20f * s, tx + 0.20f * s, ty + 1.15f * s, tz + 0.20f * s, light, overlay, atlas)
-                drawBlockVoxel(pose, vc, cap, colors, tx - 0.68f * s, ty + 1.02f * s, tz - 0.68f * s, tx + 0.68f * s, ty + 1.72f * s, tz + 0.68f * s, light, overlay, atlas)
-                drawBlockVoxel(pose, vc, shroom, colors, tx + 0.22f * s, ty + 0.78f * s, tz + 0.18f * s, tx + 0.52f * s, ty + 1.05f * s, tz + 0.48f * s, LightTexture.FULL_BRIGHT, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, stem, colors, tx - 0.20f * s, ty, tz - 0.20f * s, tx + 0.20f * s, ty + 1.02f * s, tz + 0.20f * s, light, overlay, atlas, skipFaces = setOf(Direction.DOWN, Direction.UP))
+                drawBlockVoxel(pose, solidVc, cap, colors, tx - 0.68f * s, ty + 1.02f * s, tz - 0.68f * s, tx + 0.68f * s, ty + 1.72f * s, tz + 0.68f * s, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, shroom, colors, tx + 0.22f * s, ty + 0.74f * s, tz + 0.18f * s, tx + 0.52f * s, ty + 1.02f * s, tz + 0.48f * s, LightTexture.FULL_BRIGHT, overlay, atlas, skipFaces = setOf(Direction.UP))
             }
 
             BiomeVegetationPreset.WARPED_FUNGUS -> {
                 val stem = Blocks.WARPED_STEM.defaultBlockState()
                 val cap = Blocks.WARPED_WART_BLOCK.defaultBlockState()
                 val shroom = Blocks.SHROOMLIGHT.defaultBlockState()
-                drawBlockVoxel(pose, vc, stem, colors, tx - 0.20f * s, ty, tz - 0.20f * s, tx + 0.20f * s, ty + 1.15f * s, tz + 0.20f * s, light, overlay, atlas)
-                drawBlockVoxel(pose, vc, cap, colors, tx - 0.68f * s, ty + 1.02f * s, tz - 0.68f * s, tx + 0.68f * s, ty + 1.72f * s, tz + 0.68f * s, light, overlay, atlas)
-                drawBlockVoxel(pose, vc, shroom, colors, tx - 0.50f * s, ty + 0.78f * s, tz + 0.18f * s, tx - 0.20f * s, ty + 1.05f * s, tz + 0.48f * s, LightTexture.FULL_BRIGHT, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, stem, colors, tx - 0.20f * s, ty, tz - 0.20f * s, tx + 0.20f * s, ty + 1.02f * s, tz + 0.20f * s, light, overlay, atlas, skipFaces = setOf(Direction.DOWN, Direction.UP))
+                drawBlockVoxel(pose, solidVc, cap, colors, tx - 0.68f * s, ty + 1.02f * s, tz - 0.68f * s, tx + 0.68f * s, ty + 1.72f * s, tz + 0.68f * s, light, overlay, atlas)
+                drawBlockVoxel(pose, solidVc, shroom, colors, tx - 0.50f * s, ty + 0.74f * s, tz + 0.18f * s, tx - 0.20f * s, ty + 1.02f * s, tz + 0.48f * s, LightTexture.FULL_BRIGHT, overlay, atlas, skipFaces = setOf(Direction.UP, Direction.EAST))
             }
         }
     }
@@ -1020,6 +1069,7 @@ object BiomeSpiritRenderer {
         light: Int,
         overlay: Int,
         atlas: java.util.function.Function<ResourceLocation, TextureAtlasSprite>,
+        skipFaces: Set<Direction> = emptySet(),
     ) {
         val mc = Minecraft.getInstance()
         val model = mc.blockRenderer.getBlockModel(state)
@@ -1037,6 +1087,7 @@ object BiomeSpiritRenderer {
             state.block == Blocks.MANGROVE_LEAVES
 
         for (dir in Direction.entries) {
+            if (dir in skipFaces) continue
             rand.setSeed(42L)
             val quads = model.getQuads(state, dir, rand).ifEmpty {
                 rand.setSeed(42L)

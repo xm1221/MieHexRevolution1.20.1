@@ -310,18 +310,37 @@ class IdeaRealmUnitTest {
         assertTrue(singleBp.isSingleBiome)
         assertEquals(singleBp, RealmBlueprint.fromTag(singleBp.toTag()))
 
+        val customTwo = custom.copy(
+            skyColor = 0x44CCFF,
+            topBlockId = ResourceLocation("minecraft", "snow_block"),
+        )
         val multiBp = singleBp
             .withChannel(NoiseChannel.TEMPERATURE, NoiseMap.create(99L, -1.0, 1.0))
-            .withClimateBiome(custom, 0.2, 0.7, 0.5)
+            .withClimateBiome(customTwo, 0.2, 0.7, 0.5)
             .withClimateBiome(existing, 0.9, -0.8, 0.3)
         assertFalse(multiBp.isSingleBiome)
-        // Promoting the initial single-biome entry keeps all 3 sealed biomes instead of overwriting #1
+        // Promoting the initial single-biome entry keeps all 3 distinct sealed biomes instead of overwriting #1
         assertEquals(3, multiBp.biomes.size)
         assertTrue(multiBp.biomes.all { it.climateAnchor != null })
+        assertTrue(multiBp.hasBiome(custom))
+        assertTrue(multiBp.hasBiome(existing))
         assertNotEquals(singleBp.cacheKey(), multiBp.cacheKey())
         assertEquals(multiBp, RealmBlueprint.fromTag(multiBp.toTag()))
 
-        // withAutoAddedBiome promotes first single biome and preserves both spirits
+        // Duplicate spirits are deduplicated: withClimateBiome updates anchor in place; withAutoAddedBiome is a no-op
+        val updatedAnchorBp = multiBp.withClimateBiome(existing, -0.7, 0.5, 0.2)
+        assertEquals(3, updatedAnchorBp.biomes.size)
+        assertEquals(Triple(-0.7, 0.5, 0.2), updatedAnchorBp.biomes[2].climateAnchor)
+        val existingDuplicate = BiomeSpiritSpec(
+            mode = BiomeSpiritMode.EXISTING,
+            existingBiomeId = ResourceLocation("minecraft", "badlands"),
+            skyColor = 0x112233,
+        )
+        assertTrue(multiBp.hasBiome(existingDuplicate))
+        assertEquals(multiBp, multiBp.withAutoAddedBiome(existingDuplicate))
+        assertEquals(multiBp, multiBp.withAutoAddedBiome(custom))
+
+        // withAutoAddedBiome promotes first single biome and preserves both distinct spirits
         val autoBp = RealmBlueprint()
             .withAutoAddedBiome(custom)
             .withAutoAddedBiome(existing)
@@ -342,6 +361,23 @@ class IdeaRealmUnitTest {
         val voidMap = NoisePreviewTextureCache.renderBlueprintPixels(RealmBlueprint(), NoisePreviewTextureCache.BLUEPRINT_MAP_SIZE)
         assertEquals(96 * 96, voidMap.size)
         assertEquals(0xFF62E6B8.toInt(), voidMap[48 * 96 + 48], "Expected origin spawn pin core on void chunk chart")
+
+        // Full Keystone Preview map across all 3 layer modes + biome percentage breakdown
+        for (mode in NoisePreviewTextureCache.PreviewLayerMode.entries) {
+            val ksPixels = NoisePreviewTextureCache.renderKeystoneMapPixels(
+                bp = multiBp,
+                builtRadius = 0,
+                targetRadius = 2,
+                layerMode = mode,
+                size = NoisePreviewTextureCache.KEYSTONE_MAP_SIZE,
+            )
+            assertEquals(160 * 160, ksPixels.size)
+            assertTrue(ksPixels.toSet().size >= 8, "Expected rich colors for keystone preview mode $mode")
+        }
+        val breakdown = NoisePreviewTextureCache.computeBiomeBreakdown(multiBp, builtRadius = 0, targetRadius = 2)
+        assertTrue(breakdown.isNotEmpty())
+        val pctSum = breakdown.sumOf { it.second.toDouble() }
+        assertEquals(100.0, pctSum, 0.5)
     }
 
     @Test
@@ -410,7 +446,7 @@ class IdeaRealmUnitTest {
         assertEquals(9 * 4, voidReq.materials[ResourceLocation("minecraft", "amethyst_block")])
         assertEquals(380, voidReq.incubationTicks)
 
-        // Custom valuable blocks always pay at least 1 share even when deltaChunks < biome count (anti-smuggling)
+        // Actual-chunk biome sampling: unhit biome costs nothing; any hit custom biome pays >= 1 full chunk share (anti-smuggling)
         val diamondSpirit = BiomeSpiritSpec(
             mode = BiomeSpiritMode.CUSTOM,
             topBlockId = ResourceLocation("minecraft", "diamond_block"),
@@ -420,12 +456,40 @@ class IdeaRealmUnitTest {
             mode = BiomeSpiritMode.EXISTING,
             existingBiomeId = ResourceLocation("minecraft", "plains"),
         )
-        val bp = RealmBlueprint()
+        val baseBp = RealmBlueprint()
             .withChannel(NoiseChannel.HEIGHT, NoiseMap.create(1L, 48.0, 96.0))
             .withClimateBiome(plainsSpirit, 0.0, 0.0, 0.0)
             .withClimateBiome(diamondSpirit, 0.8, 0.2, 0.5)
+
+        // Unbound climate channels evaluate to (0, 0, 0), so chunk (0, 0) only hits Plains -> Diamond is not charged
+        val plainsOnlyReq = RealmKeystoneCost.compute(
+            blueprint = baseBp,
+            builtRadius = -1,
+            targetRadius = 0,
+            topBlocksPerChunk = 64,
+            underBlocksPerChunk = 128,
+            baseStonePerChunk = 128,
+            mediaDustPerChunk = 80,
+            baseIncubationTicks = 200,
+            incubationTicksPerChunk = 20,
+        )
+        assertEquals(1, plainsOnlyReq.deltaChunks)
+        assertEquals(64, plainsOnlyReq.materials[ResourceLocation("minecraft", "grass_block")])
+        assertEquals(128, plainsOnlyReq.materials[ResourceLocation("minecraft", "dirt")])
+        assertNull(plainsOnlyReq.materials[ResourceLocation("minecraft", "diamond_block")])
+        assertNull(plainsOnlyReq.materials[ResourceLocation("minecraft", "gold_block")])
+        assertEquals(128, plainsOnlyReq.materials[ResourceLocation("minecraft", "stone")])
+
+        // Stamp a hot spot at (4, 4) inside chunk (0, 0) so 1 of 4 sub-chunk samples hits Diamond -> anti-smuggling charges >= 1 full share
+        val partialHitBp = baseBp
+            .withChannel(
+                NoiseChannel.TEMPERATURE,
+                NoiseMap.create(1L, 0.0, 0.0).withStamp(4.0, 4.0, 6.0, 0.9, isAdd = false),
+            )
+            .withChannel(NoiseChannel.HUMIDITY, NoiseMap.create(2L, 0.2, 0.2))
+            .withChannel(NoiseChannel.CONTINENTS, NoiseMap.create(3L, 0.5, 0.5))
         val singleChunkReq = RealmKeystoneCost.compute(
-            blueprint = bp,
+            blueprint = partialHitBp,
             builtRadius = -1,
             targetRadius = 0,
             topBlocksPerChunk = 64,
@@ -438,7 +502,34 @@ class IdeaRealmUnitTest {
         assertEquals(1, singleChunkReq.deltaChunks)
         assertEquals(64, singleChunkReq.materials[ResourceLocation("minecraft", "diamond_block")])
         assertEquals(128, singleChunkReq.materials[ResourceLocation("minecraft", "gold_block")])
+        assertEquals(48, singleChunkReq.materials[ResourceLocation("minecraft", "grass_block")])
+        assertEquals(96, singleChunkReq.materials[ResourceLocation("minecraft", "dirt")])
         assertEquals(128, singleChunkReq.materials[ResourceLocation("minecraft", "stone")])
+
+        // Expanding radius 0 -> 1 samples strictly the 8 outer ring chunks, not inner (0, 0)
+        val innerHotOnlyBp = baseBp
+            .withChannel(
+                NoiseChannel.TEMPERATURE,
+                NoiseMap.create(1L, 0.0, 0.0).withStamp(8.0, 8.0, 8.0, 0.9, isAdd = false),
+            )
+            .withChannel(NoiseChannel.HUMIDITY, NoiseMap.create(2L, 0.2, 0.2))
+            .withChannel(NoiseChannel.CONTINENTS, NoiseMap.create(3L, 0.5, 0.5))
+        val expandRingReq = RealmKeystoneCost.compute(
+            blueprint = innerHotOnlyBp,
+            builtRadius = 0,
+            targetRadius = 1,
+            topBlocksPerChunk = 64,
+            underBlocksPerChunk = 128,
+            baseStonePerChunk = 128,
+            mediaDustPerChunk = 80,
+            baseIncubationTicks = 200,
+            incubationTicksPerChunk = 20,
+        )
+        assertEquals(8, expandRingReq.deltaChunks)
+        assertEquals(8 * 64, expandRingReq.materials[ResourceLocation("minecraft", "grass_block")])
+        assertEquals(8 * 128, expandRingReq.materials[ResourceLocation("minecraft", "dirt")])
+        assertNull(expandRingReq.materials[ResourceLocation("minecraft", "diamond_block")])
+        assertNull(expandRingReq.materials[ResourceLocation("minecraft", "gold_block")])
 
         // Survival substitutes allowed only on base strata, never on valuable custom blocks
         assertTrue(RealmKeystoneCost.matchesRequirement(ResourceLocation("minecraft", "grass_block"), ResourceLocation("minecraft", "dirt")))
