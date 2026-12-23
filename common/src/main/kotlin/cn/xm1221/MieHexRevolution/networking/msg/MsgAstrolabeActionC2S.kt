@@ -1,0 +1,37 @@
+package cn.xm1221.MieHexRevolution.networking.msg
+
+import net.minecraft.core.BlockPos
+import net.minecraft.network.FriendlyByteBuf
+
+/**
+ * C2S control action dispatched from the Realm Astrolabe GUI screen.
+ */
+data class MsgAstrolabeActionC2S(
+    val pos: BlockPos,
+    val action: Action,
+    val intArg: Int = 0,
+) : Miehex_revolutionMessageC2S {
+
+    enum class Action {
+        SET_RADIUS,
+        SET_SEA_LEVEL,
+        SET_SKY_PRESET,
+        TRIGGER_GENESIS,
+    }
+
+    companion object : Miehex_revolutionMessageCompanion<MsgAstrolabeActionC2S> {
+        override val type = MsgAstrolabeActionC2S::class.java
+
+        override fun decode(buf: FriendlyByteBuf) = MsgAstrolabeActionC2S(
+            pos = buf.readBlockPos(),
+            action = buf.readEnum(Action::class.java),
+            intArg = buf.readVarInt(),
+        )
+
+        override fun MsgAstrolabeActionC2S.encode(buf: FriendlyByteBuf) {
+            buf.writeBlockPos(pos)
+            buf.writeEnum(action)
+            buf.writeVarInt(intArg)
+        }
+    }
+}

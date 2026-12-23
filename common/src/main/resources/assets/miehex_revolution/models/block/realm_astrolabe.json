@@ -1,0 +1,107 @@
+{
+  "parent": "minecraft:block/block",
+  "credit": "MieHexRevolution Realm Astrolabe (zero-overlap UV-mapped)",
+  "ambientocclusion": true,
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "top": "miehex_revolution:block/realm_astrolabe_top",
+    "side": "miehex_revolution:block/realm_astrolabe_side",
+    "bottom": "miehex_revolution:block/realm_astrolabe_bottom",
+    "particle": "miehex_revolution:block/realm_astrolabe_side"
+  },
+  "elements": [
+    {
+      "name": "base_plinth",
+      "from": [0, 0, 0],
+      "to": [16, 4, 16],
+      "faces": {
+        "north": {"uv": [0, 12, 16, 16], "texture": "#side", "cullface": "north"},
+        "east":  {"uv": [0, 12, 16, 16], "texture": "#side", "cullface": "east"},
+        "south": {"uv": [0, 12, 16, 16], "texture": "#side", "cullface": "south"},
+        "west":  {"uv": [0, 12, 16, 16], "texture": "#side", "cullface": "west"},
+        "up":    {"uv": [0, 0, 16, 16], "texture": "#bottom"},
+        "down":  {"uv": [0, 0, 16, 16], "texture": "#bottom", "cullface": "down"}
+      }
+    },
+    {
+      "name": "central_pedestal",
+      "from": [3, 4, 3],
+      "to": [13, 11, 13],
+      "faces": {
+        "north": {"uv": [3, 5, 13, 12], "texture": "#side"},
+        "east":  {"uv": [3, 5, 13, 12], "texture": "#side"},
+        "south": {"uv": [3, 5, 13, 12], "texture": "#side"},
+        "west":  {"uv": [3, 5, 13, 12], "texture": "#side"}
+      }
+    },
+    {
+      "name": "leg_nw",
+      "from": [1, 4, 1],
+      "to": [3, 11, 3],
+      "faces": {
+        "north": {"uv": [1, 5, 3, 12], "texture": "#side"},
+        "east":  {"uv": [1, 5, 3, 12], "texture": "#side"},
+        "south": {"uv": [1, 5, 3, 12], "texture": "#side"},
+        "west":  {"uv": [1, 5, 3, 12], "texture": "#side"}
+      }
+    },
+    {
+      "name": "leg_ne",
+      "from": [13, 4, 1],
+      "to": [15, 11, 3],
+      "faces": {
+        "north": {"uv": [13, 5, 15, 12], "texture": "#side"},
+        "east":  {"uv": [13, 5, 15, 12], "texture": "#side"},
+        "south": {"uv": [13, 5, 15, 12], "texture": "#side"},
+        "west":  {"uv": [13, 5, 15, 12], "texture": "#side"}
+      }
+    },
+    {
+      "name": "leg_sw",
+      "from": [1, 4, 13],
+      "to": [3, 11, 15],
+      "faces": {
+        "north": {"uv": [1, 5, 3, 12], "texture": "#side"},
+        "east":  {"uv": [1, 5, 3, 12], "texture": "#side"},
+        "south": {"uv": [1, 5, 3, 12], "texture": "#side"},
+        "west":  {"uv": [1, 5, 3, 12], "texture": "#side"}
+      }
+    },
+    {
+      "name": "leg_se",
+      "from": [13, 4, 13],
+      "to": [15, 11, 15],
+      "faces": {
+        "north": {"uv": [13, 5, 15, 12], "texture": "#side"},
+        "east":  {"uv": [13, 5, 15, 12], "texture": "#side"},
+        "south": {"uv": [13, 5, 15, 12], "texture": "#side"},
+        "west":  {"uv": [13, 5, 15, 12], "texture": "#side"}
+      }
+    },
+    {
+      "name": "crown_dish",
+      "from": [1, 11, 1],
+      "to": [15, 15, 15],
+      "faces": {
+        "north": {"uv": [1, 1, 15, 5], "texture": "#side"},
+        "east":  {"uv": [1, 1, 15, 5], "texture": "#side"},
+        "south": {"uv": [1, 1, 15, 5], "texture": "#side"},
+        "west":  {"uv": [1, 1, 15, 5], "texture": "#side"},
+        "up":    {"uv": [1, 1, 15, 15], "texture": "#top"},
+        "down":  {"uv": [1, 1, 15, 15], "texture": "#bottom"}
+      }
+    },
+    {
+      "name": "crystal_focus",
+      "from": [4, 15, 4],
+      "to": [12, 16, 12],
+      "faces": {
+        "north": {"uv": [4, 0, 12, 1], "texture": "#side"},
+        "east":  {"uv": [4, 0, 12, 1], "texture": "#side"},
+        "south": {"uv": [4, 0, 12, 1], "texture": "#side"},
+        "west":  {"uv": [4, 0, 12, 1], "texture": "#side"},
+        "up":    {"uv": [4, 4, 12, 12], "texture": "#top"}
+      }
+    }
+  ]
+}

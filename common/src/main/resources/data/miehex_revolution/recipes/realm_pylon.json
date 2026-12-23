@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "GAG",
+    " S ",
+    "PSP"
+  ],
+  "key": {
+    "G": { "item": "minecraft:gold_nugget" },
+    "A": { "item": "minecraft:amethyst_shard" },
+    "S": { "item": "hexcasting:slate_block" },
+    "P": { "item": "minecraft:polished_deepslate" }
+  },
+  "result": {
+    "item": "miehex_revolution:realm_pylon",
+    "count": 2
+  }
+}

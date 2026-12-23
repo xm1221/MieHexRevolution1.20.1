@@ -1,5 +1,6 @@
 package cn.xm1221.MieHexRevolution.ideawork.noise
 
+import cn.xm1221.MieHexRevolution.Miehex_revolution
 import cn.xm1221.MieHexRevolution.ideawork.RealmPalette
 import cn.xm1221.MieHexRevolution.item.BiomeSpiritSpec
 import com.mojang.serialization.Codec
@@ -10,6 +11,8 @@ import net.minecraft.nbt.Tag
 import net.minecraft.resources.ResourceLocation
 import java.util.EnumMap
 import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Explicit atmosphere / sky & lighting preset selectable on a [RealmBlueprint].
@@ -103,12 +106,22 @@ data class RealmBlueprint(
     val enableCaves: Boolean = false,
     val skyPreset: RealmSkyPreset? = null,
     val biomes: List<SealedBiomeEntry> = emptyList(),
+    val customSkyRgb: Int? = null,
 ) {
     val heightMap: NoiseMap? get() = channels[NoiseChannel.HEIGHT]
 
     val isVoid: Boolean get() = voidMode || heightMap == null
 
     val isSingleBiome: Boolean get() = biomes.size == 1 && biomes[0].climateAnchor == null
+
+    val hasAnyClimateChannel: Boolean
+        get() = channels.containsKey(NoiseChannel.TEMPERATURE) ||
+            channels.containsKey(NoiseChannel.HUMIDITY) ||
+            channels.containsKey(NoiseChannel.CONTINENTS)
+
+    fun sampleClimateChannel(channel: NoiseChannel, wx: Double, wz: Double): Double =
+        channels[channel]?.sampleForChannel(wx, wz, channel)
+            ?: defaultClimateNoise(channel, wx, wz, heightMap?.seed ?: 0L)
 
     fun withChannel(channel: NoiseChannel, map: NoiseMap?): RealmBlueprint {
         val next = EnumMap<NoiseChannel, NoiseMap>(NoiseChannel::class.java)
@@ -126,6 +139,8 @@ data class RealmBlueprint(
     fun withSeaLevel(level: Int): RealmBlueprint = copy(seaLevel = level.coerceIn(-64, 319))
 
     fun withSkyPreset(preset: RealmSkyPreset?): RealmBlueprint = copy(skyPreset = preset)
+
+    fun withCustomSkyRgb(rgb: Int?): RealmBlueprint = copy(customSkyRgb = rgb?.let { it and 0xFFFFFF })
 
     fun hasBiome(spirit: BiomeSpiritSpec): Boolean = indexOfBiome(spirit) >= 0
 
@@ -175,9 +190,9 @@ data class RealmBlueprint(
     fun sampleBiomeIndexAt(wx: Double, wz: Double): Int {
         if (biomes.isEmpty()) return -1
         if (biomes.size == 1 || biomes[0].climateAnchor == null) return 0
-        val t = channels[NoiseChannel.TEMPERATURE]?.sampleForChannel(wx, wz, NoiseChannel.TEMPERATURE) ?: 0.0
-        val m = channels[NoiseChannel.HUMIDITY]?.sampleForChannel(wx, wz, NoiseChannel.HUMIDITY) ?: 0.0
-        val c = channels[NoiseChannel.CONTINENTS]?.sampleForChannel(wx, wz, NoiseChannel.CONTINENTS) ?: 0.0
+        val t = sampleClimateChannel(NoiseChannel.TEMPERATURE, wx, wz)
+        val m = sampleClimateChannel(NoiseChannel.HUMIDITY, wx, wz)
+        val c = sampleClimateChannel(NoiseChannel.CONTINENTS, wx, wz)
         return pickBiomeIndex(t, m, c)
     }
 
@@ -239,6 +254,7 @@ data class RealmBlueprint(
             .append(':').append(seaLevel)
             .append(':').append(enableCaves)
             .append(':').append(skyPreset?.key ?: "auto")
+            .append(':').append(customSkyRgb?.let { Integer.toHexString(it and 0xFFFFFF) } ?: "none")
         for (channel in NoiseChannel.entries) {
             val map = channels[channel]
             sb.append('#').append(channel.key).append('=')
@@ -255,6 +271,7 @@ data class RealmBlueprint(
         putInt(KEY_SEA, seaLevel)
         putBoolean(KEY_CAVES, enableCaves)
         skyPreset?.let { putString(KEY_SKY, it.key) }
+        customSkyRgb?.let { putInt(KEY_CUSTOM_SKY, it and 0xFFFFFF) }
         val chTag = CompoundTag()
         for ((channel, map) in channels) {
             chTag.put(channel.key, map.toTag())
@@ -273,6 +290,7 @@ data class RealmBlueprint(
         private const val KEY_SEA = "sea"
         private const val KEY_CAVES = "caves"
         private const val KEY_SKY = "sky"
+        private const val KEY_CUSTOM_SKY = "customSkyRgb"
         private const val KEY_CHANNELS = "channels"
         private const val KEY_BIOMES = "biomes"
 
@@ -284,17 +302,44 @@ data class RealmBlueprint(
             { bp -> bp.toTag() },
         )
 
+        fun defaultClimateNoise(channel: NoiseChannel, wx: Double, wz: Double, seed: Long = 0L): Double {
+            val salt = when (channel) {
+                NoiseChannel.TEMPERATURE -> 0x51A3L
+                NoiseChannel.HUMIDITY -> 0x9C2FL
+                NoiseChannel.CONTINENTS -> 0x37E1L
+                NoiseChannel.EROSION -> 0x7B19L
+                NoiseChannel.WEIRDNESS -> 0x2F4DL
+                NoiseChannel.HEIGHT -> 0x1337L
+            }
+            val mixed = seed xor (salt * 0x9E3779B97F4A7C15UL.toLong())
+            val p1 = ((mixed and 0xFFL).toDouble() / 255.0) * (2.0 * Math.PI)
+            val p2 = (((mixed ushr 8) and 0xFFL).toDouble() / 255.0) * (2.0 * Math.PI)
+            val p3 = (((mixed ushr 16) and 0xFFL).toDouble() / 255.0) * (2.0 * Math.PI)
+            val w1 = sin(wx * 0.031 + p1) * cos(wz * 0.029 + p2)
+            val w2 = sin((wx * 0.047 - wz * 0.043) + p3) * 0.55
+            val w3 = cos((wx * 0.019 + wz * 0.053) + p1 * 0.7) * 0.35
+            return ((w1 + w2 + w3) / 1.45).coerceIn(-1.0, 1.0)
+        }
+
         fun fromTag(tag: CompoundTag): RealmBlueprint? {
             val voidMode = tag.getBoolean(KEY_VOID)
             val seaLevel = if (tag.contains(KEY_SEA)) tag.getInt(KEY_SEA).coerceIn(-64, 319) else DEFAULT_SEA_LEVEL
             val enableCaves = tag.getBoolean(KEY_CAVES)
             val skyPreset = if (tag.contains(KEY_SKY)) RealmSkyPreset.fromKey(tag.getString(KEY_SKY)) else null
+            val customSkyRgb = if (tag.contains(KEY_CUSTOM_SKY)) tag.getInt(KEY_CUSTOM_SKY) and 0xFFFFFF else null
             val channels = EnumMap<NoiseChannel, NoiseMap>(NoiseChannel::class.java)
             if (tag.contains(KEY_CHANNELS, Tag.TAG_COMPOUND.toInt())) {
                 val chTag = tag.getCompound(KEY_CHANNELS)
                 for (channel in NoiseChannel.entries) {
                     if (chTag.contains(channel.key, Tag.TAG_COMPOUND.toInt())) {
-                        val parsed = NoiseMap.fromTag(chTag.getCompound(channel.key)) ?: return null
+                        val parsed = NoiseMap.fromTag(chTag.getCompound(channel.key))
+                        if (parsed == null) {
+                            Miehex_revolution.LOGGER.warn(
+                                "Skipping malformed NoiseMap channel '{}' while loading RealmBlueprint",
+                                channel.key,
+                            )
+                            continue
+                        }
                         channels[channel] = parsed.boundToChannel(channel)
                     }
                 }
@@ -313,6 +358,7 @@ data class RealmBlueprint(
                 enableCaves = enableCaves,
                 skyPreset = skyPreset,
                 biomes = biomes,
+                customSkyRgb = customSkyRgb,
             )
         }
     }

@@ -55,9 +55,32 @@ class HeightDeltaDensityFunction(
         KeyDispatchDataCodec.of(MapCodec.unit(this))
 }
 
+/**
+ * Deterministic fallback 2D climate density function used when multiple biomes are sealed
+ * into a [RealmBlueprint] without an explicit T/M/C [NoiseMap].
+ */
+class DefaultClimateDensityFunction(
+    val channel: NoiseChannel,
+    val seed: Long,
+) : DensityFunction.SimpleFunction {
+
+    override fun compute(ctx: DensityFunction.FunctionContext): Double =
+        RealmBlueprint.defaultClimateNoise(channel, ctx.blockX().toDouble(), ctx.blockZ().toDouble(), seed)
+
+    override fun minValue(): Double = -1.0
+
+    override fun maxValue(): Double = 1.0
+
+    override fun codec(): KeyDispatchDataCodec<out DensityFunction> =
+        KeyDispatchDataCodec.of(MapCodec.unit(this))
+}
+
 object NoiseMapDensityFunctions {
     fun cached2D(map: NoiseMap, channel: NoiseChannel): DensityFunction =
         DensityFunctions.flatCache(NoiseMap2DDensityFunction(map, channel))
+
+    fun defaultClimate2D(channel: NoiseChannel, seed: Long): DensityFunction =
+        DensityFunctions.flatCache(DefaultClimateDensityFunction(channel, seed))
 
     fun terrainDensity(cachedHeight: DensityFunction): DensityFunction =
         HeightDeltaDensityFunction(cachedHeight, 1.0 / 16.0, -64.0, 64.0)

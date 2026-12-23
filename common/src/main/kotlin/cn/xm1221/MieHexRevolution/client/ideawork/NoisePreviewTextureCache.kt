@@ -253,9 +253,6 @@ object NoisePreviewTextureCache {
         }
 
         val resolvedEntries = bp.biomes.map { it to colorResolver(it.spirit) }
-        val tMap = bp.channels[NoiseChannel.TEMPERATURE]
-        val mMap = bp.channels[NoiseChannel.HUMIDITY]
-        val cMap = bp.channels[NoiseChannel.CONTINENTS]
         val isDry = bp.seaLevel <= -64
 
         // Pre-sample height grid with 1 extra north row for authentic Minecraft map north-south slope shading.
@@ -279,12 +276,9 @@ object NoisePreviewTextureCache {
                 val hNorth = heights[py * size + px]
                 val dh = h - hNorth
 
-                val temp = tMap?.sampleForChannel(wx, wz, NoiseChannel.TEMPERATURE)
-                    ?: fallbackClimateNoise(wx, wz, 0x51A3L)
-                val hum = mMap?.sampleForChannel(wx, wz, NoiseChannel.HUMIDITY)
-                    ?: fallbackClimateNoise(wx, wz, 0x9C2FL)
-                val cont = cMap?.sampleForChannel(wx, wz, NoiseChannel.CONTINENTS)
-                    ?: fallbackClimateNoise(wx, wz, 0x37E1L)
+                val temp = bp.sampleClimateChannel(NoiseChannel.TEMPERATURE, wx, wz)
+                val hum = bp.sampleClimateChannel(NoiseChannel.HUMIDITY, wx, wz)
+                val cont = bp.sampleClimateChannel(NoiseChannel.CONTINENTS, wx, wz)
 
                 val matched = pickSealedBiome(resolvedEntries, temp, hum, cont)
                 val isUnderwater = !isDry && h < bp.seaLevel.toDouble()
@@ -310,7 +304,7 @@ object NoisePreviewTextureCache {
                         val surfaceArgb = (0xFF shl 24) or colors.surfaceRgb
                         applyVegetationSpeckle(surfaceArgb, entry.spirit, colors, blockX, blockZ)
                     } else {
-                        classifyOverworldMapColor(h, bp.seaLevel, isDry, temp, hum, blockX, blockZ)
+                        classifyVoidTerrainMapColor(h, bp.seaLevel, isDry)
                     }
 
                     // Minecraft Map-style directional slope brightness bands
@@ -396,9 +390,6 @@ object NoisePreviewTextureCache {
         }
 
         val resolvedEntries = bp.biomes.map { it to colorResolver(it.spirit) }
-        val tMap = bp.channels[NoiseChannel.TEMPERATURE]
-        val mMap = bp.channels[NoiseChannel.HUMIDITY]
-        val cMap = bp.channels[NoiseChannel.CONTINENTS]
         val isDry = bp.seaLevel <= -64
         val step = totalBlocks.toDouble() / size.toDouble()
 
@@ -428,13 +419,9 @@ object NoisePreviewTextureCache {
                 val blockX = floor(wx).toInt()
                 val h = heights[(py + 1) * size + px]
                 val dh = h - heights[py * size + px]
-                val hasExplicitClimate = bp.biomes.isNotEmpty()
-                val temp = tMap?.sampleForChannel(wx, wz, NoiseChannel.TEMPERATURE)
-                    ?: if (hasExplicitClimate) 0.0 else fallbackClimateNoise(wx, wz, 0x51A3L)
-                val hum = mMap?.sampleForChannel(wx, wz, NoiseChannel.HUMIDITY)
-                    ?: if (hasExplicitClimate) 0.0 else fallbackClimateNoise(wx, wz, 0x9C2FL)
-                val cont = cMap?.sampleForChannel(wx, wz, NoiseChannel.CONTINENTS)
-                    ?: if (hasExplicitClimate) 0.0 else fallbackClimateNoise(wx, wz, 0x37E1L)
+                val temp = bp.sampleClimateChannel(NoiseChannel.TEMPERATURE, wx, wz)
+                val hum = bp.sampleClimateChannel(NoiseChannel.HUMIDITY, wx, wz)
+                val cont = bp.sampleClimateChannel(NoiseChannel.CONTINENTS, wx, wz)
 
                 val biomeIdx = bp.pickBiomeIndex(temp, hum, cont)
                 biomeIndices[py * size + px] = biomeIdx
@@ -464,7 +451,7 @@ object NoisePreviewTextureCache {
                                 val surfaceArgb = (0xFF shl 24) or colors.surfaceRgb
                                 applyVegetationSpeckle(surfaceArgb, entry.spirit, colors, blockX, blockZ)
                             } else {
-                                classifyOverworldMapColor(h, bp.seaLevel, isDry, temp, hum, blockX, blockZ)
+                                classifyVoidTerrainMapColor(h, bp.seaLevel, isDry)
                             }
                             val shade = when {
                                 dh > 0.75 -> 1.07
@@ -515,7 +502,7 @@ object NoisePreviewTextureCache {
                             val zoneColor = (0xFF shl 24) or colors.surfaceRgb
                             if (isUnderwater) blendArgb(zoneColor, (0xFF shl 24) or colors.waterRgb, 0.55) else zoneColor
                         } else {
-                            classifyOverworldMapColor(h, bp.seaLevel, isDry, temp, hum, blockX, blockZ)
+                            if (isUnderwater) 0xFF232B4D.toInt() else 0xFF453D5E.toInt()
                         }
                         if (px > 0 && biomeIndices[py * size + (px - 1)] != biomeIdx) {
                             col = darkenArgb(col, 0.48)
@@ -630,9 +617,9 @@ object NoisePreviewTextureCache {
         }
         val total = hits.sum().coerceAtLeast(1)
         return biomes.indices
-            .filter { hits[it] > 0 }
-            .map { idx -> biomes[idx] to (hits[idx].toFloat() * 100f / total.toFloat()) }
-            .sortedByDescending { it.second }
+            .map { idx -> idx to (hits[idx].toFloat() * 100f / total.toFloat()) }
+            .sortedWith(compareByDescending<Pair<Int, Float>> { it.second }.thenBy { it.first })
+            .map { (idx, pct) -> biomes[idx] to pct }
     }
 
     private fun drawVoidChunkMapPixels(
@@ -835,36 +822,19 @@ object NoisePreviewTextureCache {
         return best
     }
 
-    private fun classifyOverworldMapColor(
+    private fun classifyVoidTerrainMapColor(
         h: Double,
         seaLevel: Int,
         isDry: Boolean,
-        temp: Double,
-        hum: Double,
-        bx: Int,
-        bz: Int,
     ): Int {
         val refLevel = if (isDry) 63 else seaLevel
-        if (h > refLevel + 52.0) return if (temp < 0.15) 0xFFF2F6FA.toInt() else 0xFF8E9BA8.toInt()
-        if (h > refLevel + 34.0) return 0xFF7E8791.toInt()
-        if (temp < -0.42) return 0xFFE6EEF6.toInt()
-        if (temp > 0.42 && hum < -0.15) return 0xFFE5CC82.toInt()
-
-        val canopyHash = hashBlock(bx shr 1, bz shr 1) and 0xFF
-        if (temp > 0.22 && hum > 0.22) {
-            return if (canopyHash < 48) 0xFF22845A.toInt() else 0xFF3CA36B.toInt()
+        return when {
+            h > refLevel + 52.0 -> 0xFFC8C4DC.toInt()
+            h > refLevel + 32.0 -> 0xFF9892B0.toInt()
+            h > refLevel + 10.0 -> 0xFF7B7494.toInt()
+            h > refLevel - 6.0 -> 0xFF66607C.toInt()
+            else -> 0xFF3A354E.toInt()
         }
-        if (hum > 0.10) {
-            return if (canopyHash < 40) 0xFF3E8E41.toInt() else 0xFF5FA84F.toInt()
-        }
-        return if (canopyHash < 14) 0xFF6A9E58.toInt() else 0xFF83B266.toInt()
-    }
-
-    private fun fallbackClimateNoise(wx: Double, wz: Double, seed: Long): Double {
-        // Lightweight deterministic smooth wave used only when T/M/C channels are unbound in preview
-        val a = sin(wx * 0.011 + (seed and 0xFF) * 0.17) * cos(wz * 0.011 - ((seed ushr 8) and 0xFF) * 0.13)
-        val b = sin((wx + wz) * 0.006 + 1.3) * 0.5
-        return ((a + b) * 0.65).coerceIn(-1.0, 1.0)
     }
 
     private fun hashBlock(x: Int, z: Int): Int {

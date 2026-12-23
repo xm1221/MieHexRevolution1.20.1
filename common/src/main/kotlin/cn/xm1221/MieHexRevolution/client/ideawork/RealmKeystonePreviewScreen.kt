@@ -4,7 +4,9 @@ import at.petrak.hexcasting.api.misc.MediaConstants
 import cn.xm1221.MieHexRevolution.block.keystone.KeystonePhase
 import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlockEntity
 import cn.xm1221.MieHexRevolution.client.ideawork.NoisePreviewTextureCache.PreviewLayerMode
+import cn.xm1221.MieHexRevolution.ideawork.keystone.RealmKeystoneCost
 import cn.xm1221.MieHexRevolution.ideawork.noise.FiniteChunkMath
+import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
 import cn.xm1221.MieHexRevolution.item.BiomeSpiritItem
 import com.mojang.blaze3d.systems.RenderSystem
@@ -40,6 +42,16 @@ class RealmKeystonePreviewScreen(
     private var draggingMap: Boolean = false
     private var lastMouseX: Double = 0.0
     private var lastMouseY: Double = 0.0
+
+    private var ledgerScroll: Int = 0
+    private var ledgerMaxScroll: Int = 0
+    private var draggingScrollbar: Boolean = false
+    private var scrollbarDragOffset: Int = 0
+    private var ledgerViewportTop: Int = 0
+    private var ledgerViewportBottom: Int = 0
+    private var ledgerScrollbarX: Int = 0
+    private var ledgerThumbY: Int = 0
+    private var ledgerThumbH: Int = 0
 
     private var panelX: Int = 0
     private var panelY: Int = 0
@@ -144,13 +156,85 @@ class RealmKeystonePreviewScreen(
         guiGraphics.fill(mapX + mapBoxSize - zw - 2, mapY + 2, mapX + mapBoxSize - 2, mapY + 13, 0xCC161322.toInt())
         guiGraphics.drawString(font, zoomLabel, mapX + mapBoxSize - zw + 1, mapY + 4, 0xE6D8FF, false)
 
-        // Bottom live coordinate/biome/height inspector bar under map
-        renderHoverBar(guiGraphics, bp, builtR, targetR, mouseX, mouseY, offsetX, offsetY, drawSize)
+        val hoveredWorldPos = computeHoveredWorldPos(mouseX, mouseY, offsetX, offsetY, drawSize, targetR)
+        val hoveredBiomeIdx = if (hoveredWorldPos != null && bp.biomes.isNotEmpty()) {
+            bp.sampleBiomeIndexAt(hoveredWorldPos.first.toDouble(), hoveredWorldPos.second.toDouble())
+                .takeIf { it in bp.biomes.indices } ?: 0
+        } else {
+            -1
+        }
 
-        // Right-hand info ledger
-        renderInfoLedger(guiGraphics, be, bp, req, builtR, targetR, phaseCol)
+        if (layerMode == PreviewLayerMode.BIOME_ZONES) {
+            renderBiomeZoneLegend(guiGraphics, bp, hoveredBiomeIdx)
+        }
+
+        // Bottom live coordinate/biome/height inspector bar under map
+        renderHoverBar(guiGraphics, bp, builtR, hoveredWorldPos, hoveredBiomeIdx)
+
+        // Right-hand scrollable info ledger
+        renderInfoLedger(guiGraphics, be, bp, req, builtR, targetR, phaseCol, hoveredBiomeIdx)
 
         super.render(guiGraphics, mouseX, mouseY, partialTick)
+    }
+
+    private fun computeHoveredWorldPos(
+        mouseX: Int,
+        mouseY: Int,
+        offsetX: Double,
+        offsetY: Double,
+        drawSize: Int,
+        targetR: Int,
+    ): Pair<Int, Int>? {
+        if (mouseX !in mapX until (mapX + mapBoxSize) || mouseY !in mapY until (mapY + mapBoxSize)) {
+            return null
+        }
+        val u = ((mouseX - (mapX + offsetX)) / drawSize.toDouble()).coerceIn(0.0, 0.9999)
+        val v = ((mouseY - (mapY + offsetY)) / drawSize.toDouble()).coerceIn(0.0, 0.9999)
+        val minBlock = -targetR * 16.0
+        val totalBlocks = (2 * targetR + 1) * 16.0
+        val wx = floor(minBlock + u * totalBlocks).toInt()
+        val wz = floor(minBlock + v * totalBlocks).toInt()
+        return wx to wz
+    }
+
+    private fun renderBiomeZoneLegend(guiGraphics: GuiGraphics, bp: RealmBlueprint, hoveredBiomeIdx: Int) {
+        val pillX = mapX + 3
+        val pillY = mapY + mapBoxSize - 15
+        if (hoveredBiomeIdx in bp.biomes.indices) {
+            val entry = bp.biomes[hoveredBiomeIdx]
+            val col = BiomeSpiritClientVisuals.resolveColors(entry.spirit).surfaceRgb
+            val name = BiomeSpiritItem.createStackFromSpec(entry.spirit).hoverName.string
+            val clipped = font.plainSubstrByWidth(name, mapBoxSize - 24)
+            val pillW = (16 + font.width(clipped)).coerceAtMost(mapBoxSize - 6)
+            guiGraphics.fill(pillX, pillY, pillX + pillW, pillY + 12, 0xFF3D345C.toInt())
+            guiGraphics.fill(pillX + 1, pillY + 1, pillX + pillW - 1, pillY + 11, 0xCC161322.toInt())
+            guiGraphics.fill(pillX + 3, pillY + 3, pillX + 9, pillY + 9, (0xFF shl 24) or col)
+            guiGraphics.drawString(font, clipped, pillX + 12, pillY + 2, 0xF2E8FF, false)
+            return
+        }
+
+        if (bp.biomes.isEmpty()) {
+            val label = Component.translatable("miehex_revolution.keystone.preview.default_biome").string
+            val clipped = font.plainSubstrByWidth(label, mapBoxSize - 14)
+            val pillW = (8 + font.width(clipped)).coerceAtMost(mapBoxSize - 6)
+            guiGraphics.fill(pillX, pillY, pillX + pillW, pillY + 12, 0xFF3D345C.toInt())
+            guiGraphics.fill(pillX + 1, pillY + 1, pillX + pillW - 1, pillY + 11, 0xCC161322.toInt())
+            guiGraphics.drawString(font, clipped, pillX + 4, pillY + 2, 0xB8B0CC, false)
+            return
+        }
+
+        val maxSwatches = bp.biomes.size.coerceAtMost(8)
+        val countText = if (bp.biomes.size > maxSwatches) "+${bp.biomes.size - maxSwatches}" else "${bp.biomes.size}"
+        val textW = font.width(countText)
+        val pillW = (6 + maxSwatches * 8 + textW + 4).coerceAtMost(mapBoxSize - 6)
+        guiGraphics.fill(pillX, pillY, pillX + pillW, pillY + 12, 0xFF3D345C.toInt())
+        guiGraphics.fill(pillX + 1, pillY + 1, pillX + pillW - 1, pillY + 11, 0xCC161322.toInt())
+        for (i in 0 until maxSwatches) {
+            val col = BiomeSpiritClientVisuals.resolveColors(bp.biomes[i].spirit).surfaceRgb
+            val sx = pillX + 3 + i * 8
+            guiGraphics.fill(sx, pillY + 3, sx + 6, pillY + 9, (0xFF shl 24) or col)
+        }
+        guiGraphics.drawString(font, countText, pillX + 4 + maxSwatches * 8, pillY + 2, 0xD8B4FE, false)
     }
 
     private fun drawMapTabs(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int) {
@@ -199,42 +283,41 @@ class RealmKeystonePreviewScreen(
         guiGraphics: GuiGraphics,
         bp: RealmBlueprint,
         builtR: Int,
-        targetR: Int,
-        mouseX: Int,
-        mouseY: Int,
-        offsetX: Double,
-        offsetY: Double,
-        drawSize: Int,
+        hoveredWorldPos: Pair<Int, Int>?,
+        hoveredBiomeIdx: Int,
     ) {
         val barY = mapY + mapBoxSize + 5
         guiGraphics.fill(mapX - 2, barY, mapX + mapBoxSize + 2, barY + 13, 0xFF141120.toInt())
 
-        if (mouseX in mapX until (mapX + mapBoxSize) && mouseY in mapY until (mapY + mapBoxSize)) {
-            val u = ((mouseX - (mapX + offsetX)) / drawSize.toDouble()).coerceIn(0.0, 0.9999)
-            val v = ((mouseY - (mapY + offsetY)) / drawSize.toDouble()).coerceIn(0.0, 0.9999)
-            val minBlock = -targetR * 16.0
-            val totalBlocks = (2 * targetR + 1) * 16.0
-            val wx = floor(minBlock + u * totalBlocks).toInt()
-            val wz = floor(minBlock + v * totalBlocks).toInt()
+        if (hoveredWorldPos != null) {
+            val (wx, wz) = hoveredWorldPos
             val cx = wx shr 4
             val cz = wz shr 4
 
             val text = if (bp.isVoid || bp.heightMap == null) {
-                Component.translatable("miehex_revolution.keystone.preview.hover_void", wx, wz)
-            } else {
-                val y = bp.heightMap!!.sample(wx.toDouble(), wz.toDouble(), -64.0, 319.0).roundToInt()
-                val bIdx = bp.sampleBiomeIndexAt(wx.toDouble(), wz.toDouble())
-                val biomeLabel = if (bIdx in bp.biomes.indices) {
-                    BiomeSpiritItem.createStackFromSpec(bp.biomes[bIdx].spirit).hoverName.string
+                if (hoveredBiomeIdx in bp.biomes.indices) {
+                    val biomeLabel = BiomeSpiritItem.createStackFromSpec(bp.biomes[hoveredBiomeIdx].spirit).hoverName.string
+                    Component.translatable("miehex_revolution.keystone.preview.hover_void_biome", wx, wz, biomeLabel)
                 } else {
-                    "Overworld"
+                    Component.translatable("miehex_revolution.keystone.preview.hover_void", wx, wz)
                 }
-                val ringTag = if (builtR in 0 until targetR && max(abs(cx), abs(cz)) > builtR) " [+]" else ""
+            } else {
+                val y = bp.heightMap!!.sampleForChannel(wx.toDouble(), wz.toDouble(), NoiseChannel.HEIGHT).roundToInt()
+                val biomeLabel = if (hoveredBiomeIdx in bp.biomes.indices) {
+                    BiomeSpiritItem.createStackFromSpec(bp.biomes[hoveredBiomeIdx].spirit).hoverName.string
+                } else {
+                    Component.translatable("miehex_revolution.keystone.preview.default_biome").string
+                }
+                val ringTag = if (builtR in 0 until Int.MAX_VALUE && max(abs(cx), abs(cz)) > builtR) " [+]" else ""
                 Component.translatable("miehex_revolution.keystone.preview.hover", wx, wz, y, "$biomeLabel$ringTag")
             }
-            guiGraphics.drawString(font, text, mapX + 2, barY + 3, 0xD8F2FF, false)
+            val clipped = font.plainSubstrByWidth(text.string, mapBoxSize - 2)
+            guiGraphics.drawString(font, clipped, mapX + 2, barY + 3, 0xD8F2FF, false)
         } else {
-            val hint = Component.translatable("miehex_revolution.keystone.preview.hover_hint")
+            val hint = font.plainSubstrByWidth(
+                Component.translatable("miehex_revolution.keystone.preview.hover_hint").string,
+                mapBoxSize - 2,
+            )
             guiGraphics.drawString(font, hint, mapX + 2, barY + 3, 0x9088A8, false)
         }
     }
@@ -243,10 +326,11 @@ class RealmKeystonePreviewScreen(
         guiGraphics: GuiGraphics,
         be: RealmKeystoneBlockEntity,
         bp: RealmBlueprint,
-        req: cn.xm1221.MieHexRevolution.ideawork.keystone.RealmKeystoneCost.KeystoneRequirement,
+        req: RealmKeystoneCost.KeystoneRequirement,
         builtR: Int,
         targetR: Int,
         phaseCol: Int,
+        hoveredBiomeIdx: Int,
     ) {
         val rightW = panelX + panelW - 10 - infoX
         var y = panelY + 22
@@ -285,42 +369,79 @@ class RealmKeystonePreviewScreen(
             y += 11
         }
 
-        // Divider
+        // Fixed header divider
         guiGraphics.fill(infoX, y, infoX + rightW, y + 1, 0xFF342C52.toInt())
         y += 4
+
+        val breakdown = if (bp.biomes.isEmpty()) {
+            emptyList()
+        } else {
+            NoisePreviewTextureCache.computeBiomeBreakdown(bp, builtR, targetR)
+        }
+        val showAutoClimateHint = bp.biomes.size > 1 && !bp.hasAnyClimateChannel
+        val biomeSectionH = 10 + if (bp.biomes.isEmpty()) {
+            10
+        } else {
+            (if (showAutoClimateHint) 10 else 0) + breakdown.size * 10
+        }
+        val materialsSectionH = if (req.isEmpty) 0 else 10 + 8 + 11 + req.materials.size * 11
+        val totalContentH = biomeSectionH + 9 + materialsSectionH
+
+        ledgerViewportTop = y
+        ledgerViewportBottom = panelY + panelH - 17
+        val viewportH = (ledgerViewportBottom - ledgerViewportTop).coerceAtLeast(16)
+        ledgerMaxScroll = (totalContentH - viewportH).coerceAtLeast(0)
+        ledgerScroll = ledgerScroll.coerceIn(0, ledgerMaxScroll)
+        val hasScrollbar = ledgerMaxScroll > 0
+        val contentW = if (hasScrollbar) rightW - 6 else rightW
+
+        val hoveredEntry = bp.biomes.getOrNull(hoveredBiomeIdx)
+        var cy = ledgerViewportTop - ledgerScroll
+
+        guiGraphics.enableScissor(infoX - 1, ledgerViewportTop, infoX + rightW + 1, ledgerViewportBottom)
 
         // Biome breakdown
         guiGraphics.drawString(
             font,
             Component.translatable("miehex_revolution.keystone.preview.biomes_header"),
-            infoX, y, 0xD8B4FE, false,
+            infoX, cy, 0xD8B4FE, false,
         )
-        y += 10
+        cy += 10
         if (bp.biomes.isEmpty()) {
-            guiGraphics.drawString(font, Component.literal("Overworld (100%)"), infoX + 2, y, 0x8F89A8, false)
-            y += 10
+            val defaultFull = font.plainSubstrByWidth(
+                Component.translatable("miehex_revolution.keystone.preview.default_biome_full").string,
+                contentW - 2,
+            )
+            guiGraphics.drawString(font, defaultFull, infoX + 2, cy, 0x8F89A8, false)
+            cy += 10
         } else {
-            val breakdown = NoisePreviewTextureCache.computeBiomeBreakdown(bp, builtR, targetR)
-            val maxShow = 4
-            for ((idx, pair) in breakdown.take(maxShow).withIndex()) {
-                val (entry, pct) = pair
-                val col = BiomeSpiritClientVisuals.resolveColors(entry.spirit).surfaceRgb
-                guiGraphics.fill(infoX + 1, y + 1, infoX + 7, y + 7, (0xFF shl 24) or col)
-                val name = BiomeSpiritItem.createStackFromSpec(entry.spirit).hoverName.string
-                val label = "$name (${pct.roundToInt()}%)"
-                val clipped = font.plainSubstrByWidth(label, rightW - 12)
-                guiGraphics.drawString(font, clipped, infoX + 10, y, 0xE6E0F5, false)
-                y += 10
-                if (idx == maxShow - 1 && breakdown.size > maxShow) {
-                    guiGraphics.drawString(font, "+${breakdown.size - maxShow}", infoX + 10, y, 0x9088A8, false)
-                    y += 9
+            if (showAutoClimateHint) {
+                val hint = font.plainSubstrByWidth(
+                    Component.translatable("miehex_revolution.keystone.preview.auto_climate").string,
+                    contentW - 2,
+                )
+                guiGraphics.drawString(font, hint, infoX + 2, cy, 0x9E90C8, false)
+                cy += 10
+            }
+            for ((entry, pct) in breakdown) {
+                if (hoveredEntry == entry) {
+                    guiGraphics.fill(infoX, cy - 1, infoX + contentW, cy + 9, 0x554C3C7A)
                 }
+                val col = BiomeSpiritClientVisuals.resolveColors(entry.spirit).surfaceRgb
+                guiGraphics.fill(infoX + 1, cy + 1, infoX + 7, cy + 7, (0xFF shl 24) or col)
+                val name = BiomeSpiritItem.createStackFromSpec(entry.spirit).hoverName.string
+                val pctVal = pct.roundToInt()
+                val label = "$name ($pctVal%)"
+                val clipped = font.plainSubstrByWidth(label, contentW - 12)
+                val rowCol = if (pct <= 0.001f) 0x8F89A8 else 0xE6E0F5
+                guiGraphics.drawString(font, clipped, infoX + 10, cy, rowCol, false)
+                cy += 10
             }
         }
 
-        y += 3
-        guiGraphics.fill(infoX, y, infoX + rightW, y + 1, 0xFF342C52.toInt())
-        y += 5
+        cy += 3
+        guiGraphics.fill(infoX, cy, infoX + contentW, cy + 1, 0xFF342C52.toInt())
+        cy += 5
 
         // Materials & Media progress
         if (!req.isEmpty) {
@@ -328,17 +449,17 @@ class RealmKeystonePreviewScreen(
             guiGraphics.drawString(
                 font,
                 Component.translatable("miehex_revolution.keystone.preview.materials_header", pct),
-                infoX, y, 0xFFE27A, false,
+                infoX, cy, 0xFFE27A, false,
             )
-            y += 10
+            cy += 10
 
             // Progress bar
-            guiGraphics.fill(infoX, y, infoX + rightW, y + 5, 0xFF141120.toInt())
-            val fillW = ((rightW - 2) * (pct / 100f)).roundToInt().coerceIn(0, rightW - 2)
+            guiGraphics.fill(infoX, cy, infoX + contentW, cy + 5, 0xFF141120.toInt())
+            val fillW = ((contentW - 2) * (pct / 100f)).roundToInt().coerceIn(0, (contentW - 2).coerceAtLeast(0))
             if (fillW > 0) {
-                guiGraphics.fill(infoX + 1, y + 1, infoX + 1 + fillW, y + 4, 0xFF9C78E8.toInt())
+                guiGraphics.fill(infoX + 1, cy + 1, infoX + 1 + fillW, cy + 4, 0xFF9C78E8.toInt())
             }
-            y += 8
+            cy += 8
 
             val haveDust = be.suppliedMedia / MediaConstants.DUST_UNIT
             val needDust = req.mediaCost / MediaConstants.DUST_UNIT
@@ -346,13 +467,11 @@ class RealmKeystonePreviewScreen(
             guiGraphics.drawString(
                 font,
                 Component.translatable("miehex_revolution.keystone.report.media", haveDust, needDust),
-                infoX + 2, y, mediaColor, false,
+                infoX + 2, cy, mediaColor, false,
             )
-            y += 11
+            cy += 11
 
-            val footerReserve = panelY + panelH - 16
             for ((blockId, needed) in req.materials) {
-                if (y + 12 > footerReserve) break
                 val have = be.suppliedMaterials[blockId] ?: 0
                 val block = BuiltInRegistries.BLOCK.getOptional(blockId).orElse(null)
                 val icon = if (block != null) ItemStack(block) else ItemStack(Items.STONE)
@@ -361,17 +480,33 @@ class RealmKeystonePreviewScreen(
                 val textCol = if (done) 0x7CF59A else 0xD2CCE0
 
                 guiGraphics.pose().pushPose()
-                guiGraphics.pose().translate(infoX.toFloat(), (y - 1).toFloat(), 0f)
+                guiGraphics.pose().translate(infoX.toFloat(), (cy - 1).toFloat(), 0f)
                 guiGraphics.pose().scale(0.625f, 0.625f, 1f)
                 guiGraphics.renderItem(icon, 0, 0)
                 guiGraphics.pose().popPose()
 
                 val qty = " $have/$needed"
-                val availNameW = (rightW - 14 - font.width(qty)).coerceAtLeast(24)
+                val availNameW = (contentW - 14 - font.width(qty)).coerceAtLeast(24)
                 val shortName = font.plainSubstrByWidth(name, availNameW)
-                guiGraphics.drawString(font, shortName + qty, infoX + 13, y + 1, textCol, false)
-                y += 11
+                guiGraphics.drawString(font, shortName + qty, infoX + 13, cy + 1, textCol, false)
+                cy += 11
             }
+        }
+
+        guiGraphics.disableScissor()
+
+        // Pixel scrollbar when ledger content overflows viewport
+        if (hasScrollbar) {
+            ledgerScrollbarX = infoX + rightW - 3
+            guiGraphics.fill(ledgerScrollbarX - 1, ledgerViewportTop, ledgerScrollbarX + 3, ledgerViewportBottom, 0xFF342C52.toInt())
+            guiGraphics.fill(ledgerScrollbarX, ledgerViewportTop + 1, ledgerScrollbarX + 2, ledgerViewportBottom - 1, 0xFF141120.toInt())
+            ledgerThumbH = ((viewportH.toFloat() * viewportH.toFloat()) / totalContentH.toFloat())
+                .roundToInt()
+                .coerceIn(14, viewportH)
+            ledgerThumbY = ledgerViewportTop +
+                (((viewportH - ledgerThumbH).toFloat() * ledgerScroll.toFloat()) / ledgerMaxScroll.toFloat()).roundToInt()
+            val thumbCol = if (draggingScrollbar) 0xFFB896FF.toInt() else 0xFF7B65B8.toInt()
+            guiGraphics.fill(ledgerScrollbarX, ledgerThumbY, ledgerScrollbarX + 2, ledgerThumbY + ledgerThumbH, thumbCol)
         }
 
         // Bottom footer action cue
@@ -450,6 +585,20 @@ class RealmKeystonePreviewScreen(
                 }
             }
 
+            if (ledgerMaxScroll > 0 &&
+                mouseX >= ledgerScrollbarX - 2 && mouseX <= ledgerScrollbarX + 5 &&
+                mouseY >= ledgerViewportTop && mouseY <= ledgerViewportBottom
+            ) {
+                draggingScrollbar = true
+                if (mouseY >= ledgerThumbY && mouseY <= ledgerThumbY + ledgerThumbH) {
+                    scrollbarDragOffset = (mouseY - ledgerThumbY).toInt()
+                } else {
+                    scrollbarDragOffset = ledgerThumbH / 2
+                    updateScrollFromMouse(mouseY)
+                }
+                return true
+            }
+
             if (mouseX >= mapX && mouseX < mapX + mapBoxSize && mouseY >= mapY && mouseY < mapY + mapBoxSize) {
                 draggingMap = true
                 lastMouseX = mouseX
@@ -461,6 +610,10 @@ class RealmKeystonePreviewScreen(
     }
 
     override fun mouseDragged(mouseX: Double, mouseY: Double, button: Int, dragX: Double, dragY: Double): Boolean {
+        if (draggingScrollbar && button == 0 && ledgerMaxScroll > 0) {
+            updateScrollFromMouse(mouseY)
+            return true
+        }
         if (draggingMap && button == 0 && zoomLevel > 1) {
             val drawSize = mapBoxSize * zoomLevel
             val span = (drawSize - mapBoxSize).toDouble().coerceAtLeast(1.0)
@@ -475,7 +628,10 @@ class RealmKeystonePreviewScreen(
     }
 
     override fun mouseReleased(mouseX: Double, mouseY: Double, button: Int): Boolean {
-        if (button == 0) draggingMap = false
+        if (button == 0) {
+            draggingMap = false
+            draggingScrollbar = false
+        }
         return super.mouseReleased(mouseX, mouseY, button)
     }
 
@@ -483,6 +639,13 @@ class RealmKeystonePreviewScreen(
         if (mouseX >= mapX && mouseX < mapX + mapBoxSize && mouseY >= mapY && mouseY < mapY + mapBoxSize) {
             zoomLevel = if (delta > 0) (zoomLevel + 1).coerceAtMost(4) else (zoomLevel - 1).coerceAtLeast(1)
             clampPan()
+            return true
+        }
+        if (ledgerMaxScroll > 0 &&
+            mouseX >= infoX - 2 && mouseX <= panelX + panelW - 8 &&
+            mouseY >= ledgerViewportTop && mouseY <= ledgerViewportBottom
+        ) {
+            ledgerScroll = (ledgerScroll - (delta * 14.0).roundToInt()).coerceIn(0, ledgerMaxScroll)
             return true
         }
         return super.mouseScrolled(mouseX, mouseY, delta)
@@ -499,6 +662,13 @@ class RealmKeystonePreviewScreen(
             return true
         }
         return super.keyPressed(keyCode, scanCode, modifiers)
+    }
+
+    private fun updateScrollFromMouse(mouseY: Double) {
+        val viewportH = (ledgerViewportBottom - ledgerViewportTop).coerceAtLeast(16)
+        val travel = (viewportH - ledgerThumbH).coerceAtLeast(1)
+        val thumbTop = (mouseY - scrollbarDragOffset - ledgerViewportTop).coerceIn(0.0, travel.toDouble())
+        ledgerScroll = ((thumbTop / travel.toDouble()) * ledgerMaxScroll).roundToInt().coerceIn(0, ledgerMaxScroll)
     }
 
     private fun clampPan() {

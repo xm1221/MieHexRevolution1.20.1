@@ -146,7 +146,10 @@ class BiomeSpiritItem(properties: Properties) : Item(properties) {
 
         private fun biomeDisplayName(id: ResourceLocation?): Component {
             if (id == null) return Component.literal("unknown")
-            return Component.translatable("biome.${id.namespace}.${id.path}")
+            return Component.translatableWithFallback(
+                "biome.${id.namespace}.${id.path}",
+                BiomeSpiritSpec.formatBiomeFallbackName(id),
+            )
         }
 
         private fun blockDisplayName(id: ResourceLocation?): Component {

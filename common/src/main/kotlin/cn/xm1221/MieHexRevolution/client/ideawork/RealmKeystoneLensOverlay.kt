@@ -3,9 +3,12 @@ package cn.xm1221.MieHexRevolution.client.ideawork
 import at.petrak.hexcasting.api.client.ScryingLensOverlayRegistry
 import at.petrak.hexcasting.api.misc.MediaConstants
 import at.petrak.hexcasting.common.lib.HexItems
+import cn.xm1221.MieHexRevolution.block.astrolabe.RealmAstrolabeBlockEntity
+import cn.xm1221.MieHexRevolution.block.astrolabe.RealmSanctumStructure
 import cn.xm1221.MieHexRevolution.block.keystone.KeystonePhase
 import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlockEntity
 import cn.xm1221.MieHexRevolution.ideawork.noise.FiniteChunkMath
+import cn.xm1221.MieHexRevolution.item.BiomeSpiritItem
 import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionBlocks
 import com.mojang.datafixers.util.Pair
 import net.minecraft.ChatFormatting
@@ -83,11 +86,27 @@ object RealmKeystoneLensOverlay {
             )
 
             // Sealed Biomes
-            if (be.blueprint.biomes.isNotEmpty()) {
+            if (be.blueprint.biomes.isEmpty()) {
                 lines.add(
                     Pair.of(
                         ItemStack(Miehex_revolutionBlocks.BIOME_SPIRIT.get()),
-                        Component.translatable("miehex_revolution.keystone.lens.biomes", be.blueprint.biomes.size)
+                        Component.translatable("miehex_revolution.keystone.lens.biomes_default")
+                            .withStyle(ChatFormatting.GRAY),
+                    ),
+                )
+            } else {
+                val joined = Component.empty()
+                be.blueprint.biomes.take(3).forEachIndexed { idx, entry ->
+                    if (idx > 0) joined.append(Component.literal(", ").withStyle(ChatFormatting.DARK_GRAY))
+                    joined.append(BiomeSpiritItem.createStackFromSpec(entry.spirit).hoverName)
+                }
+                if (be.blueprint.biomes.size > 3) {
+                    joined.append(Component.literal(" +${be.blueprint.biomes.size - 3}").withStyle(ChatFormatting.GRAY))
+                }
+                lines.add(
+                    Pair.of(
+                        ItemStack(Miehex_revolutionBlocks.BIOME_SPIRIT.get()),
+                        Component.translatable("miehex_revolution.keystone.lens.biomes_named", be.blueprint.biomes.size, joined)
                             .withStyle(ChatFormatting.GREEN),
                     ),
                 )
@@ -155,6 +174,72 @@ object RealmKeystoneLensOverlay {
                     )
                 }
                 KeystonePhase.CONFIGURING -> {}
+            }
+        }
+
+        ScryingLensOverlayRegistry.addDisplayer(
+            Miehex_revolutionBlocks.REALM_ASTROLABE.get(),
+        ) { lines, _, pos, _, level, _ ->
+            val be = level.getBlockEntity(pos) as? RealmAstrolabeBlockEntity ?: return@addDisplayer
+            if (!be.isStructureFormed) {
+                val validation = RealmSanctumStructure.validate(level, pos)
+                val partComp = validation.firstMissingName ?: Component.empty()
+                lines.add(
+                    Pair.of(
+                        ItemStack(Miehex_revolutionBlocks.REALM_PYLON.get()),
+                        Component.translatable(
+                            "miehex_revolution.astrolabe.incomplete",
+                            validation.matchedStructuralCount,
+                            validation.totalStructuralCount,
+                            partComp,
+                        ).withStyle(ChatFormatting.YELLOW),
+                    ),
+                )
+            }
+
+            val req = be.currentRequirement()
+            val side = 2 * be.targetRadius + 1
+            val chunks = FiniteChunkMath.chunksForRadius(be.targetRadius)
+            val phaseComp = Component.translatable("miehex_revolution.keystone.phase.${be.phase.name.lowercase()}")
+                .withStyle(
+                    when (be.phase) {
+                        KeystonePhase.CONFIGURING -> ChatFormatting.YELLOW
+                        KeystonePhase.INCUBATING -> ChatFormatting.GOLD
+                        KeystonePhase.READY -> ChatFormatting.GREEN
+                        KeystonePhase.OPEN -> ChatFormatting.AQUA
+                    },
+                )
+            lines.add(
+                Pair.of(
+                    ItemStack(Miehex_revolutionBlocks.REALM_ASTROLABE.get()),
+                    phaseComp.append(Component.literal(" · $chunks (${side}×${side})").withStyle(ChatFormatting.GRAY)),
+                ),
+            )
+            lines.add(
+                Pair.of(
+                    ItemStack(Items.FILLED_MAP),
+                    Component.literal(be.blueprint.slotSummary()).withStyle(ChatFormatting.AQUA),
+                ),
+            )
+            be.blueprint.customSkyRgb?.let { rgb ->
+                lines.add(
+                    Pair.of(
+                        ItemStack(Items.CYAN_DYE),
+                        Component.translatable("miehex_revolution.astrolabe.tip.sky_rgb", String.format("#%06X", rgb))
+                            .withStyle(ChatFormatting.LIGHT_PURPLE),
+                    ),
+                )
+            }
+            if (!req.isEmpty) {
+                val haveDust = be.suppliedMedia / MediaConstants.DUST_UNIT
+                val needDust = req.mediaCost / MediaConstants.DUST_UNIT
+                lines.add(
+                    Pair.of(
+                        ItemStack(HexItems.AMETHYST_DUST),
+                        Component.literal("$haveDust / $needDust")
+                            .withStyle(if (be.suppliedMedia >= req.mediaCost) ChatFormatting.GREEN else ChatFormatting.LIGHT_PURPLE),
+                    ),
+                )
             }
         }
     }

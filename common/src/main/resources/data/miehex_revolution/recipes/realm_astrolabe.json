@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "GCG",
+    "EKE",
+    "SPS"
+  ],
+  "key": {
+    "G": { "item": "minecraft:gold_ingot" },
+    "C": { "item": "minecraft:compass" },
+    "E": { "item": "hexcasting:charged_amethyst" },
+    "K": { "item": "miehex_revolution:realm_keystone" },
+    "S": { "item": "hexcasting:slate_block" },
+    "P": { "item": "minecraft:polished_deepslate" }
+  },
+  "result": {
+    "item": "miehex_revolution:realm_astrolabe"
+  }
+}

@@ -6,6 +6,7 @@ import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlock
 import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlockEntity
 import cn.xm1221.MieHexRevolution.client.ideawork.BiomeSpiritClientVisuals
 import cn.xm1221.MieHexRevolution.client.ideawork.GenesisWorldVfxRenderer
+import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
 import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionBlockEntities
 import cn.xm1221.ideawork.api.biome.BiomeVegetationPreset
@@ -96,6 +97,19 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
             null
         }
 
+        val miniGrid = 10
+        val miniHalfSpan = 0.165f
+        val miniYBase = -0.04f
+        val miniRiseScale = 0.28f
+        val miniBaseBottom = miniYBase - 0.032f
+        val miniBob = sin(timeSec * 1.9) * 0.015
+        val miniRotDeg = ((timeSec * 22.0) % 360.0).toFloat()
+        val miniData: HoloGridData? = if (!be.isReturnGate && !bp.isVoid && heightMap != null) {
+            sampleHoloGrid(bp, be.targetRadius, miniGrid, miniYBase, miniRiseScale)
+        } else {
+            null
+        }
+
         val facingYawDeg = facingToYawDeg(
             if (be.blockState.hasProperty(RealmKeystoneBlock.FACING)) {
                 be.blockState.getValue(RealmKeystoneBlock.FACING)
@@ -111,15 +125,18 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
             renderRiftPortalCore(poseStack, bufferSource, facingYawDeg, riftBob, riftPulse, timeSec)
         }
 
-        // === Pass 2: Depth-write-OFF translucent biome diorama OR feathered rift aura ===
+        // === Pass 2: Depth-write-OFF translucent interior miniature world + overhead hologram / rift aura ===
+        val solidVc = bufferSource.getBuffer(RenderType.entityTranslucentEmissive(getWhiteTexture(), false))
+        renderInteriorMiniWorldTranslucent(
+            be, bp, poseStack, solidVc, miniData, miniHalfSpan, miniBaseBottom,
+            miniBob, miniRotDeg, primaryRgb, packedOverlay,
+        )
         if (isOpen) {
-            val auraVc = bufferSource.getBuffer(RenderType.entityTranslucentEmissive(getWhiteTexture(), false))
             renderRiftFeatheredAura(
-                poseStack, auraVc, facingYawDeg, riftBob, riftPulse, timeSec,
+                poseStack, solidVc, facingYawDeg, riftBob, riftPulse, timeSec,
                 primaryRgb, secondaryRgb, packedOverlay,
             )
         } else if (holoData != null) {
-            val solidVc = bufferSource.getBuffer(RenderType.entityTranslucentEmissive(getWhiteTexture(), false))
             poseStack.pushPose()
             poseStack.translate(0.0, 1.68 + holoBob, 0.0)
             poseStack.mulPose(Axis.YP.rotationDegrees(holoRotDeg))
@@ -149,8 +166,12 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
             poseStack.popPose()
         }
 
-        // === Pass 3: Additive fractures, rim crystal clusters, pylons, rune rings, astrolabe ===
+        // === Pass 3: Additive interior accents, fractures, rim crystals, pylons, rune rings, astrolabe ===
         val vc = bufferSource.getBuffer(RenderType.lightning())
+        renderInteriorMiniWorldAccent(
+            be, poseStack, vc, miniData, miniHalfSpan, miniBaseBottom,
+            miniBob, miniRotDeg, primaryRgb, secondaryRgb, timeSec,
+        )
 
         // Base rune circle at pedestal crown (single ring when open, dual counter-rotating while configuring)
         poseStack.pushPose()
@@ -470,7 +491,7 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
             val wz = minBlock + (gz.toDouble() / grid) * totalBlocks
             for (gx in 0..grid) {
                 val wx = minBlock + (gx.toDouble() / grid) * totalBlocks
-                val rawY = heightMap.sample(wx, wz, -64.0, 319.0)
+                val rawY = heightMap.sampleForChannel(wx, wz, NoiseChannel.HEIGHT)
                 rawHeights[gz][gx] = rawY.toFloat()
                 val normY = ((rawY - 32.0) / 140.0).coerceIn(-0.18, 0.78).toFloat()
                 heights[gz][gx] = yBase + (normY + 0.18f) * 0.68f * riseScale
@@ -483,14 +504,15 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
                     foliageRgbs[gz][gx] = col.foliageRgb
                     vegPresets[gz][gx] = resolvedVeg[bIdx]
                 } else {
+                    // Default unsealed biome is minecraft:the_void -> shaded void-slate palette
                     surfaceRgbs[gz][gx] = when {
-                        rawY > bp.seaLevel + 42 -> 0xB8C6D6
-                        rawY < bp.seaLevel -> 0x9C9268
-                        else -> 0x62A843
+                        rawY > bp.seaLevel + 42 -> 0x928CA8
+                        rawY < bp.seaLevel -> 0x46415A
+                        else -> 0x6E6884
                     }
-                    waterRgbs[gz][gx] = 0x3D8CFF
-                    foliageRgbs[gz][gx] = 0x4E9638
-                    vegPresets[gz][gx] = BiomeVegetationPreset.OAK_FOREST
+                    waterRgbs[gz][gx] = 0x3D5EB2
+                    foliageRgbs[gz][gx] = 0x7A7494
+                    vegPresets[gz][gx] = BiomeVegetationPreset.NONE
                 }
             }
         }
@@ -559,6 +581,8 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
         data: HoloGridData,
         halfSpan: Float,
         overlay: Int,
+        pipScale: Float = 1.0f,
+        yOffset: Float = 0.008f,
     ) {
         val m = pose.pose()
         val n = pose.normal()
@@ -574,7 +598,7 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
                 if (hash > 140) continue
 
                 val cx = -halfSpan + ((gx + 0.5f) / grid) * halfSpan * 2f
-                val cy = data.heights[gz][gx] + 0.008f
+                val cy = data.heights[gz][gx] + yOffset
                 val col = when (veg) {
                     BiomeVegetationPreset.CHERRY_GROVE -> 0xFFAAD4
                     BiomeVegetationPreset.MUSHROOM_ISLAND -> 0xE24444
@@ -585,12 +609,12 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
                     else -> data.foliageRgbs[gz][gx]
                 }
                 val (r, g, b) = unpackRgb(col)
-                val pw = 0.018f
+                val pw = 0.018f * pipScale
                 val ph = when (veg) {
                     BiomeVegetationPreset.SPRUCE_TAIGA, BiomeVegetationPreset.JUNGLE, BiomeVegetationPreset.BAMBOO -> 0.052f
                     BiomeVegetationPreset.FLOWER_MEADOW -> 0.020f
                     else -> 0.036f
-                }
+                } * pipScale
                 // Tiny floating translucent canopy / feature prism (above terrain mesh -> no Z-fighting)
                 emitTranslucentQuad(vc, m, n, cx - pw, cy, cz + pw, cx + pw, cy, cz + pw, cx + pw, cy + ph, cz + pw, cx - pw, cy + ph, cz + pw, r, g, b, 0.85f, overlay)
                 emitTranslucentQuad(vc, m, n, cx + pw, cy, cz - pw, cx - pw, cy, cz - pw, cx - pw, cy + ph, cz - pw, cx + pw, cy + ph, cz - pw, r, g, b, 0.85f, overlay)
@@ -699,6 +723,137 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
                 poseStack.popPose()
             }
         }
+    }
+
+    private fun renderInteriorMiniWorldTranslucent(
+        be: RealmKeystoneBlockEntity,
+        bp: RealmBlueprint,
+        poseStack: PoseStack,
+        vc: VertexConsumer,
+        miniData: HoloGridData?,
+        halfSpan: Float,
+        baseBottom: Float,
+        bob: Double,
+        rotDeg: Float,
+        primaryRgb: Int,
+        overlay: Int,
+    ) {
+        poseStack.pushPose()
+        poseStack.translate(0.0, 0.52 + bob, 0.0)
+        poseStack.mulPose(Axis.YP.rotationDegrees(rotDeg))
+        val pose = poseStack.last()
+        val m = pose.pose()
+        val n = pose.normal()
+
+        if (miniData != null && !be.isReturnGate) {
+            val grid = miniData.grid
+            val hs = miniData.heights
+            val (sr, sg, sb) = unpackRgb(0x3B3452)
+            // Perimeter rock skirt + flat base underside inside the hollow pedestal chamber
+            for (i in 0 until grid) {
+                val c0 = -halfSpan + (i.toFloat() / grid) * halfSpan * 2f
+                val c1 = -halfSpan + ((i + 1).toFloat() / grid) * halfSpan * 2f
+                emitTranslucentQuad(vc, m, n, c0, baseBottom, -halfSpan, c1, baseBottom, -halfSpan, c1, hs[0][i + 1], -halfSpan, c0, hs[0][i], -halfSpan, sr * 0.85f, sg * 0.85f, sb * 0.85f, 0.92f, overlay)
+                emitTranslucentQuad(vc, m, n, c1, baseBottom, halfSpan, c0, baseBottom, halfSpan, c0, hs[grid][i], halfSpan, c1, hs[grid][i + 1], halfSpan, sr, sg, sb, 0.92f, overlay)
+                emitTranslucentQuad(vc, m, n, -halfSpan, baseBottom, c1, -halfSpan, baseBottom, c0, -halfSpan, hs[i][0], c0, -halfSpan, hs[i + 1][0], c1, sr * 0.9f, sg * 0.9f, sb * 0.9f, 0.92f, overlay)
+                emitTranslucentQuad(vc, m, n, halfSpan, baseBottom, c0, halfSpan, baseBottom, c1, halfSpan, hs[i + 1][grid], c1, halfSpan, hs[i][grid], c0, sr * 0.9f, sg * 0.9f, sb * 0.9f, 0.92f, overlay)
+            }
+            emitTranslucentQuad(
+                vc, m, n,
+                -halfSpan, baseBottom, -halfSpan,
+                halfSpan, baseBottom, -halfSpan,
+                halfSpan, baseBottom, halfSpan,
+                -halfSpan, baseBottom, halfSpan,
+                sr * 0.7f, sg * 0.7f, sb * 0.7f, 0.94f, overlay,
+            )
+
+            renderBiomeShadedHologramMesh(pose, vc, miniData, halfSpan, 1.0f, overlay)
+            if (!miniData.isDry) {
+                val seaNorm = ((miniData.seaLevel - 32.0) / 140.0).coerceIn(-0.18, 0.78).toFloat()
+                val seaY = -0.04f + (seaNorm + 0.18f) * 0.68f * 0.28f + 0.002f
+                val waterRgb = bp.biomes.firstOrNull()?.spirit?.let {
+                    BiomeSpiritClientVisuals.resolveColors(it).waterRgb
+                } ?: 0x3D5EB2
+                val (wr, wg, wb) = unpackRgb(waterRgb)
+                emitTranslucentQuad(
+                    vc, m, n,
+                    -halfSpan, seaY, -halfSpan,
+                    halfSpan, seaY, -halfSpan,
+                    halfSpan, seaY, halfSpan,
+                    -halfSpan, seaY, halfSpan,
+                    wr, wg, wb, 0.50f, overlay,
+                )
+            }
+            renderHologramVegetationPips(pose, vc, miniData, halfSpan, overlay, pipScale = 0.40f, yOffset = 0.004f)
+        } else {
+            // Void / Return Gate miniature floating plinth slab inside the chamber
+            val slabHalf = 0.115f
+            val yBot = -0.046f
+            val yTop = -0.022f
+            val tint = if (be.isReturnGate) 0x264B63 else lerpRgb(0x28213D, primaryRgb, 0.30f)
+            val (r, g, b) = unpackRgb(tint)
+            emitTranslucentQuad(vc, m, n, -slabHalf, yTop, -slabHalf, -slabHalf, yTop, slabHalf, slabHalf, yTop, slabHalf, slabHalf, yTop, -slabHalf, r * 1.15f, g * 1.15f, b * 1.15f, 0.88f, overlay)
+            emitTranslucentQuad(vc, m, n, -slabHalf, yBot, -slabHalf, slabHalf, yBot, -slabHalf, slabHalf, yBot, slabHalf, -slabHalf, yBot, slabHalf, r * 0.75f, g * 0.75f, b * 0.75f, 0.88f, overlay)
+            emitTranslucentQuad(vc, m, n, -slabHalf, yBot, -slabHalf, slabHalf, yBot, -slabHalf, slabHalf, yTop, -slabHalf, -slabHalf, yTop, -slabHalf, r * 0.9f, g * 0.9f, b * 0.9f, 0.86f, overlay)
+            emitTranslucentQuad(vc, m, n, slabHalf, yBot, slabHalf, -slabHalf, yBot, slabHalf, -slabHalf, yTop, slabHalf, slabHalf, yTop, slabHalf, r * 0.9f, g * 0.9f, b * 0.9f, 0.86f, overlay)
+            emitTranslucentQuad(vc, m, n, -slabHalf, yBot, slabHalf, -slabHalf, yBot, -slabHalf, -slabHalf, yTop, -slabHalf, -slabHalf, yTop, slabHalf, r * 0.95f, g * 0.95f, b * 0.95f, 0.86f, overlay)
+            emitTranslucentQuad(vc, m, n, slabHalf, yBot, -slabHalf, slabHalf, yBot, slabHalf, slabHalf, yTop, slabHalf, slabHalf, yTop, -slabHalf, r * 0.95f, g * 0.95f, b * 0.95f, 0.86f, overlay)
+        }
+        poseStack.popPose()
+    }
+
+    private fun renderInteriorMiniWorldAccent(
+        be: RealmKeystoneBlockEntity,
+        poseStack: PoseStack,
+        vc: VertexConsumer,
+        miniData: HoloGridData?,
+        halfSpan: Float,
+        baseBottom: Float,
+        bob: Double,
+        rotDeg: Float,
+        primaryRgb: Int,
+        secondaryRgb: Int,
+        timeSec: Double,
+    ) {
+        poseStack.pushPose()
+        poseStack.translate(0.0, 0.52 + bob, 0.0)
+
+        if (miniData != null && !be.isReturnGate) {
+            poseStack.mulPose(Axis.YP.rotationDegrees(rotDeg))
+            val m = poseStack.last().pose()
+            val yX = baseBottom - 0.003f
+            val yZ = baseBottom - 0.006f
+            GenesisWorldVfxRenderer.drawBeamSegment3D(m, vc, -halfSpan, yX, -halfSpan, halfSpan, yX, -halfSpan, 0.005f, primaryRgb, 0.72f)
+            GenesisWorldVfxRenderer.drawBeamSegment3D(m, vc, -halfSpan, yX, halfSpan, halfSpan, yX, halfSpan, 0.005f, primaryRgb, 0.72f)
+            GenesisWorldVfxRenderer.drawBeamSegment3D(m, vc, -halfSpan, yZ, -halfSpan, -halfSpan, yZ, halfSpan, 0.005f, secondaryRgb, 0.72f)
+            GenesisWorldVfxRenderer.drawBeamSegment3D(m, vc, halfSpan, yZ, -halfSpan, halfSpan, yZ, halfSpan, 0.005f, secondaryRgb, 0.72f)
+        } else {
+            poseStack.pushPose()
+            poseStack.mulPose(Axis.YP.rotationDegrees(rotDeg))
+            val m = poseStack.last().pose()
+            GenesisWorldVfxRenderer.drawPrismShard(m, vc, 0f, 0.036f, 0f, 0.062f, 0.098f, primaryRgb, 0.88f)
+            GenesisWorldVfxRenderer.drawPrismShard(
+                m, vc, 0f, 0.036f, 0f, 0.038f, 0.064f,
+                if (be.isReturnGate) 0xE6F8FF else 0xFFFFFF, 0.82f,
+                rotYRad = (PI / 4.0).toFloat(),
+            )
+            for (i in 0 until 4) {
+                val ang = timeSec * 1.6 + i * (PI / 2.0)
+                val mx = (cos(ang) * 0.145).toFloat()
+                val mz = (sin(ang) * 0.145).toFloat()
+                val my = (0.035 + sin(timeSec * 2.8 + i * 1.4) * 0.025).toFloat()
+                GenesisWorldVfxRenderer.drawPrismShard(m, vc, mx, my, mz, 0.016f, 0.026f, secondaryRgb, 0.80f)
+            }
+            poseStack.popPose()
+
+            poseStack.pushPose()
+            poseStack.translate(0.0, 0.025, 0.0)
+            poseStack.mulPose(Axis.XP.rotationDegrees(24f))
+            poseStack.mulPose(Axis.YP.rotationDegrees((-rotDeg * 1.4f) % 360f))
+            GenesisWorldVfxRenderer.drawHexArcRing(poseStack.last().pose(), vc, 0.165f, 0.011f, primaryRgb, secondaryRgb, 0.65f)
+            poseStack.popPose()
+        }
+        poseStack.popPose()
     }
 
     private fun facingToYawDeg(facing: Direction): Float = when (facing) {

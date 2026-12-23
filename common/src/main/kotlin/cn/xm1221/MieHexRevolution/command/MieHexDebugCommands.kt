@@ -9,6 +9,7 @@ import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmSavedData
 import cn.xm1221.MieHexRevolution.ideawork.RealmPalette
 import cn.xm1221.MieHexRevolution.ideawork.noise.FiniteChunkMath
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
+import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseMap
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmSkyPreset
 import cn.xm1221.MieHexRevolution.ideawork.noise.WorldGenSettingsFilter
@@ -507,6 +508,12 @@ object MieHexDebugCommands {
 
         return try {
             be.initializeOnPlace(player?.uuid, level.seed, pos)
+            if (be.blueprint.heightMap == null) {
+                be.bindNoiseChannel(
+                    NoiseChannel.HEIGHT.slot,
+                    NoiseMap.create(level.seed xor pos.asLong(), 54.0, 88.0).withWavelength(96.0),
+                )
+            }
             if (radius > 0) {
                 be.configure(radius, null, null)
             }
@@ -522,7 +529,7 @@ object MieHexDebugCommands {
             } else {
                 ""
             }
-            val biomeLabel = biomeId?.toString() ?: "overworld-noise"
+            val biomeLabel = biomeId?.toString() ?: "minecraft:the_void"
             source.sendSuccess(
                 {
                     Component.literal(

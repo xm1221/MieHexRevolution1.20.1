@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "miehex_revolution:realm_keystone",
+    "miehex_revolution:realm_astrolabe",
+    "miehex_revolution:realm_pylon"
+  ]
+}

@@ -19,7 +19,6 @@ import net.minecraft.world.level.biome.Biomes
 import net.minecraft.world.level.biome.Climate
 import net.minecraft.world.level.biome.FixedBiomeSource
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource
-import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterLists
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.dimension.BuiltinDimensionTypes
 import net.minecraft.world.level.dimension.DimensionType
@@ -66,7 +65,7 @@ object IdeaStemBuilder {
         val heightMap = blueprint.heightMap
         if (blueprint.isVoid || heightMap == null) {
             val voidTypeId = blueprint.skyPreset?.dimensionTypeId ?: RealmPalette.DIM_TYPE_TWILIGHT
-            val voidBiomeKey = resolvedBiomes.firstOrNull()?.biomeKey ?: palette.biomeKey
+            val voidBiomeKey = resolvedBiomes.firstOrNull()?.biomeKey ?: Biomes.THE_VOID
             return buildFiniteVoidStem(server, voidTypeId, voidBiomeKey)
         }
         val effectiveDimTypeId = blueprint.skyPreset?.dimensionTypeId ?: RealmPalette.DIM_TYPE_DAY
@@ -75,8 +74,8 @@ object IdeaStemBuilder {
         val overworldSettings = registries
             .registryOrThrow(Registries.NOISE_SETTINGS)
             .getOrThrow(NoiseGeneratorSettings.OVERWORLD)
-        val paramLists = registries.registryOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST)
-        val biomeSource: BiomeSource = buildBiomeSource(blueprint, resolvedBiomes, paramLists)
+        val voidBiomeHolder = resolveBiome(server, Biomes.THE_VOID)
+        val biomeSource: BiomeSource = buildBiomeSource(blueprint, resolvedBiomes, voidBiomeHolder)
 
         val fallback = overworldSettings.noiseRouter()
         val zero = DensityFunctions.zero()
@@ -85,16 +84,19 @@ object IdeaStemBuilder {
         val terrainDensity = NoiseMapDensityFunctions.terrainDensity(cachedHeight)
         val derivedDepth = NoiseMapDensityFunctions.derivedDepth(cachedHeight)
 
-        val unboundClimate = if (resolvedBiomes.isNotEmpty()) zero else null
+        val useAutoClimate = resolvedBiomes.size > 1
         val temperature = blueprint.channels[NoiseChannel.TEMPERATURE]
             ?.let { NoiseMapDensityFunctions.cached2D(it, NoiseChannel.TEMPERATURE) }
-            ?: unboundClimate ?: fallback.temperature()
+            ?: if (useAutoClimate) NoiseMapDensityFunctions.defaultClimate2D(NoiseChannel.TEMPERATURE, heightMap.seed)
+            else if (resolvedBiomes.isNotEmpty()) zero else fallback.temperature()
         val vegetation = blueprint.channels[NoiseChannel.HUMIDITY]
             ?.let { NoiseMapDensityFunctions.cached2D(it, NoiseChannel.HUMIDITY) }
-            ?: unboundClimate ?: fallback.vegetation()
+            ?: if (useAutoClimate) NoiseMapDensityFunctions.defaultClimate2D(NoiseChannel.HUMIDITY, heightMap.seed)
+            else if (resolvedBiomes.isNotEmpty()) zero else fallback.vegetation()
         val continents = blueprint.channels[NoiseChannel.CONTINENTS]
             ?.let { NoiseMapDensityFunctions.cached2D(it, NoiseChannel.CONTINENTS) }
-            ?: unboundClimate ?: fallback.continents()
+            ?: if (useAutoClimate) NoiseMapDensityFunctions.defaultClimate2D(NoiseChannel.CONTINENTS, heightMap.seed)
+            else if (resolvedBiomes.isNotEmpty()) zero else fallback.continents()
         val erosion = blueprint.channels[NoiseChannel.EROSION]
             ?.let { NoiseMapDensityFunctions.cached2D(it, NoiseChannel.EROSION) }
             ?: fallback.erosion()
@@ -233,12 +235,10 @@ object IdeaStemBuilder {
     private fun buildBiomeSource(
         blueprint: RealmBlueprint,
         resolved: List<ResolvedSealedBiome>,
-        paramLists: net.minecraft.core.Registry<net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList>,
+        voidBiomeHolder: Holder<Biome>,
     ): BiomeSource {
         if (resolved.isEmpty()) {
-            return MultiNoiseBiomeSource.createFromPreset(
-                paramLists.getHolderOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD),
-            )
+            return FixedBiomeSource(voidBiomeHolder)
         }
         if (blueprint.isSingleBiome || resolved.size == 1 && resolved[0].entry.climateAnchor == null) {
             return FixedBiomeSource(resolved[0].holder)

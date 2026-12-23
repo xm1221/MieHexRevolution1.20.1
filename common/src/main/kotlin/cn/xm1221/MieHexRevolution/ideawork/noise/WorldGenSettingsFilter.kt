@@ -1,5 +1,6 @@
 package cn.xm1221.MieHexRevolution.ideawork.noise
 
+import cn.xm1221.MieHexRevolution.Miehex_revolution
 import com.mojang.serialization.Lifecycle
 import net.minecraft.core.MappedRegistry
 import net.minecraft.core.registries.Registries
@@ -44,6 +45,9 @@ object WorldGenSettingsFilter {
         filtered.freeze()
 
         if (filtered.get(LevelStem.OVERWORLD) == null) {
+            Miehex_revolution.LOGGER.warn(
+                "WorldGenSettingsFilter: filtered LEVEL_STEM registry is missing minecraft:overworld; falling back to unfiltered WorldDimensions.",
+            )
             return dimensions
         }
         return WorldDimensions(filtered)

@@ -475,6 +475,19 @@ data class BiomeSpiritSpec(
         fun hasCuratedBiome(biomeId: ResourceLocation): Boolean =
             CURATED_EXISTING_COLORS.containsKey(biomeId)
 
+        fun formatBiomeFallbackName(id: ResourceLocation): String {
+            val prettyPath = id.path
+                .split('_', '/', '.')
+                .filter { it.isNotBlank() }
+                .joinToString(" ") { part ->
+                    part.replaceFirstChar { ch ->
+                        if (ch.isLowerCase()) ch.titlecase(Locale.ROOT) else ch.toString()
+                    }
+                }
+                .ifEmpty { id.path }
+            return if (id.namespace == "minecraft") prettyPath else "$prettyPath (${id.namespace})"
+        }
+
         fun curatedSurfaceRgb(biomeId: ResourceLocation): Int? =
             CURATED_EXISTING_COLORS[biomeId]?.surfaceRgb
                 ?: resolveBlockSurfaceRgb(DEFAULT_CURATED_BLOCKS[biomeId]?.first)

@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "upper=false": { "model": "miehex_revolution:block/realm_pylon_lower" },
+    "upper=true":  { "model": "miehex_revolution:block/realm_pylon_upper" }
+  }
+}

@@ -71,7 +71,7 @@ dependencies {
     // Hex Casting dependencies
     // we use modLocalRuntime to add these to the development runtime, but not at compile time or for consumers of this project
     modLocalRuntime(libs.paucal.fabric)
-    modLocalRuntime(libs.patchouli.fabric)
+    modImplementation(libs.patchouli.fabric)
     modImplementation(libs.cardinalComponents)
     modLocalRuntime(libs.serializationHooks)
     modLocalRuntime(libs.trinkets)

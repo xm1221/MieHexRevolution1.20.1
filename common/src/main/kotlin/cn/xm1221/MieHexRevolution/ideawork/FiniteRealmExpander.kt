@@ -1,5 +1,6 @@
 package cn.xm1221.MieHexRevolution.ideawork
 
+import cn.xm1221.MieHexRevolution.Miehex_revolution
 import cn.xm1221.MieHexRevolution.ideawork.noise.FiniteRealmChunkGenerator
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
@@ -7,6 +8,7 @@ import cn.xm1221.ideawork.IdeaWork
 import cn.xm1221.ideawork.api.vfx.BuiltinVfxPresets
 import cn.xm1221.ideawork.api.vfx.VfxCue
 import net.minecraft.core.BlockPos
+import net.minecraft.core.SectionPos
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket
@@ -28,15 +30,16 @@ import net.minecraft.world.level.levelgen.blending.Blender
 import net.minecraft.world.phys.Vec3
 import java.util.ArrayDeque
 import java.util.EnumSet
+import java.util.concurrent.CompletableFuture
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
  * Progressively populates newly unlocked outer ring chunks (`1 -> 9 -> 25 -> 49 ...`)
- * using the full [FiniteRealmChunkGenerator] pipeline (terrain, surface rules, biome decoration,
- * heightmaps, relighting, and full chunk packet broadcast) while strictly preserving all
- * previously built inner chunks (`r <= safeOldRadius`) and any existing non-air blocks.
+ * using the full [FiniteRealmChunkGenerator] pipeline without ever blocking the server thread,
+ * while strictly preserving all previously built inner chunks (`r <= safeOldRadius`) and any
+ * existing non-air blocks.
  */
 object FiniteRealmExpander {
     private data class PendingChunk(
@@ -48,15 +51,28 @@ object FiniteRealmExpander {
         val primaryRgb: Int,
     )
 
+    private data class InFlightTerrain(
+        val task: PendingChunk,
+        val proto: ProtoChunk,
+        val future: CompletableFuture<ChunkAccess>,
+        val startedTick: Int,
+    )
+
     private val terrainQueue = ArrayDeque<PendingChunk>()
     private val decorateQueue = ArrayDeque<PendingChunk>()
 
+    @Volatile
+    private var inFlight: InFlightTerrain? = null
+
     fun clear() {
+        inFlight?.future?.cancel(false)
+        inFlight = null
         terrainQueue.clear()
         decorateQueue.clear()
     }
 
-    fun pendingCounts(): Pair<Int, Int> = terrainQueue.size to decorateQueue.size
+    fun pendingCounts(): Pair<Int, Int> =
+        (terrainQueue.size + if (inFlight != null) 1 else 0) to decorateQueue.size
 
     fun expandRealm(
         server: MinecraftServer,
@@ -91,67 +107,137 @@ object FiniteRealmExpander {
                     if (max(abs(cx), abs(cz)) != r) continue
                     val entry = PendingChunk(dimId, cx, cz, startRing, blueprint, primaryRgb)
                     terrainQueue.addLast(entry)
-                    decorateQueue.addLast(entry)
                 }
             }
         }
     }
 
     fun tick(server: MinecraftServer) {
-        if (terrainQueue.isNotEmpty()) {
-            repeat(2) {
-                val task = terrainQueue.pollFirst() ?: return@repeat
-                val key = ResourceKey.create(Registries.DIMENSION, task.dimId)
-                val level = server.getLevel(key) ?: return@repeat
-                populateChunkTerrain(level, task)
+        runCatching {
+            tickInternal(server)
+        }.onFailure { err ->
+            Miehex_revolution.LOGGER.error("FiniteRealmExpander tick failed", err)
+            inFlight = null
+        }
+    }
+
+    private fun tickInternal(server: MinecraftServer) {
+        // Phase A: poll any non-blocking in-flight terrain generation future
+        val current = inFlight
+        if (current != null) {
+            val key = ResourceKey.create(Registries.DIMENSION, current.task.dimId)
+            val level = server.getLevel(key)
+            if (level == null) {
+                current.future.cancel(false)
+                inFlight = null
+                return
             }
+
+            if (current.future.isCompletedExceptionally || current.future.isCancelled) {
+                Miehex_revolution.LOGGER.warn(
+                    "FiniteRealmExpander async terrain failed for {} ({}, {}); using fallback",
+                    current.task.dimId,
+                    current.task.cx,
+                    current.task.cz,
+                )
+                inFlight = null
+                val realChunk = runCatching { level.getChunk(current.task.cx, current.task.cz) }.getOrNull()
+                if (realChunk != null && isChunkEmptyAir(realChunk)) {
+                    populateFallbackTerrain(level, realChunk, current.task)
+                    decorateQueue.addLast(current.task)
+                }
+                return
+            }
+
+            if (!current.future.isDone) {
+                if (server.tickCount - current.startedTick > 200) {
+                    Miehex_revolution.LOGGER.warn(
+                        "FiniteRealmExpander terrain timed out for {} ({}, {}); cancelling",
+                        current.task.dimId,
+                        current.task.cx,
+                        current.task.cz,
+                    )
+                    current.future.cancel(false)
+                    inFlight = null
+                }
+                return
+            }
+
+            inFlight = null
+            finishTerrainOnMainThread(level, current.task, current.proto)
+            decorateQueue.addLast(current.task)
             return
         }
-        repeat(2) {
+
+        // Phase B: start next outer-ring chunk terrain pass without blocking
+        while (terrainQueue.isNotEmpty()) {
+            val task = terrainQueue.pollFirst() ?: break
+            if (max(abs(task.cx), abs(task.cz)) < task.minOuterRing) continue
+            val key = ResourceKey.create(Registries.DIMENSION, task.dimId)
+            val level = server.getLevel(key) ?: continue
+            val realChunk = runCatching { level.getChunk(task.cx, task.cz) }.getOrNull() ?: continue
+
+            // If this outer chunk was never loaded before expansion, FiniteRealmChunkGenerator already
+            // generated and decorated it cleanly after chunkRadius was raised.
+            if (!isChunkEmptyAir(realChunk)) {
+                continue
+            }
+
+            val gen = level.chunkSource.generator as? FiniteRealmChunkGenerator
+            if (gen != null) {
+                val biomeReg = level.registryAccess().registryOrThrow(Registries.BIOME)
+                val proto = ProtoChunk(ChunkPos(task.cx, task.cz), UpgradeData.EMPTY, level, biomeReg, null)
+                proto.setStatus(ChunkStatus.EMPTY)
+                val future = gen.createBiomes(Runnable::run, gen.ownRandomState, Blender.empty(), level.structureManager(), proto)
+                    .thenCompose {
+                        proto.setStatus(ChunkStatus.BIOMES)
+                        gen.fillFromNoise(Runnable::run, Blender.empty(), gen.ownRandomState, level.structureManager(), proto)
+                    }
+                inFlight = InFlightTerrain(task, proto, future, server.tickCount)
+                return
+            } else {
+                populateFallbackTerrain(level, realChunk, task)
+                decorateQueue.addLast(task)
+                return
+            }
+        }
+
+        // Phase C: decorate, relight, and broadcast one finished chunk per tick
+        if (decorateQueue.isNotEmpty()) {
             val task = decorateQueue.pollFirst() ?: return
             val key = ResourceKey.create(Registries.DIMENSION, task.dimId)
-            val level = server.getLevel(key) ?: return@repeat
+            val level = server.getLevel(key) ?: return
             decorateAndSyncChunk(server, level, task)
         }
     }
 
-    private fun populateChunkTerrain(
+    private fun isChunkEmptyAir(chunk: LevelChunk): Boolean =
+        chunk.sections.all { it.hasOnlyAir() }
+
+    private fun finishTerrainOnMainThread(
         level: ServerLevel,
         task: PendingChunk,
+        proto: ProtoChunk,
     ) {
-        // Hard invariant: never touch original inner chunks.
         if (max(abs(task.cx), abs(task.cz)) < task.minOuterRing) return
         val realChunk = runCatching { level.getChunk(task.cx, task.cz) }.getOrNull() ?: return
-        val gen = level.chunkSource.generator as? FiniteRealmChunkGenerator
+        val gen = level.chunkSource.generator as? FiniteRealmChunkGenerator ?: return
 
-        if (gen != null) {
-            val biomeReg = level.registryAccess().registryOrThrow(Registries.BIOME)
-            val proto = ProtoChunk(ChunkPos(task.cx, task.cz), UpgradeData.EMPTY, level, biomeReg, null)
-            proto.setStatus(ChunkStatus.EMPTY)
-            gen.createBiomes(Runnable::run, gen.ownRandomState, Blender.empty(), level.structureManager(), proto).join()
-            proto.setStatus(ChunkStatus.BIOMES)
-            gen.fillFromNoise(Runnable::run, Blender.empty(), gen.ownRandomState, level.structureManager(), proto).join()
-            proto.setStatus(ChunkStatus.NOISE)
+        proto.setStatus(ChunkStatus.NOISE)
+        val chunks3x3 = buildSafeChunkWindow(level, task.cx, task.cz, centerOverride = proto)
+        val surfaceRegion = WorldGenRegion(level, chunks3x3, ChunkStatus.SURFACE, 0)
+        gen.buildSurface(surfaceRegion, level.structureManager(), gen.ownRandomState, proto)
 
-            val chunks3x3 = buildChunkWindow(level, task.cx, task.cz, centerOverride = proto)
-            val surfaceRegion = WorldGenRegion(level, chunks3x3, ChunkStatus.SURFACE, 0)
-            gen.buildSurface(surfaceRegion, level.structureManager(), gen.ownRandomState, proto)
-
-            copyNonAirIntoAir(proto, realChunk, level.minBuildHeight, level.maxBuildHeight - 1)
-            runCatching {
-                realChunk.fillBiomesFromNoise(gen.biomeSource, gen.ownRandomState.sampler())
-            }
-            Heightmap.primeHeightmaps(realChunk, ALL_HEIGHTMAPS)
-            realChunk.isUnsaved = true
-            return
+        copyNonAirIntoAir(proto, realChunk, level.minBuildHeight, level.maxBuildHeight - 1)
+        runCatching {
+            realChunk.fillBiomesFromNoise(gen.biomeSource, gen.ownRandomState.sampler())
         }
-
-        // Fallback if generator is unavailable
-        populateFallbackTerrain(level, realChunk, task)
+        Heightmap.primeHeightmaps(realChunk, ALL_HEIGHTMAPS)
+        realChunk.isUnsaved = true
     }
 
     private fun decorateAndSyncChunk(
-        server: MinecraftServer,
+        @Suppress("UNUSED_PARAMETER") server: MinecraftServer,
         level: ServerLevel,
         task: PendingChunk,
     ) {
@@ -160,7 +246,7 @@ object FiniteRealmExpander {
         val gen = level.chunkSource.generator as? FiniteRealmChunkGenerator
 
         if (gen != null) {
-            val chunks3x3 = buildChunkWindow(level, task.cx, task.cz, centerOverride = realChunk)
+            val chunks3x3 = buildSafeChunkWindow(level, task.cx, task.cz, centerOverride = realChunk)
             val featureRegion = WorldGenRegion(level, chunks3x3, ChunkStatus.FEATURES, 0)
             runCatching {
                 gen.applyBiomeDecoration(featureRegion, realChunk, level.structureManager())
@@ -169,21 +255,38 @@ object FiniteRealmExpander {
         }
 
         realChunk.isUnsaved = true
-        realChunk.isLightCorrect = false
 
+        val chunkPos = ChunkPos(task.cx, task.cz)
         val lightEngine = level.chunkSource.lightEngine
-        lightEngine.lightChunk(realChunk, false).thenRun {
-            server.execute {
-                val chunkPos = ChunkPos(task.cx, task.cz)
-                val packet = ClientboundLevelChunkWithLightPacket(realChunk, lightEngine, null, null)
-                for (player in level.chunkSource.chunkMap.getPlayers(chunkPos, false)) {
-                    player.connection.send(packet)
-                }
-            }
+        for (sectionIdx in 0 until realChunk.sectionsCount) {
+            val secY = realChunk.getSectionYFromSectionIndex(sectionIdx)
+            val empty = realChunk.getSection(sectionIdx).hasOnlyAir()
+            lightEngine.updateSectionStatus(SectionPos.of(chunkPos, secY), empty)
         }
+        lightEngine.setLightEnabled(chunkPos, true)
+        realChunk.initializeLightSources()
+        lightEngine.propagateLightSources(chunkPos)
 
         val startX = task.cx shl 4
         val startZ = task.cz shl 4
+        val mutPos = BlockPos.MutableBlockPos()
+        for (lx in 0 until 16) {
+            for (lz in 0 until 16) {
+                val topY = realChunk.getHeight(Heightmap.Types.WORLD_SURFACE, lx, lz)
+                    .coerceIn(level.minBuildHeight, level.maxBuildHeight - 2)
+                mutPos.set(startX + lx, topY, startZ + lz)
+                lightEngine.checkBlock(mutPos)
+                mutPos.set(startX + lx, topY + 1, startZ + lz)
+                lightEngine.checkBlock(mutPos)
+            }
+        }
+        lightEngine.tryScheduleUpdate()
+
+        val packet = ClientboundLevelChunkWithLightPacket(realChunk, lightEngine, null, null)
+        for (player in level.chunkSource.chunkMap.getPlayers(chunkPos, false)) {
+            player.connection.send(packet)
+        }
+
         val surfaceY = realChunk.getHeight(Heightmap.Types.MOTION_BLOCKING, 8, 8)
             .coerceAtLeast(level.minBuildHeight + 8)
         runCatching {
@@ -201,12 +304,14 @@ object FiniteRealmExpander {
         }
     }
 
-    private fun buildChunkWindow(
+    private fun buildSafeChunkWindow(
         level: ServerLevel,
         cx: Int,
         cz: Int,
         centerOverride: ChunkAccess,
     ): List<ChunkAccess> {
+        val biomeReg = level.registryAccess().registryOrThrow(Registries.BIOME)
+        val chunkSource = level.chunkSource
         val list = ArrayList<ChunkAccess>(9)
         // WorldGenRegion expects row-major ordering: dz in -1..1, dx in -1..1
         for (dz in -1..1) {
@@ -214,7 +319,16 @@ object FiniteRealmExpander {
                 if (dx == 0 && dz == 0) {
                     list.add(centerOverride)
                 } else {
-                    list.add(level.getChunk(cx + dx, cz + dz))
+                    val nx = cx + dx
+                    val nz = cz + dz
+                    val loaded = chunkSource.getChunkNow(nx, nz)
+                    if (loaded != null) {
+                        list.add(loaded)
+                    } else {
+                        val dummy = ProtoChunk(ChunkPos(nx, nz), UpgradeData.EMPTY, level, biomeReg, null)
+                        dummy.setStatus(ChunkStatus.NOISE)
+                        list.add(dummy)
+                    }
                 }
             }
         }

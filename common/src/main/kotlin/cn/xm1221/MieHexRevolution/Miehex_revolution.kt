@@ -15,6 +15,7 @@ import net.minecraft.server.level.ServerPlayer
 import net.minecraft.server.packs.PackType
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
+import cn.xm1221.MieHexRevolution.block.astrolabe.RealmSanctumStructure
 import cn.xm1221.MieHexRevolution.casting.actions.spells.OpWorldLoader
 import cn.xm1221.MieHexRevolution.command.MieHexDebugCommands
 import cn.xm1221.MieHexRevolution.compat.parse.ImportsParseCompat
@@ -29,6 +30,7 @@ import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionActions
 import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionBlocks
 import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionBlockEntities
 import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionFrames
+import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionMenus
 import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionRecipes
 import cn.xm1221.MieHexRevolution.util.HexMonitorRecords
 import cn.xm1221.MieHexRevolution.util.PlayerRemoteCastData
@@ -78,6 +80,7 @@ object Miehex_revolution {
         )
         Miehex_revolutionBlocks.init()
         Miehex_revolutionBlockEntities.init()
+        Miehex_revolutionMenus.init()
         Miehex_revolutionRecipes.init()
         ReloadListenerRegistry.register(
             PackType.SERVER_DATA,
@@ -116,6 +119,9 @@ object Miehex_revolution {
         PlayerEvent.CHANGE_DIMENSION.register { player, _, _ ->
             PlayerRemoteCastData.clear(player)
             HexMonitorRecords.clearPlayer(player)
+        }
+        LifecycleEvent.SETUP.register {
+            RealmSanctumStructure.registerPatchouliMultiblock()
         }
         LifecycleEvent.SERVER_STOPPING.register {
             HexMonitorRecords.clearAll()
