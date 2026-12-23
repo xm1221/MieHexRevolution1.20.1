@@ -60,6 +60,7 @@ object NoisePreviewTextureCache {
     val RELOAD_LISTENER: ResourceManagerReloadListener = ResourceManagerReloadListener {
         clear()
         BiomeSpiritRenderer.clearResources()
+        RealmRiftTextureCache.clear()
     }
 
     fun clear() {
@@ -280,7 +281,8 @@ object NoisePreviewTextureCache {
                 val hum = bp.sampleClimateChannel(NoiseChannel.HUMIDITY, wx, wz)
                 val cont = bp.sampleClimateChannel(NoiseChannel.CONTINENTS, wx, wz)
 
-                val matched = pickSealedBiome(resolvedEntries, temp, hum, cont)
+                val biomeIdx = bp.pickBiomeIndex(temp, hum, cont)
+                val matched = if (biomeIdx in resolvedEntries.indices) resolvedEntries[biomeIdx] else null
                 val isUnderwater = !isDry && h < bp.seaLevel.toDouble()
 
                 var argb = if (isUnderwater) {
@@ -593,7 +595,7 @@ object NoisePreviewTextureCache {
     ): List<Pair<SealedBiomeEntry, Float>> {
         val biomes = bp.biomes
         if (biomes.isEmpty()) return emptyList()
-        if (biomes.size == 1 || biomes[0].climateAnchor == null) {
+        if (biomes.size == 1) {
             return listOf(biomes[0] to 100f)
         }
         val safeTarget = targetRadius.coerceIn(0, 8)

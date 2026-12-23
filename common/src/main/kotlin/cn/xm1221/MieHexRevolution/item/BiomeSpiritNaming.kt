@@ -23,6 +23,7 @@ object BiomeSpiritNaming {
     fun buildName(
         spec: BiomeSpiritSpec,
         resolvedColors: BiomeSpiritSpec.DisplayColors = spec.resolveDisplayColors(),
+        includeSuffix: Boolean = true,
     ): Component {
         if (spec.mode == BiomeSpiritMode.BLANK) {
             return Component.translatable("item.miehex_revolution.biome_spirit.blank")
@@ -42,7 +43,9 @@ object BiomeSpiritNaming {
         if (slot1 != null) keys.add(slot1)
         if (slot2 != null && slot2 != slot1) keys.add(slot2)
         keys.add(slot3)
-        keys.add("suffix")
+        if (includeSuffix) {
+            keys.add("suffix")
+        }
 
         val palette = intArrayOf(
             resolvedColors.skyRgb,

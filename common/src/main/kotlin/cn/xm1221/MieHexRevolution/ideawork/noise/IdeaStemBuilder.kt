@@ -163,7 +163,8 @@ object IdeaStemBuilder {
         val palette = RealmPalette.fromMeta(meta.primaryRgb, meta.secondaryRgb, meta.seedItemId)
         if (meta.blueprintTag != null) {
             val blueprint = RealmBlueprint.fromTag(meta.blueprintTag) ?: return null
-            return buildBlueprintStem(server, palette, blueprint, meta.chunkRadius)
+            val effectiveRadius = if (meta.initialGenesisCompleted) meta.chunkRadius else -1
+            return buildBlueprintStem(server, palette, blueprint, effectiveRadius)
         }
         if (meta.infinite) {
             return buildFiniteVoidStem(server, meta.dimensionTypeId, palette.biomeKey)
@@ -245,8 +246,8 @@ object IdeaStemBuilder {
         }
         val fullSpan = Climate.Parameter.span(-1.0f, 1.0f)
         val depthSpan = Climate.Parameter.span(0.0f, 1.0f)
-        val pairs = resolved.map { item ->
-            val anchor = item.entry.climateAnchor ?: Triple(0.0, 0.0, 0.0)
+        val pairs = resolved.mapIndexed { idx, item ->
+            val anchor = item.entry.climateAnchor ?: blueprint.derivedClimateAnchorFor(idx)
             val point = Climate.parameters(
                 Climate.Parameter.point(anchor.first.toFloat().coerceIn(-1.0f, 1.0f)),
                 Climate.Parameter.point(anchor.second.toFloat().coerceIn(-1.0f, 1.0f)),

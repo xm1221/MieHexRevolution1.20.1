@@ -144,6 +144,12 @@ class BiomeSpiritItem(properties: Properties) : Item(properties) {
             BiomeSpiritMode.CUSTOM -> createCustomStack(spec)
         }
 
+        fun pureBiomeName(spec: BiomeSpiritSpec): Component = when (spec.mode) {
+            BiomeSpiritMode.BLANK -> Component.translatable("miehex_revolution.keystone.preview.default_biome")
+            BiomeSpiritMode.EXISTING -> biomeDisplayName(spec.existingBiomeId)
+            BiomeSpiritMode.CUSTOM -> BiomeSpiritNaming.buildName(spec, includeSuffix = false)
+        }
+
         private fun biomeDisplayName(id: ResourceLocation?): Component {
             if (id == null) return Component.literal("unknown")
             return Component.translatableWithFallback(

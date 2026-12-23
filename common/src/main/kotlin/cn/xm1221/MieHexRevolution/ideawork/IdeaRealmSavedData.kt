@@ -29,6 +29,7 @@ class IdeaRealmSavedData : SavedData() {
         val worldSeed: Long,
         val ephemeralExpireServerTick: Long,
         val chunkRadius: Int = 0,
+        val initialGenesisCompleted: Boolean = true,
     ) {
         fun toTag(): CompoundTag = CompoundTag().apply {
             putString(KEY_DIM, dimId.toString())
@@ -45,6 +46,7 @@ class IdeaRealmSavedData : SavedData() {
             putLong(KEY_WORLD_SEED, worldSeed)
             putLong(KEY_EXPIRE_TICK, ephemeralExpireServerTick)
             putInt(KEY_CHUNK_RADIUS, chunkRadius.coerceAtLeast(0))
+            putBoolean(KEY_GENESIS_DONE, initialGenesisCompleted)
         }
 
         companion object {
@@ -62,6 +64,7 @@ class IdeaRealmSavedData : SavedData() {
             private const val KEY_WORLD_SEED = "seed"
             private const val KEY_EXPIRE_TICK = "expireTick"
             private const val KEY_CHUNK_RADIUS = "chunkRadius"
+            private const val KEY_GENESIS_DONE = "genesisDone"
 
             fun fromTag(tag: CompoundTag): RealmMeta? {
                 val dimId = ResourceLocation.tryParse(tag.getString(KEY_DIM)) ?: return null
@@ -94,6 +97,7 @@ class IdeaRealmSavedData : SavedData() {
                     worldSeed = tag.getLong(KEY_WORLD_SEED),
                     ephemeralExpireServerTick = tag.getLong(KEY_EXPIRE_TICK),
                     chunkRadius = if (tag.contains(KEY_CHUNK_RADIUS)) tag.getInt(KEY_CHUNK_RADIUS).coerceAtLeast(0) else 0,
+                    initialGenesisCompleted = if (tag.contains(KEY_GENESIS_DONE)) tag.getBoolean(KEY_GENESIS_DONE) else true,
                 )
             }
         }

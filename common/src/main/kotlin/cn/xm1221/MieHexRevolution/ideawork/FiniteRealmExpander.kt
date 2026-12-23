@@ -1,11 +1,13 @@
 package cn.xm1221.MieHexRevolution.ideawork
 
 import cn.xm1221.MieHexRevolution.Miehex_revolution
+import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlock
 import cn.xm1221.MieHexRevolution.ideawork.noise.FiniteRealmChunkGenerator
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
 import cn.xm1221.ideawork.IdeaWork
 import cn.xm1221.ideawork.api.vfx.BuiltinVfxPresets
+import cn.xm1221.ideawork.api.vfx.GenesisTimeline
 import cn.xm1221.ideawork.api.vfx.VfxCue
 import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
@@ -17,7 +19,10 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.WorldGenRegion
+import net.minecraft.sounds.SoundEvents
+import net.minecraft.sounds.SoundSource
 import net.minecraft.world.level.ChunkPos
+import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.chunk.ChunkAccess
@@ -32,14 +37,18 @@ import java.util.ArrayDeque
 import java.util.EnumSet
 import java.util.concurrent.CompletableFuture
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Progressively populates newly unlocked outer ring chunks (`1 -> 9 -> 25 -> 49 ...`)
- * using the full [FiniteRealmChunkGenerator] pipeline without ever blocking the server thread,
- * while strictly preserving all previously built inner chunks (`r <= safeOldRadius`) and any
- * existing non-air blocks.
+ * Time-sliced, visually staged chunk materializer powering BOTH:
+ * 1. **First-Entry Progressive Genesis Showcase** (`startFirstEntryGenesis`): choreographed via
+ *    IdeaWork's [GenesisTimeline] so the caster arrives on a floating dais in serene void and
+ *    literally watches bedrock, stone, strata, oceans, and trees materialize radially outward
+ *    beneath their feet and across surrounding rings in real time!
+ * 2. **Outer Ring Expansion** (`expandRealm`): progressively populates newly unlocked outer rings
+ *    (`1 -> 9 -> 25 -> 49 ...`) while strictly preserving all previously built inner chunks.
  */
 object FiniteRealmExpander {
     private data class PendingChunk(
@@ -49,6 +58,11 @@ object FiniteRealmExpander {
         val minOuterRing: Int,
         val blueprint: RealmBlueprint,
         val primaryRgb: Int,
+        val secondaryRgb: Int,
+        val isFirstEntry: Boolean,
+        val isFinalFirstEntryChunk: Boolean,
+        val finalTargetRadius: Int,
+        val useRadialColumnWave: Boolean,
     )
 
     private data class InFlightTerrain(
@@ -58,21 +72,133 @@ object FiniteRealmExpander {
         val startedTick: Int,
     )
 
+    /**
+     * Streams a finished [ProtoChunk]'s columns radially outward from `(0, 0)` over several ticks
+     * with an adaptive MSPT-aware tick budget so the player sees the land rise and bloom in real time.
+     */
+    private class ActiveColumnWave(
+        val task: PendingChunk,
+        val proto: ProtoChunk,
+        val orderedColumns: IntArray, // packed (lx shl 4) or lz sorted by radial distance from (0, 0)
+        val columnsPerTick: Int,
+    ) {
+        var cursor: Int = 0
+        var tickAge: Int = 0
+    }
+
     private val terrainQueue = ArrayDeque<PendingChunk>()
     private val decorateQueue = ArrayDeque<PendingChunk>()
 
     @Volatile
     private var inFlight: InFlightTerrain? = null
 
+    @Volatile
+    private var activeWave: ActiveColumnWave? = null
+
     fun clear() {
         inFlight?.future?.cancel(false)
         inFlight = null
+        activeWave = null
         terrainQueue.clear()
         decorateQueue.clear()
     }
 
-    fun pendingCounts(): Pair<Int, Int> =
-        (terrainQueue.size + if (inFlight != null) 1 else 0) to decorateQueue.size
+    fun pendingCounts(): Pair<Int, Int> {
+        val tCount = terrainQueue.size + (if (inFlight != null) 1 else 0) + (if (activeWave != null) 1 else 0)
+        return tCount to decorateQueue.size
+    }
+
+    /**
+     * Launches the ceremonial first-entry "开天辟地" progressive genesis sequence using IdeaWork's
+     * [GenesisTimeline] + time-sliced radial column & chunk wave materialization.
+     */
+    fun startFirstEntryGenesis(
+        server: MinecraftServer,
+        dimId: ResourceLocation,
+        targetRadius: Int,
+        blueprint: RealmBlueprint,
+        primaryRgb: Int,
+        secondaryRgb: Int,
+        landingPos: BlockPos,
+        worldSeed: Long,
+    ) {
+        val safeTarget = targetRadius.coerceIn(0, 8)
+        val timeline = GenesisTimeline.builder(dimId, landingPos, worldSeed)
+            .addVfxAt(
+                startTick = 2,
+                presetId = BuiltinVfxPresets.GENESIS_RIFT,
+                radius = 7.0f,
+                durationTicks = 65,
+                colorRgb = primaryRgb,
+            )
+            .addVfxAt(
+                startTick = 12,
+                presetId = BuiltinVfxPresets.GENESIS_BLOOM,
+                radius = 12.0f,
+                durationTicks = 60,
+                colorRgb = secondaryRgb,
+            )
+            .addCallbackAt(8) { srv ->
+                val lvl = srv.getLevel(ResourceKey.create(Registries.DIMENSION, dimId)) ?: return@addCallbackAt
+                lvl.playSound(null, landingPos, SoundEvents.BEACON_ACTIVATE, SoundSource.AMBIENT, 1.0f, 0.9f)
+                if (!blueprint.isVoid && blueprint.heightMap != null) {
+                    enqueueFirstEntryRings(dimId, safeTarget, blueprint, primaryRgb, secondaryRgb)
+                }
+            }
+            .build()
+
+        runCatching {
+            IdeaWork.timelineService().launch(timeline)
+        }.onFailure { err ->
+            Miehex_revolution.LOGGER.warn("GenesisTimeline launch fallback for {}: {}", dimId, err.message)
+            if (!blueprint.isVoid && blueprint.heightMap != null) {
+                enqueueFirstEntryRings(dimId, safeTarget, blueprint, primaryRgb, secondaryRgb)
+            }
+        }
+    }
+
+    private fun enqueueFirstEntryRings(
+        dimId: ResourceLocation,
+        targetRadius: Int,
+        blueprint: RealmBlueprint,
+        primaryRgb: Int,
+        secondaryRgb: Int,
+    ) {
+        val orderedCoords = ArrayList<Pair<Int, Int>>()
+        for (r in 0..targetRadius) {
+            val ringCoords = ArrayList<Pair<Int, Int>>()
+            for (cx in -r..r) {
+                for (cz in -r..r) {
+                    if (max(abs(cx), abs(cz)) != r) continue
+                    ringCoords.add(cx to cz)
+                }
+            }
+            // Sort each ring in circular angle order so land unfolds gracefully around the player
+            ringCoords.sortBy { (cx, cz) -> kotlin.math.atan2(cz.toDouble(), cx.toDouble()) }
+            orderedCoords.addAll(ringCoords)
+        }
+
+        val lastIdx = orderedCoords.lastIndex
+        orderedCoords.forEachIndexed { idx, (cx, cz) ->
+            val ring = max(abs(cx), abs(cz))
+            terrainQueue.addLast(
+                PendingChunk(
+                    dimId = dimId,
+                    cx = cx,
+                    cz = cz,
+                    minOuterRing = 0,
+                    blueprint = blueprint,
+                    primaryRgb = primaryRgb,
+                    secondaryRgb = secondaryRgb,
+                    isFirstEntry = true,
+                    isFinalFirstEntryChunk = (idx == lastIdx),
+                    finalTargetRadius = targetRadius,
+                    // Use live radial column-by-column rising wave for inner rings (r <= 1) right around the player!
+                    useRadialColumnWave = ring <= 1,
+                ),
+            )
+        }
+    }
 
     fun expandRealm(
         server: MinecraftServer,
@@ -105,8 +231,21 @@ object FiniteRealmExpander {
             for (cx in -r..r) {
                 for (cz in -r..r) {
                     if (max(abs(cx), abs(cz)) != r) continue
-                    val entry = PendingChunk(dimId, cx, cz, startRing, blueprint, primaryRgb)
-                    terrainQueue.addLast(entry)
+                    terrainQueue.addLast(
+                        PendingChunk(
+                            dimId = dimId,
+                            cx = cx,
+                            cz = cz,
+                            minOuterRing = startRing,
+                            blueprint = blueprint,
+                            primaryRgb = primaryRgb,
+                            secondaryRgb = primaryRgb,
+                            isFirstEntry = false,
+                            isFinalFirstEntryChunk = false,
+                            finalTargetRadius = newRadius,
+                            useRadialColumnWave = false,
+                        ),
+                    )
                 }
             }
         }
@@ -118,11 +257,28 @@ object FiniteRealmExpander {
         }.onFailure { err ->
             Miehex_revolution.LOGGER.error("FiniteRealmExpander tick failed", err)
             inFlight = null
+            activeWave = null
         }
     }
 
     private fun tickInternal(server: MinecraftServer) {
-        // Phase A: poll any non-blocking in-flight terrain generation future
+        // Phase 0: Step any active radial column-wave materialization (adaptive time budget!)
+        val wave = activeWave
+        if (wave != null) {
+            val level = server.getLevel(ResourceKey.create(Registries.DIMENSION, wave.task.dimId))
+            if (level == null) {
+                activeWave = null
+            } else {
+                val finished = stepColumnWave(server, level, wave)
+                if (finished) {
+                    activeWave = null
+                    decorateQueue.addLast(wave.task)
+                }
+                return
+            }
+        }
+
+        // Phase A: Poll any non-blocking in-flight terrain generation future
         val current = inFlight
         if (current != null) {
             val key = ResourceKey.create(Registries.DIMENSION, current.task.dimId)
@@ -142,7 +298,7 @@ object FiniteRealmExpander {
                 )
                 inFlight = null
                 val realChunk = runCatching { level.getChunk(current.task.cx, current.task.cz) }.getOrNull()
-                if (realChunk != null && isChunkEmptyAir(realChunk)) {
+                if (realChunk != null && (current.task.isFirstEntry || isChunkEmptyAir(realChunk))) {
                     populateFallbackTerrain(level, realChunk, current.task)
                     decorateQueue.addLast(current.task)
                 }
@@ -164,22 +320,32 @@ object FiniteRealmExpander {
             }
 
             inFlight = null
-            finishTerrainOnMainThread(level, current.task, current.proto)
-            decorateQueue.addLast(current.task)
+            val readyProto = buildSurfaceOnMainThread(level, current.task, current.proto)
+            if (readyProto != null && current.task.useRadialColumnWave) {
+                // Begin smooth radial column-by-column materialization wave!
+                activeWave = createColumnWave(current.task, readyProto)
+                return
+            }
+            if (readyProto != null) {
+                copyChunkTerrainImmediate(level, current.task, readyProto)
+                decorateQueue.addLast(current.task)
+            } else if (current.task.isFinalFirstEntryChunk) {
+                finalizeFirstEntryRealm(level, current.task)
+            }
             return
         }
 
-        // Phase B: start next outer-ring chunk terrain pass without blocking
+        // Phase B: Start next chunk terrain pass without blocking
         while (terrainQueue.isNotEmpty()) {
             val task = terrainQueue.pollFirst() ?: break
-            if (max(abs(task.cx), abs(task.cz)) < task.minOuterRing) continue
+            if (!task.isFirstEntry && max(abs(task.cx), abs(task.cz)) < task.minOuterRing) continue
             val key = ResourceKey.create(Registries.DIMENSION, task.dimId)
             val level = server.getLevel(key) ?: continue
             val realChunk = runCatching { level.getChunk(task.cx, task.cz) }.getOrNull() ?: continue
 
-            // If this outer chunk was never loaded before expansion, FiniteRealmChunkGenerator already
-            // generated and decorated it cleanly after chunkRadius was raised.
-            if (!isChunkEmptyAir(realChunk)) {
+            // For ring expansion, skip chunks already generated; for first-entry spawn chunk (0,0)
+            // the 3×3 landing dais & return gate exist so we ALWAYS materialize around them!
+            if (!task.isFirstEntry && !isChunkEmptyAir(realChunk)) {
                 continue
             }
 
@@ -191,7 +357,7 @@ object FiniteRealmExpander {
                 val future = gen.createBiomes(Runnable::run, gen.ownRandomState, Blender.empty(), level.structureManager(), proto)
                     .thenCompose {
                         proto.setStatus(ChunkStatus.BIOMES)
-                        gen.fillFromNoise(Runnable::run, Blender.empty(), gen.ownRandomState, level.structureManager(), proto)
+                        gen.fillFromNoiseUnbounded(Runnable::run, Blender.empty(), level.structureManager(), proto)
                     }
                 inFlight = InFlightTerrain(task, proto, future, server.tickCount)
                 return
@@ -202,7 +368,7 @@ object FiniteRealmExpander {
             }
         }
 
-        // Phase C: decorate, relight, and broadcast one finished chunk per tick
+        // Phase C: Decorate, relight, and broadcast one finished chunk per tick
         if (decorateQueue.isNotEmpty()) {
             val task = decorateQueue.pollFirst() ?: return
             val key = ResourceKey.create(Registries.DIMENSION, task.dimId)
@@ -214,21 +380,148 @@ object FiniteRealmExpander {
     private fun isChunkEmptyAir(chunk: LevelChunk): Boolean =
         chunk.sections.all { it.hasOnlyAir() }
 
-    private fun finishTerrainOnMainThread(
+    private fun buildSurfaceOnMainThread(
         level: ServerLevel,
         task: PendingChunk,
         proto: ProtoChunk,
-    ) {
-        if (max(abs(task.cx), abs(task.cz)) < task.minOuterRing) return
-        val realChunk = runCatching { level.getChunk(task.cx, task.cz) }.getOrNull() ?: return
-        val gen = level.chunkSource.generator as? FiniteRealmChunkGenerator ?: return
+    ): ProtoChunk? {
+        if (!task.isFirstEntry && max(abs(task.cx), abs(task.cz)) < task.minOuterRing) return null
+        val gen = level.chunkSource.generator as? FiniteRealmChunkGenerator ?: return null
 
         proto.setStatus(ChunkStatus.NOISE)
         val chunks3x3 = buildSafeChunkWindow(level, task.cx, task.cz, centerOverride = proto)
         val surfaceRegion = WorldGenRegion(level, chunks3x3, ChunkStatus.SURFACE, 0)
-        gen.buildSurface(surfaceRegion, level.structureManager(), gen.ownRandomState, proto)
+        gen.buildSurfaceUnbounded(surfaceRegion, level.structureManager(), proto)
+        return proto
+    }
 
-        copyNonAirIntoAir(proto, realChunk, level.minBuildHeight, level.maxBuildHeight - 1)
+    private fun createColumnWave(task: PendingChunk, proto: ProtoChunk): ActiveColumnWave {
+        val startX = task.cx shl 4
+        val startZ = task.cz shl 4
+        val cols = ArrayList<Pair<Int, Double>>(256)
+        for (lx in 0 until 16) {
+            val wx = startX + lx + 0.5
+            for (lz in 0 until 16) {
+                val wz = startZ + lz + 0.5
+                cols.add(((lx shl 4) or lz) to hypot(wx, wz))
+            }
+        }
+        cols.sortBy { it.second }
+        val packed = IntArray(256) { cols[it].first }
+        val isSpawnChunk = task.cx == 0 && task.cz == 0
+        // Spawn chunk (0,0): ~16 cols/tick (~0.8s wave); Ring 1: ~32 cols/tick (~0.4s/chunk)
+        val rate = if (isSpawnChunk) 16 else 32
+        return ActiveColumnWave(task, proto, packed, rate)
+    }
+
+    private fun stepColumnWave(
+        server: MinecraftServer,
+        level: ServerLevel,
+        wave: ActiveColumnWave,
+    ): Boolean {
+        val realChunk = runCatching { level.getChunk(wave.task.cx, wave.task.cz) }.getOrNull() ?: return true
+        val gen = level.chunkSource.generator as? FiniteRealmChunkGenerator
+        val minY = level.minBuildHeight
+        val maxY = level.maxBuildHeight - 1
+        val startX = wave.task.cx shl 4
+        val startZ = wave.task.cz shl 4
+        val mutPos = BlockPos.MutableBlockPos()
+
+        // Adaptive tick budget (similar to IdeaWork's AdaptiveTickBudget: throttle smoothly if MSPT spikes)
+        val recentMspt = server.averageTickTime.toDouble()
+        val budgetCols = when {
+            recentMspt > 42.0 -> (wave.columnsPerTick / 2).coerceAtLeast(6)
+            recentMspt > 32.0 -> (wave.columnsPerTick * 3 / 4).coerceAtLeast(8)
+            else -> wave.columnsPerTick
+        }
+        val tickStartNs = System.nanoTime()
+        val timeBudgetNs = 5_000_000L // 5ms soft budget
+
+        var processed = 0
+        val writeFlags = Block.UPDATE_CLIENTS or Block.UPDATE_KNOWN_SHAPE
+
+        while (wave.cursor < wave.orderedColumns.size && processed < budgetCols) {
+            if (processed > 0 && System.nanoTime() - tickStartNs >= timeBudgetNs) break
+            val packed = wave.orderedColumns[wave.cursor]
+            val lx = (packed ushr 4) and 0xF
+            val lz = packed and 0xF
+            val wx = startX + lx
+            val wz = startZ + lz
+
+            // Scan top non-air Y in proto column so visible upper strata broadcast live block updates!
+            var topY = minY
+            for (y in maxY downTo minY) {
+                mutPos.set(wx, y, wz)
+                if (!wave.proto.getBlockState(mutPos).isAir) {
+                    topY = y
+                    break
+                }
+            }
+            val visibleStart = (topY - 5).coerceAtLeast(minY)
+
+            for (y in minY..topY) {
+                mutPos.set(wx, y, wz)
+                val genState = wave.proto.getBlockState(mutPos)
+                if (genState.isAir) continue
+                if (isProtectedReturnGateSpace(level, realChunk, mutPos)) continue
+                val existing = realChunk.getBlockState(mutPos)
+                if (!existing.isAir) continue
+                if (y >= visibleStart) {
+                    level.setBlock(mutPos, genState, writeFlags)
+                } else {
+                    realChunk.setBlockState(mutPos, genState, false)
+                }
+            }
+
+            // Gently lift any player standing at (wx, wz) if the rising terrain would touch their feet
+            if (topY > minY) {
+                for (player in level.players()) {
+                    if (player.blockPosition().x == wx && player.blockPosition().z == wz && player.y < topY + 1.0) {
+                        player.teleportTo(player.x, topY + 1.08, player.z)
+                    }
+                }
+            }
+
+            wave.cursor++
+            processed++
+        }
+
+        wave.tickAge++
+        if (wave.tickAge % 4 == 0) {
+            val midIdx = (wave.cursor - 1).coerceIn(0, 255)
+            val p = wave.orderedColumns[midIdx]
+            val sx = startX + ((p ushr 4) and 0xF) + 0.5
+            val sz = startZ + (p and 0xF) + 0.5
+            level.playSound(null, sx, 64.0, sz, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.AMBIENT, 0.35f, 0.95f + (wave.cursor / 256f) * 0.45f)
+        }
+
+        if (wave.cursor >= wave.orderedColumns.size) {
+            if (gen != null) {
+                runCatching { realChunk.fillBiomesFromNoise(gen.biomeSource, gen.ownRandomState.sampler()) }
+            }
+            Heightmap.primeHeightmaps(realChunk, ALL_HEIGHTMAPS)
+            realChunk.isUnsaved = true
+            return true
+        }
+        return false
+    }
+
+    private fun isProtectedReturnGateSpace(level: ServerLevel, chunk: LevelChunk, pos: BlockPos): Boolean {
+        // Protect Return Gate Keystone and the 2 clear blocks directly above it
+        if (chunk.getBlockState(pos).block is RealmKeystoneBlock) return true
+        if (pos.y > level.minBuildHeight && chunk.getBlockState(pos.below()).block is RealmKeystoneBlock) return true
+        if (pos.y > level.minBuildHeight + 1 && chunk.getBlockState(pos.below(2)).block is RealmKeystoneBlock) return true
+        return false
+    }
+
+    private fun copyChunkTerrainImmediate(
+        level: ServerLevel,
+        task: PendingChunk,
+        proto: ProtoChunk,
+    ) {
+        val realChunk = runCatching { level.getChunk(task.cx, task.cz) }.getOrNull() ?: return
+        val gen = level.chunkSource.generator as? FiniteRealmChunkGenerator ?: return
+        copyNonAirIntoAir(level, proto, realChunk, level.minBuildHeight, level.maxBuildHeight - 1)
         runCatching {
             realChunk.fillBiomesFromNoise(gen.biomeSource, gen.ownRandomState.sampler())
         }
@@ -241,7 +534,7 @@ object FiniteRealmExpander {
         level: ServerLevel,
         task: PendingChunk,
     ) {
-        if (max(abs(task.cx), abs(task.cz)) < task.minOuterRing) return
+        if (!task.isFirstEntry && max(abs(task.cx), abs(task.cz)) < task.minOuterRing) return
         val realChunk = runCatching { level.getChunk(task.cx, task.cz) }.getOrNull() ?: return
         val gen = level.chunkSource.generator as? FiniteRealmChunkGenerator
 
@@ -249,7 +542,7 @@ object FiniteRealmExpander {
             val chunks3x3 = buildSafeChunkWindow(level, task.cx, task.cz, centerOverride = realChunk)
             val featureRegion = WorldGenRegion(level, chunks3x3, ChunkStatus.FEATURES, 0)
             runCatching {
-                gen.applyBiomeDecoration(featureRegion, realChunk, level.structureManager())
+                gen.applyBiomeDecorationUnbounded(featureRegion, realChunk, level.structureManager())
             }
             Heightmap.primeHeightmaps(realChunk, ALL_HEIGHTMAPS)
         }
@@ -302,6 +595,33 @@ object FiniteRealmExpander {
                     .build(),
             )
         }
+
+        if (task.isFinalFirstEntryChunk) {
+            finalizeFirstEntryRealm(level, task)
+        }
+    }
+
+    private fun finalizeFirstEntryRealm(level: ServerLevel, task: PendingChunk) {
+        val gen = level.chunkSource.generator
+        if (gen is FiniteRealmChunkGenerator) {
+            gen.chunkRadius.set(task.finalTargetRadius.coerceAtLeast(0))
+        }
+        val centerY = level.getHeight(Heightmap.Types.MOTION_BLOCKING, 0, 0)
+            .coerceAtLeast(RealmBlueprint.DEFAULT_SEA_LEVEL)
+        level.playSound(null, 0.5, centerY + 1.0, 0.5, SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.AMBIENT, 1.0f, 1.15f)
+        runCatching {
+            IdeaWork.vfxService().play(
+                VfxCue.builder(
+                    BuiltinVfxPresets.GENESIS_BLOOM,
+                    task.dimId,
+                    Vec3(0.5, centerY + 1.0, 0.5),
+                )
+                    .radius(14.0f)
+                    .durationTicks(60)
+                    .colorRgb(task.secondaryRgb)
+                    .build(),
+            )
+        }
     }
 
     private fun buildSafeChunkWindow(
@@ -313,7 +633,6 @@ object FiniteRealmExpander {
         val biomeReg = level.registryAccess().registryOrThrow(Registries.BIOME)
         val chunkSource = level.chunkSource
         val list = ArrayList<ChunkAccess>(9)
-        // WorldGenRegion expects row-major ordering: dz in -1..1, dx in -1..1
         for (dz in -1..1) {
             for (dx in -1..1) {
                 if (dx == 0 && dz == 0) {
@@ -336,6 +655,7 @@ object FiniteRealmExpander {
     }
 
     private fun copyNonAirIntoAir(
+        level: ServerLevel,
         source: ProtoChunk,
         target: LevelChunk,
         minY: Int,
@@ -352,6 +672,7 @@ object FiniteRealmExpander {
                     mutPos.set(wx, y, wz)
                     val genState = source.getBlockState(mutPos)
                     if (genState.isAir) continue
+                    if (isProtectedReturnGateSpace(level, target, mutPos)) continue
                     if (!target.getBlockState(mutPos).isAir) continue
                     target.setBlockState(mutPos, genState, false)
                 }
@@ -370,10 +691,6 @@ object FiniteRealmExpander {
         val maxY = level.maxBuildHeight - 1
         val seaLevel = bp.seaLevel
         val isDry = seaLevel <= -64
-
-        val tempMap = bp.channels[NoiseChannel.TEMPERATURE]
-        val humidMap = bp.channels[NoiseChannel.HUMIDITY]
-        val contMap = bp.channels[NoiseChannel.CONTINENTS]
 
         val stoneState = Blocks.STONE.defaultBlockState()
         val bedrockState = Blocks.BEDROCK.defaultBlockState()
@@ -397,14 +714,11 @@ object FiniteRealmExpander {
             val wx = startX + lx
             for (lz in 0 until 16) {
                 val wz = startZ + lz
-                val topY = heightMap.sample(wx.toDouble(), wz.toDouble(), minY + 1.0, maxY - 1.0)
+                val topY = heightMap.sampleForChannel(wx.toDouble(), wz.toDouble(), NoiseChannel.HEIGHT)
                     .roundToInt()
                     .coerceIn(minY + 1, maxY - 1)
 
-                val t = tempMap?.sampleForChannel(wx.toDouble(), wz.toDouble(), NoiseChannel.TEMPERATURE) ?: 0.0
-                val m = humidMap?.sampleForChannel(wx.toDouble(), wz.toDouble(), NoiseChannel.HUMIDITY) ?: 0.0
-                val c = contMap?.sampleForChannel(wx.toDouble(), wz.toDouble(), NoiseChannel.CONTINENTS) ?: 0.0
-                val biomeIdx = bp.pickBiomeIndex(t, m, c)
+                val biomeIdx = bp.sampleBiomeIndexAt(wx.toDouble(), wz.toDouble())
                 val (topState, underState) = if (biomeIdx in biomeBlocks.indices) {
                     biomeBlocks[biomeIdx]
                 } else {
@@ -419,6 +733,7 @@ object FiniteRealmExpander {
 
                 for (y in minY..topY) {
                     mutPos.set(wx, y, wz)
+                    if (isProtectedReturnGateSpace(level, chunk, mutPos)) continue
                     if (!chunk.getBlockState(mutPos).isAir) continue
                     val targetState = when {
                         y == minY -> bedrockState
@@ -432,6 +747,7 @@ object FiniteRealmExpander {
                 if (!isDry && topY < seaLevel) {
                     for (y in (topY + 1)..seaLevel) {
                         mutPos.set(wx, y, wz)
+                        if (isProtectedReturnGateSpace(level, chunk, mutPos)) continue
                         if (!chunk.getBlockState(mutPos).isAir) continue
                         chunk.setBlockState(mutPos, waterState, false)
                     }

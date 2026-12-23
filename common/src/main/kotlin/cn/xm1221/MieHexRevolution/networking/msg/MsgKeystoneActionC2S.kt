@@ -4,9 +4,9 @@ import net.minecraft.core.BlockPos
 import net.minecraft.network.FriendlyByteBuf
 
 /**
- * C2S control action dispatched from the Realm Astrolabe GUI screen.
+ * C2S control action dispatched from the unified World Keystone Sanctum GUI.
  */
-data class MsgAstrolabeActionC2S(
+data class MsgKeystoneActionC2S(
     val pos: BlockPos,
     val action: Action,
     val intArg: Int = 0,
@@ -19,16 +19,16 @@ data class MsgAstrolabeActionC2S(
         TRIGGER_GENESIS,
     }
 
-    companion object : Miehex_revolutionMessageCompanion<MsgAstrolabeActionC2S> {
-        override val type = MsgAstrolabeActionC2S::class.java
+    companion object : Miehex_revolutionMessageCompanion<MsgKeystoneActionC2S> {
+        override val type = MsgKeystoneActionC2S::class.java
 
-        override fun decode(buf: FriendlyByteBuf) = MsgAstrolabeActionC2S(
+        override fun decode(buf: FriendlyByteBuf) = MsgKeystoneActionC2S(
             pos = buf.readBlockPos(),
             action = buf.readEnum(Action::class.java),
             intArg = buf.readVarInt(),
         )
 
-        override fun MsgAstrolabeActionC2S.encode(buf: FriendlyByteBuf) {
+        override fun MsgKeystoneActionC2S.encode(buf: FriendlyByteBuf) {
             buf.writeBlockPos(pos)
             buf.writeEnum(action)
             buf.writeVarInt(intArg)

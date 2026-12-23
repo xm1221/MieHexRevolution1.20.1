@@ -3,15 +3,18 @@ package cn.xm1221.MieHexRevolution.block.keystone
 import at.petrak.hexcasting.api.misc.MediaConstants
 import at.petrak.hexcasting.api.mod.HexTags
 import at.petrak.hexcasting.common.lib.HexItems
+import cn.xm1221.MieHexRevolution.block.astrolabe.RealmSanctumStructure
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
 import cn.xm1221.MieHexRevolution.item.BiomeSpiritItem
 import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionBlockEntities
+import dev.architectury.registry.menu.MenuRegistry
 import net.minecraft.ChatFormatting
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.network.chat.Component
+import net.minecraft.server.level.ServerPlayer
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
 import net.minecraft.util.RandomSource
@@ -48,8 +51,11 @@ import net.minecraft.world.phys.shapes.Shapes
 import net.minecraft.world.phys.shapes.VoxelShape
 
 /**
- * World Keystone pedestal block: players feed biome spirits, materials, and media into it,
- * inspect it with a Scrying Lens, and step through the open 3D dimensional gate above it.
+ * World Keystone pedestal & Realm Sanctum multiblock centerpiece:
+ * - Standalone: feed Biome Spirits, materials, and media directly (or via Hex spells & hoppers),
+ *   inspect via Scrying Lens, or crouch-right-click with an empty hand to project the Sanctum guide.
+ * - Formed 5×5×4 Realm Sanctum: right-clicking opens the full 14-slot Sanctum Console GUI for
+ *   effortless Noise Focus / Sky Dye / Biome Spirit / material configuration and direct Genesis.
  */
 class RealmKeystoneBlock : Block(
     BlockBehaviour.Properties.of()
@@ -84,6 +90,7 @@ class RealmKeystoneBlock : Block(
         @Suppress("DEPRECATION")
         state.rotate(mirror.getRotation(state.getValue(FACING)))
 
+    @Suppress("OVERRIDE_DEPRECATION")
     override fun getShape(
         state: BlockState,
         level: BlockGetter,
@@ -120,6 +127,7 @@ class RealmKeystoneBlock : Block(
         }
     }
 
+    @Suppress("OVERRIDE_DEPRECATION")
     override fun use(
         state: BlockState,
         level: Level,
@@ -136,21 +144,22 @@ class RealmKeystoneBlock : Block(
             return InteractionResult.PASS
         }
 
-        // 2. Actively holding Scrying Lens opens interactive World Preview Screen on client
+        // 2. Actively holding Scrying Lens opens interactive Cartographic Preview Screen on client
         if (held.item == HexItems.SCRYING_LENS) {
             if (level.isClientSide) {
                 openPreviewScreenClient?.invoke(pos)
             } else {
+                be.revalidateStructure(sync = true)
                 level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.BLOCKS, 0.55f, 1.2f)
             }
             return InteractionResult.sidedSuccess(level.isClientSide)
         }
 
-        // 3. Feed Biome Spirit (only before initial Genesis)
+        // 3. Direct-feed Biome Spirit (only before initial Genesis)
         if (!be.isCreated && !be.isReturnGate && !held.isEmpty && held.item is BiomeSpiritItem) {
             if (!level.isClientSide) {
                 val spec = BiomeSpiritItem.readSpec(held)
-                val nameComp = held.hoverName
+                val nameComp = BiomeSpiritItem.pureBiomeName(spec)
                 when (be.sealBiomeSpiritAuto(spec)) {
                     SealBiomeResult.ADDED -> {
                         if (!player.abilities.instabuild) held.shrink(1)
@@ -190,7 +199,7 @@ class RealmKeystoneBlock : Block(
             return InteractionResult.sidedSuccess(level.isClientSide)
         }
 
-        // 4. Feed needed media (dust/shard/charged/phial/battery) or material block
+        // 4. Direct-feed needed media (dust/shard/charged/phial/battery) or material block
         if (!held.isEmpty && be.phase == KeystonePhase.CONFIGURING && be.canAcceptItem(held)) {
             if (!level.isClientSide) {
                 val consume = !player.abilities.instabuild
@@ -239,28 +248,53 @@ class RealmKeystoneBlock : Block(
             return InteractionResult.PASS
         }
 
-        // 6. Crouch + empty hand before Genesis: pop last sealed Biome Spirit back out
-        if (player.isShiftKeyDown && held.isEmpty && !be.isCreated && !be.isReturnGate && be.blueprint.biomes.isNotEmpty()) {
-            if (!level.isClientSide) {
-                val popped = be.popLastBiomeSpirit()
-                if (popped != null) {
-                    val stack = BiomeSpiritItem.createStackFromSpec(popped)
-                    val nameComp = stack.hoverName
-                    if (!player.addItem(stack)) {
-                        Containers.dropItemStack(level, pos.x + 0.5, pos.y + 1.1, pos.z + 0.5, stack)
+        // 6. Crouch + empty hand before Genesis: pop last sealed Biome Spirit; if none & unformed, toggle Sanctum guide
+        if (player.isShiftKeyDown && held.isEmpty && !be.isReturnGate) {
+            if (!be.isCreated && be.blueprint.biomes.isNotEmpty()) {
+                if (!level.isClientSide) {
+                    val popped = be.popLastBiomeSpirit()
+                    if (popped != null) {
+                        val stack = BiomeSpiritItem.createStackFromSpec(popped)
+                        val nameComp = BiomeSpiritItem.pureBiomeName(popped)
+                        if (!player.addItem(stack)) {
+                            Containers.dropItemStack(level, pos.x + 0.5, pos.y + 1.1, pos.z + 0.5, stack)
+                        }
+                        level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.BLOCKS, 0.7f, 0.9f)
+                        player.displayClientMessage(
+                            Component.translatable("miehex_revolution.keystone.pop.biome", nameComp)
+                                .withStyle(ChatFormatting.YELLOW),
+                            true,
+                        )
                     }
-                    level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.BLOCKS, 0.7f, 0.9f)
-                    player.displayClientMessage(
-                        Component.translatable("miehex_revolution.keystone.pop.biome", nameComp)
-                            .withStyle(ChatFormatting.YELLOW),
-                        true,
-                    )
                 }
+                return InteractionResult.sidedSuccess(level.isClientSide)
             }
-            return InteractionResult.sidedSuccess(level.isClientSide)
+            if (!be.isStructureFormed) {
+                if (level.isClientSide) {
+                    val shown = RealmSanctumStructure.toggleClientVisualize(pos)
+                    val key = if (shown) "miehex_revolution.astrolabe.guide_on" else "miehex_revolution.astrolabe.guide_off"
+                    player.displayClientMessage(Component.translatable(key).withStyle(ChatFormatting.AQUA), true)
+                    level.playSound(player, pos, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 0.7f, 1.2f)
+                    return InteractionResult.SUCCESS
+                }
+                return InteractionResult.CONSUME
+            }
         }
 
-        // 7. Empty hand + wearing/offhand Scrying Lens -> open interactive World Preview Screen
+        // 7. Formed Realm Sanctum multiblock: right-click opens the full 14-slot Sanctum Console GUI!
+        if (!be.isReturnGate) {
+            if (!level.isClientSide) {
+                val validation = be.revalidateStructure(sync = true)
+                if (validation.isFormed && player is ServerPlayer) {
+                    MenuRegistry.openExtendedMenu(player, be)
+                    return InteractionResult.CONSUME
+                }
+            } else if (be.isStructureFormed) {
+                return InteractionResult.SUCCESS
+            }
+        }
+
+        // 8. Standalone empty hand + wearing/offhand Scrying Lens -> open interactive Cartographic Preview Screen
         if (held.isEmpty && isWearingScryingLens(player)) {
             if (level.isClientSide) {
                 openPreviewScreenClient?.invoke(pos)
@@ -270,15 +304,29 @@ class RealmKeystoneBlock : Block(
             return InteractionResult.sidedSuccess(level.isClientSide)
         }
 
-        // 8. Empty hand (no lens): show compact status actionbar (right-clicking pedestal never teleports)
+        // 9. Standalone empty hand (no lens): show compact status actionbar (or partial Sanctum progress hint)
         if (held.isEmpty) {
             if (!level.isClientSide) {
-                be.sendCompactStatusActionbar(player)
+                if (!be.isReturnGate && be.matchedStructureCount > 0 && !be.isStructureFormed) {
+                    val validation = be.revalidateStructure(sync = true)
+                    val partComp = validation.firstMissingName ?: Component.empty()
+                    player.displayClientMessage(
+                        Component.translatable(
+                            "miehex_revolution.astrolabe.incomplete",
+                            validation.matchedStructuralCount,
+                            validation.totalStructuralCount,
+                            partComp,
+                        ).withStyle(ChatFormatting.YELLOW),
+                        true,
+                    )
+                } else {
+                    be.sendCompactStatusActionbar(player)
+                }
             }
             return InteractionResult.sidedSuccess(level.isClientSide)
         }
 
-        // 9. Holding an unneeded BlockItem while standing during configuration: show helpful missing-material hint
+        // 10. Holding an unneeded BlockItem while standing during configuration: show helpful missing-material hint
         if (!held.isEmpty && !player.isShiftKeyDown && held.item is BlockItem && be.phase == KeystonePhase.CONFIGURING) {
             if (!level.isClientSide) {
                 be.sendUnneededItemHint(player)
@@ -298,6 +346,7 @@ class RealmKeystoneBlock : Block(
         return super.getDrops(state, params)
     }
 
+    @Suppress("OVERRIDE_DEPRECATION")
     override fun onRemove(
         state: BlockState,
         level: Level,
@@ -308,16 +357,17 @@ class RealmKeystoneBlock : Block(
         if (!state.`is`(newState.block)) {
             val be = level.getBlockEntity(pos) as? RealmKeystoneBlockEntity
             if (be != null && !level.isClientSide) {
-                val pending = be.drainPendingInput()
-                if (!pending.isEmpty) {
-                    Containers.dropItemStack(level, pos.x + 0.5, pos.y + 0.5, pos.z + 0.5, pending)
-                }
+                // Drop all slotted focuses, pigments, unconsumed spirits, and feeder items
+                Containers.dropContents(level, pos, be)
+                // Drop any extra spell-sealed biomes (before genesis)
                 if (!be.isCreated && !be.isReturnGate) {
-                    for (entry in be.blueprint.biomes) {
-                        val stack = BiomeSpiritItem.createStackFromSpec(entry.spirit)
+                    for (spec in be.drainExtraUnSlottedBiomes()) {
+                        val stack = BiomeSpiritItem.createStackFromSpec(spec)
                         Containers.dropItemStack(level, pos.x + 0.5, pos.y + 0.7, pos.z + 0.5, stack)
                     }
                 }
+                // Refund any pending materials & media fed into the Keystone
+                be.refundAllPendingSupplies(null)
             }
         }
         super.onRemove(state, level, pos, newState, movedByPiston)
@@ -329,13 +379,32 @@ class RealmKeystoneBlock : Block(
 
     override fun animateTick(state: BlockState, level: Level, pos: BlockPos, random: RandomSource) {
         val be = level.getBlockEntity(pos) as? RealmKeystoneBlockEntity ?: return
-        if (!be.hasOpenGate) return
+
+        // Sanctum corner-spire arcane siphon particles
+        if (be.isStructureFormed && random.nextInt(2) == 0) {
+            val corner = RealmSanctumStructure.CORNER_CROWN_OFFSETS[random.nextInt(RealmSanctumStructure.CORNER_CROWN_OFFSETS.size)]
+            val sx = pos.x + corner.x + 0.5
+            val sy = pos.y + corner.y + 0.65
+            val sz = pos.z + corner.z + 0.5
+            level.addParticle(
+                ParticleTypes.ENCHANT,
+                pos.x + 0.5,
+                pos.y + 2.35,
+                pos.z + 0.5,
+                (sx - (pos.x + 0.5)) * 0.45,
+                sy - (pos.y + 2.35),
+                (sz - (pos.z + 0.5)) * 0.45,
+            )
+        }
+
+        if (!be.hasVisibleRift) return
         val cx = pos.x + 0.5
-        val cy = pos.y + 2.25
+        val cy = pos.y + if (be.isStructureFormed) 2.45 else 2.28
         val cz = pos.z + 0.5
-        val ox = (random.nextDouble() - 0.5) * 1.4
-        val oy = (random.nextDouble() - 0.5) * 1.8
-        val oz = (random.nextDouble() - 0.5) * 1.4
+        val spread = if (be.isStructureFormed) 1.6 else 1.4
+        val ox = (random.nextDouble() - 0.5) * spread
+        val oy = (random.nextDouble() - 0.5) * 1.9
+        val oz = (random.nextDouble() - 0.5) * spread
         if (random.nextInt(3) == 0) {
             level.addParticle(
                 ParticleTypes.END_ROD,

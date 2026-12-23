@@ -1,8 +1,0 @@
-{
-  "multipart": [
-    { "when": { "facing": "north" }, "apply": { "model": "miehex_revolution:block/realm_astrolabe" } },
-    { "when": { "facing": "east" },  "apply": { "model": "miehex_revolution:block/realm_astrolabe", "y": 90 } },
-    { "when": { "facing": "south" }, "apply": { "model": "miehex_revolution:block/realm_astrolabe", "y": 180 } },
-    { "when": { "facing": "west" },  "apply": { "model": "miehex_revolution:block/realm_astrolabe", "y": 270 } }
-  ]
-}

@@ -16,6 +16,10 @@ import kotlin.math.max
  * Simplified proportional billing & incubation model for World Keystone creation and ring expansion.
  */
 object RealmKeystoneCost {
+    const val VOID_STONE_PER_CHUNK = 8
+    const val VOID_AMETHYST_PER_CHUNK = 1
+    const val VOID_MEDIA_DUST_PER_CHUNK = 40
+
     val STONE_ID = ResourceLocation("minecraft", "stone")
     val AMETHYST_BLOCK_ID = ResourceLocation("minecraft", "amethyst_block")
     val GRASS_BLOCK_ID = ResourceLocation("minecraft", "grass_block")
@@ -83,9 +87,9 @@ object RealmKeystoneCost {
         }
 
         if (blueprint.isVoid) {
-            addMaterial(STONE_ID, delta * 32)
-            addMaterial(AMETHYST_BLOCK_ID, delta * 4)
-            val voidMedia = (delta * 60L) * MediaConstants.DUST_UNIT
+            addMaterial(STONE_ID, delta * VOID_STONE_PER_CHUNK)
+            addMaterial(AMETHYST_BLOCK_ID, delta * VOID_AMETHYST_PER_CHUNK)
+            val voidMedia = (delta * VOID_MEDIA_DUST_PER_CHUNK.toLong()) * MediaConstants.DUST_UNIT
             return KeystoneRequirement(delta, materials, voidMedia, incubation)
         }
 
@@ -93,7 +97,7 @@ object RealmKeystoneCost {
         if (biomes.isEmpty()) {
             addMaterial(GRASS_BLOCK_ID, delta * topPer)
             addMaterial(DIRT_ID, delta * underPer)
-        } else if (biomes.size == 1 || biomes[0].climateAnchor == null) {
+        } else if (biomes.size == 1) {
             val spirit = biomes[0].spirit
             addMaterial(spirit.effectiveTopBlockId(), delta * topPer)
             addMaterial(spirit.effectiveUnderBlockId(), delta * underPer)

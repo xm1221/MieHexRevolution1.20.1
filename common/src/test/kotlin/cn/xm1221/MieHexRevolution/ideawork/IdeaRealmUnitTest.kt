@@ -256,17 +256,12 @@ class IdeaRealmUnitTest {
             root.resolve("assets/miehex_revolution/models/item/realm_keystone.json"),
             root.resolve("data/miehex_revolution/loot_tables/blocks/realm_keystone.json"),
             root.resolve("data/miehex_revolution/recipes/realm_keystone.json"),
-            root.resolve("assets/miehex_revolution/blockstates/realm_astrolabe.json"),
             root.resolve("assets/miehex_revolution/blockstates/realm_pylon.json"),
-            root.resolve("assets/miehex_revolution/models/block/realm_astrolabe.json"),
             root.resolve("assets/miehex_revolution/models/block/realm_pylon_lower.json"),
             root.resolve("assets/miehex_revolution/models/block/realm_pylon_upper.json"),
-            root.resolve("assets/miehex_revolution/models/item/realm_astrolabe.json"),
             root.resolve("assets/miehex_revolution/models/item/realm_pylon.json"),
             root.resolve("data/minecraft/tags/blocks/mineable/pickaxe.json"),
-            root.resolve("data/miehex_revolution/recipes/realm_astrolabe.json"),
             root.resolve("data/miehex_revolution/recipes/realm_pylon.json"),
-            root.resolve("data/miehex_revolution/loot_tables/blocks/realm_astrolabe.json"),
             root.resolve("data/miehex_revolution/loot_tables/blocks/realm_pylon.json"),
             root.resolve("data/hexcasting/tags/hexcasting/action/can_start_enlighten.json"),
             root.resolve("data/hexcasting/tags/hexcasting/action/per_world_pattern.json"),
@@ -456,8 +451,8 @@ class IdeaRealmUnitTest {
             incubationTicksPerChunk = 20,
         )
         assertEquals(9, voidReq.deltaChunks)
-        assertEquals(9 * 32, voidReq.materials[ResourceLocation("minecraft", "stone")])
-        assertEquals(9 * 4, voidReq.materials[ResourceLocation("minecraft", "amethyst_block")])
+        assertEquals(9 * RealmKeystoneCost.VOID_STONE_PER_CHUNK, voidReq.materials[ResourceLocation("minecraft", "stone")])
+        assertEquals(9 * RealmKeystoneCost.VOID_AMETHYST_PER_CHUNK, voidReq.materials[ResourceLocation("minecraft", "amethyst_block")])
         assertEquals(380, voidReq.incubationTicks)
 
         // Actual-chunk biome sampling: unhit biome costs nothing; any hit custom biome pays >= 1 full chunk share (anti-smuggling)
@@ -755,14 +750,33 @@ class IdeaRealmUnitTest {
 
         val resRoot = Path.of("src", "main", "resources")
 
-        // Blockstate & block/item model invariants
-        val astrolabeBs = JsonParser.parseString(
-            Files.readString(resRoot.resolve("assets/miehex_revolution/blockstates/realm_astrolabe.json")),
-        ).asJsonObject
-        assertTrue(astrolabeBs.has("multipart"), "realm_astrolabe blockstate must use multipart for facing+light")
+        // Multi-color sky pigment round-trips NBT & cacheKey cleanly
+        val multiSky = bp.withCustomSkyColors(listOf(0x54398A, 0xCFA0F3, 0xFECBE6))
+        assertEquals(0x54398A, multiSky.customSkyRgb)
+        assertEquals(listOf(0x54398A, 0xCFA0F3, 0xFECBE6), multiSky.effectiveSkyColors())
+        val decodedMultiSky = RealmBlueprint.fromTag(multiSky.toTag())
+        assertNotNull(decodedMultiSky)
+        assertEquals(listOf(0x54398A, 0xCFA0F3, 0xFECBE6), decodedMultiSky!!.effectiveSkyColors())
+
+        // Issue #10 P0: Multi-biome blueprint with null climateAnchor on index 0 still samples multiple biomes!
+        val legacyNullAnchorBp = RealmBlueprint(
+            channels = mapOf(NoiseChannel.HEIGHT to NoiseMap.create(42L, 48.0, 110.0)),
+            biomes = listOf(
+                cn.xm1221.MieHexRevolution.ideawork.noise.SealedBiomeEntry(
+                    BiomeSpiritSpec(mode = BiomeSpiritMode.EXISTING, existingBiomeId = ResourceLocation("minecraft", "ocean")),
+                    climateAnchor = null,
+                ),
+                cn.xm1221.MieHexRevolution.ideawork.noise.SealedBiomeEntry(
+                    BiomeSpiritSpec(mode = BiomeSpiritMode.EXISTING, existingBiomeId = ResourceLocation("minecraft", "deep_dark")),
+                    climateAnchor = Triple(0.3, -0.2, 0.4),
+                ),
+            ),
+        )
+        val breakdownNullAnchor = NoisePreviewTextureCache.computeBiomeBreakdown(legacyNullAnchorBp, -1, 2)
+        assertEquals(2, breakdownNullAnchor.size)
+        assertTrue(breakdownNullAnchor.count { it.second > 0f } == 2, "Expected both biomes to get positive share even when biomes[0].climateAnchor == null")
 
         for (modelRel in listOf(
-            "assets/miehex_revolution/models/block/realm_astrolabe.json",
             "assets/miehex_revolution/models/block/realm_pylon_lower.json",
             "assets/miehex_revolution/models/block/realm_pylon_upper.json",
         )) {
@@ -770,20 +784,17 @@ class IdeaRealmUnitTest {
             assertEquals("minecraft:block/block", obj.get("parent")?.asString, "Missing block/block parent in $modelRel")
         }
 
-        for (itemModelRel in listOf(
-            "assets/miehex_revolution/models/item/realm_astrolabe.json",
-            "assets/miehex_revolution/models/item/realm_pylon.json",
-        )) {
-            val obj = JsonParser.parseString(Files.readString(resRoot.resolve(itemModelRel))).asJsonObject
-            assertTrue(obj.has("display"), "Missing display transforms in $itemModelRel")
-        }
+        val pylonItemModel = JsonParser.parseString(
+            Files.readString(resRoot.resolve("assets/miehex_revolution/models/item/realm_pylon.json")),
+        ).asJsonObject
+        assertTrue(pylonItemModel.has("display"), "Missing display transforms in realm_pylon item model")
 
         val pickaxeTag = JsonParser.parseString(
             Files.readString(resRoot.resolve("data/minecraft/tags/blocks/mineable/pickaxe.json")),
         ).asJsonObject
         val tagValues = pickaxeTag.getAsJsonArray("values").map { it.asString }.toSet()
         assertTrue("miehex_revolution:realm_keystone" in tagValues)
-        assertTrue("miehex_revolution:realm_astrolabe" in tagValues)
+        assertFalse("miehex_revolution:realm_astrolabe" in tagValues, "Deprecated realm_astrolabe should be removed from pickaxe tag")
         assertTrue("miehex_revolution:realm_pylon" in tagValues)
 
         // Patchouli multiblock page present
@@ -797,10 +808,9 @@ class IdeaRealmUnitTest {
         }
         assertTrue(hasMultiblockPage, "idea_realm Patchouli entry missing patchouli:multiblock page")
 
-        // Verify all new Astrolabe translation keys exist across en_us, zh_cn, and lzh,
-        // and removed jargon keys are gone
-        val astrolabeKeys = listOf(
-            "block.miehex_revolution.realm_astrolabe",
+        // Verify all unified Sanctum & channel translation keys exist across en_us, zh_cn, and lzh,
+        // and radius_val uses 3 %s placeholders
+        val sanctumKeys = listOf(
             "block.miehex_revolution.realm_pylon",
             "miehex_revolution.page.idea_realm.astrolabe",
             "miehex_revolution.page.idea_realm.sanctum_title",
@@ -827,8 +837,29 @@ class IdeaRealmUnitTest {
             "miehex_revolution.astrolabe.tip.feeder",
             "miehex_revolution.astrolabe.tip.sky_rgb",
             "miehex_revolution.astrolabe.tip.sky_auto",
+            "miehex_revolution.keystone.phase.opening",
+            "miehex_revolution.keystone.ui.title_sanctum",
+            "miehex_revolution.keystone.ui.sky_group",
+            "miehex_revolution.keystone.ui.mode_void",
+            "miehex_revolution.keystone.ui.mode_terrain",
+            "miehex_revolution.keystone.ui.sanctum_boost",
+            "miehex_revolution.keystone.ui.media_dust",
+            "miehex_revolution.keystone.ui.btn_opening",
+            "miehex_revolution.keystone.tip.sky_multi",
+            "miehex_revolution.keystone.lens.sanctum_formed",
+            "miehex_revolution.channel.height.short",
+            "miehex_revolution.channel.temperature.short",
+            "miehex_revolution.channel.humidity.short",
+            "miehex_revolution.channel.continents.short",
+            "miehex_revolution.channel.erosion.short",
+            "miehex_revolution.channel.weirdness.short",
+            "miehex_revolution.channel.status.bound",
+            "miehex_revolution.channel.status.unbound",
+            "miehex_revolution.channel.summary.void_none",
+            "miehex_revolution.channel.summary.void_with",
         )
         val removedKeys = listOf(
+            "block.miehex_revolution.realm_astrolabe",
             "miehex_revolution.astrolabe.part.amethyst_inlay",
             "miehex_revolution.astrolabe.part.floor_tile",
             "miehex_revolution.astrolabe.part.cardinal_accent",
@@ -838,12 +869,14 @@ class IdeaRealmUnitTest {
         val root = resRoot.resolve("assets/miehex_revolution/lang")
         for (langFile in listOf("en_us.json", "zh_cn.json", "lzh.json")) {
             val obj = JsonParser.parseString(Files.readString(root.resolve(langFile))).asJsonObject
-            for (k in astrolabeKeys) {
+            for (k in sanctumKeys) {
                 assertTrue(obj.has(k), "Missing $k in $langFile")
             }
             for (rk in removedKeys) {
                 assertFalse(obj.has(rk), "Obsolete key $rk still present in $langFile")
             }
+            val radiusFmt = obj.get("miehex_revolution.astrolabe.ui.radius_val").asString
+            assertEquals(3, Regex("%s").findAll(radiusFmt).count(), "radius_val must have 3 %s placeholders in $langFile: $radiusFmt")
         }
     }
 }

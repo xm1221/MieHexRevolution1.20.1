@@ -37,7 +37,7 @@ object RealmSanctumPatchouliCompat {
 
         val mb = api.makeMultiblock(
             RealmSanctumStructure.PATTERN,
-            '0', api.looseBlockMatcher(Miehex_revolutionBlocks.REALM_ASTROLABE.get()),
+            '0', api.looseBlockMatcher(Miehex_revolutionBlocks.REALM_KEYSTONE.get()),
             'A', api.looseBlockMatcher(Blocks.AMETHYST_BLOCK),
             'D', api.looseBlockMatcher(Blocks.POLISHED_DEEPSLATE),
             'S', api.looseBlockMatcher(HexBlocks.SLATE_BLOCK),
@@ -93,18 +93,18 @@ object RealmSanctumPatchouliCompat {
     fun isVisualizing(): Boolean =
         PatchouliAPI.get().currentMultiblock?.id == RealmSanctumStructure.MULTIBLOCK_ID
 
-    fun toggleVisualize(astrolabePos: BlockPos): Boolean {
+    fun toggleVisualize(keystonePos: BlockPos): Boolean {
         val api = PatchouliAPI.get()
         return if (isVisualizing()) {
             api.clearMultiblock()
             false
         } else {
             // Patchouli's DenseMultiblock view simulation applies (-viewOffX, -viewOffY + 1, -viewOffZ);
-            // passing astrolabePos.below() aligns '0' (y = 0) with astrolabePos.
+            // passing keystonePos.below() aligns '0' (y = 0) with keystonePos.
             api.showMultiblock(
                 getOrRegister(),
                 Component.translatable("miehex_revolution.page.idea_realm.sanctum_title"),
-                astrolabePos.below(),
+                keystonePos.below(),
                 Rotation.NONE,
             )
             true

@@ -25,7 +25,6 @@ object Miehex_revolutionCreativeTabs {
         return listOf(
             ItemStack(Miehex_revolutionBlocks.IDEA_FULL.get()),
             ItemStack(Miehex_revolutionBlocks.REALM_KEYSTONE.get()),
-            ItemStack(Miehex_revolutionBlocks.REALM_ASTROLABE.get()),
             ItemStack(Miehex_revolutionBlocks.REALM_PYLON.get()),
             shard,
             ItemStack(Miehex_revolutionBlocks.CUSTOM_PIGMENT.get()),

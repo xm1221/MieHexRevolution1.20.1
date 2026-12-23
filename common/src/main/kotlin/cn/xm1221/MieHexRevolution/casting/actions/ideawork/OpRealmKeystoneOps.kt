@@ -83,7 +83,7 @@ object OpRealmKeystoneOps {
             if (be.isReturnGate) {
                 throw MishapRealmOperation(MishapRealmOperation.Reason.KEYSTONE_LOCKED)
             }
-            val maxR = Miehex_revolutionServerConfig.config.maxKeystoneChunkRadius.coerceIn(0, 8)
+            val maxR = be.effectiveMaxChunkRadius()
             val radius = if (args[1] is NullIota) null else args.getIntBetween(1, 0, maxR, argc)
             if (radius != null && be.isCreated && radius < be.builtRadius) {
                 throw MishapRealmOperation(MishapRealmOperation.Reason.INVALID_RADIUS, "$radius < ${be.builtRadius}")

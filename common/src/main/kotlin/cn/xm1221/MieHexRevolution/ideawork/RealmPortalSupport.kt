@@ -41,8 +41,7 @@ interface RealmGateAnchor
 
 /**
  * Shared realm creation, ring expansion, VFX, and hardened gate teleportation helpers
- * used by both [cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlockEntity]
- * and [cn.xm1221.MieHexRevolution.block.astrolabe.RealmAstrolabeBlockEntity].
+ * used by [cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlockEntity].
  */
 object RealmPortalSupport {
     private const val GATE_WALK_COOLDOWN_TICKS = 60L
@@ -68,12 +67,13 @@ object RealmPortalSupport {
     }
 
     fun primaryAccentRgb(blueprint: RealmBlueprint): Int =
-        blueprint.customSkyRgb
+        blueprint.effectiveSkyColors().firstOrNull()
             ?: blueprint.biomes.firstOrNull()?.spirit?.resolveDisplayColors()?.skyRgb
             ?: 0x7CE8FF
 
     fun secondaryAccentRgb(blueprint: RealmBlueprint): Int =
-        blueprint.biomes.getOrNull(1)?.spirit?.resolveDisplayColors()?.surfaceRgb
+        blueprint.effectiveSkyColors().getOrNull(1)
+            ?: blueprint.biomes.getOrNull(1)?.spirit?.resolveDisplayColors()?.surfaceRgb
             ?: blueprint.biomes.firstOrNull()?.spirit?.resolveDisplayColors()?.surfaceRgb
             ?: blueprint.customSkyRgb
             ?: 0xC694FF
@@ -137,7 +137,9 @@ object RealmPortalSupport {
         RealmActionSupport.checkQuota(server, actualOwner, ephemeral = false)
 
         val dimId = IdeaRealmRuntime.nextRealmId(server, actualOwner, idTag)
-        val finalRadius = targetRadius.coerceIn(0, cfg.maxKeystoneChunkRadius.coerceIn(0, 8))
+        val finalRadius = targetRadius.coerceIn(0, 8)
+        // Defer terrain generation until the caster's first entry so they witness progressive genesis in real time!
+        val deferInitialTerrain = !blueprint.isVoid && blueprint.heightMap != null
         val spec = DimensionSpec.builder(dimId)
             .owner(actualOwner)
             .access(AccessMode.PRIVATE)
@@ -145,7 +147,12 @@ object RealmPortalSupport {
             .preset(DimensionPreset.VOID)
             .mountImmediately(true)
             .customStemFactory { srv ->
-                IdeaStemBuilder.buildBlueprintStem(srv, palette, blueprint, finalRadius)
+                IdeaStemBuilder.buildBlueprintStem(
+                    srv,
+                    palette,
+                    blueprint,
+                    chunkRadius = if (deferInitialTerrain) -1 else finalRadius,
+                )
             }
             .build()
 
@@ -180,6 +187,7 @@ object RealmPortalSupport {
                 worldSeed = server.overworld().seed xor dimId.hashCode().toLong(),
                 ephemeralExpireServerTick = -1L,
                 chunkRadius = finalRadius,
+                initialGenesisCompleted = !deferInitialTerrain,
             ),
         )
 
@@ -187,7 +195,11 @@ object RealmPortalSupport {
         val targetLevel = server.getLevel(ResourceKey.create(Registries.DIMENSION, dimId))
         if (targetLevel != null) {
             val padState = resolveLandingPadBlock(blueprint, palette.surfaceBlock)
-            val landing = RealmActionSupport.findOrPrepareLanding(targetLevel, padState)
+            val landing = if (deferInitialTerrain) {
+                prepareGenesisLandingDais(targetLevel, blueprint, padState)
+            } else {
+                RealmActionSupport.findOrPrepareLanding(targetLevel, padState)
+            }
             val placed = RealmActionSupport.placeReturnGateNearLanding(
                 targetLevel = targetLevel,
                 landing = landing,
@@ -202,16 +214,42 @@ object RealmPortalSupport {
             returnGatePlaced = placed != null
         }
 
-        val center = Vec3.atCenterOf(sourcePos).add(0.0, 1.5, 0.0)
-        sourceLevel.playSound(null, sourcePos, SoundEvents.END_PORTAL_SPAWN, SoundSource.BLOCKS, 1.0f, 0.9f)
-        playGenesisVfx(sourceLevel.dimension().location(), center, primaryAccentRgb(blueprint), secondaryAccentRgb(blueprint))
-
         return GenesisOutcome(
             dimId = dimId,
             ownerUuid = actualOwner,
             builtRadius = finalRadius,
             returnGatePlaced = returnGatePlaced,
         )
+    }
+
+    /**
+     * Builds a serene floating 3×3 genesis dais right at the predicted surface elevation at `(0, 0)`
+     * so the caster stands securely in the void while the surrounding land materializes flush beneath them.
+     */
+    fun prepareGenesisLandingDais(
+        level: net.minecraft.server.level.ServerLevel,
+        blueprint: RealmBlueprint,
+        padState: BlockState,
+    ): BlockPos {
+        val sampledH = blueprint.heightMap?.sampleForChannel(0.0, 0.0, cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel.HEIGHT)
+            ?.toInt()
+            ?: RealmBlueprint.DEFAULT_SEA_LEVEL
+        val floorBaseline = if (blueprint.seaLevel <= -64) {
+            sampledH
+        } else {
+            kotlin.math.max(sampledH, blueprint.seaLevel)
+        }
+        val baseY = floorBaseline.coerceIn(level.minBuildHeight + 8, level.maxBuildHeight - 24)
+        val safePad = if (padState.isAir) Blocks.STONE.defaultBlockState() else padState
+        val trim = Blocks.POLISHED_DEEPSLATE.defaultBlockState()
+        for (dx in -1..1) {
+            for (dz in -1..1) {
+                val p = BlockPos(dx, baseY, dz)
+                val block = if (kotlin.math.abs(dx) == 1 && kotlin.math.abs(dz) == 1) trim else safePad
+                level.setBlockAndUpdate(p, block)
+            }
+        }
+        return BlockPos(0, baseY + 1, 0)
     }
 
     fun expandExistingRealm(
@@ -231,7 +269,7 @@ object RealmPortalSupport {
                 throw MishapRealmOperation(MishapRealmOperation.Reason.OPERATION_FAILED, mounted.message)
             }
         }
-        val newRadius = targetRadius.coerceIn(oldRadius, cfg.maxKeystoneChunkRadius.coerceIn(0, 8))
+        val newRadius = targetRadius.coerceIn(oldRadius, 8)
         val dimColorPrimary = primaryAccentRgb(blueprint)
         val dimColorSecondary = secondaryAccentRgb(blueprint)
         FiniteRealmExpander.expandRealm(server, dimId, oldRadius, newRadius, blueprint, dimColorPrimary)
@@ -357,6 +395,7 @@ object RealmPortalSupport {
         }
 
         IdeaRealmRuntime.applyRealmTintIfInside(player)
+        IdeaRealmRuntime.maybeTriggerFirstEntryGenesis(server, targetLevel, player, landing)
         runCatching {
             IdeaWork.vfxService().play(
                 VfxCue.builder(BuiltinVfxPresets.REALM_SHIMMER, dimId, Vec3.atCenterOf(landing))

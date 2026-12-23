@@ -1,7 +1,6 @@
 package cn.xm1221.MieHexRevolution.registry
 
 import cn.xm1221.MieHexRevolution.Miehex_revolution
-import cn.xm1221.MieHexRevolution.block.astrolabe.RealmAstrolabeBlockEntity
 import cn.xm1221.MieHexRevolution.block.idea.IdeaBlockEntity
 import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlockEntity
 import dev.architectury.registry.registries.DeferredRegister
@@ -40,20 +39,6 @@ object Miehex_revolutionBlockEntities {
             KeystoneFactory::create,
             Miehex_revolutionBlocks.REALM_KEYSTONE.get(),
         ).build(null).also { KeystoneFactory.type = it }
-    }
-
-    private object AstrolabeFactory {
-        lateinit var type: BlockEntityType<RealmAstrolabeBlockEntity>
-
-        fun create(pos: BlockPos, state: BlockState): RealmAstrolabeBlockEntity =
-            RealmAstrolabeBlockEntity(type, pos, state)
-    }
-
-    val REALM_ASTROLABE_BE: RegistrySupplier<BlockEntityType<RealmAstrolabeBlockEntity>> = BLOCK_ENTITIES.register("realm_astrolabe_be") {
-        BlockEntityType.Builder.of(
-            AstrolabeFactory::create,
-            Miehex_revolutionBlocks.REALM_ASTROLABE.get(),
-        ).build(null).also { AstrolabeFactory.type = it }
     }
 
     fun init() {

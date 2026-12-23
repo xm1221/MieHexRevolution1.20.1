@@ -2,7 +2,6 @@ package cn.xm1221.MieHexRevolution.fabric
 
 import cn.xm1221.MieHexRevolution.Miehex_revolution
 import cn.xm1221.MieHexRevolution.Miehex_revolutionClient
-import cn.xm1221.MieHexRevolution.block.astrolabe.client.RealmAstrolabeBlockEntityRenderer
 import cn.xm1221.MieHexRevolution.block.idea.client.IdeaBlockEntityRenderer
 import cn.xm1221.MieHexRevolution.block.keystone.client.RealmKeystoneBlockEntityRenderer
 import cn.xm1221.MieHexRevolution.client.EngravedItemOverlayRenderer
@@ -30,7 +29,6 @@ object FabricMiehex_revolutionClient : ClientModInitializer {
         Miehex_revolutionClient.init()
         IdeaBlockEntityRenderer.register()
         RealmKeystoneBlockEntityRenderer.register()
-        RealmAstrolabeBlockEntityRenderer.register()
         WorldRenderEvents.AFTER_TRANSLUCENT.register { ctx ->
             ctx.matrixStack()?.let { stack ->
                 GenesisWorldVfxRenderer.renderWorld(stack, ctx.camera(), ctx.tickDelta())

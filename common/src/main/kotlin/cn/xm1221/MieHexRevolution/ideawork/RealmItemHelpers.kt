@@ -28,16 +28,19 @@ object RealmItemHelpers {
         return NoiseMap.fromTag(data)
     }
 
-    fun extractSkyColorRgb(stack: ItemStack): Int? {
-        if (stack.isEmpty) return null
+    fun extractSkyColorsRgb(stack: ItemStack): List<Int> {
+        if (stack.isEmpty) return emptyList()
         val item = stack.item
         if (item is DyeItem) {
-            return item.dyeColor.fireworkColor and 0xFFFFFF
+            return listOf(item.dyeColor.fireworkColor and 0xFFFFFF)
         }
         if (item is PigmentItem) {
             val colors = PigmentColorExtractor.extractColors(stack, Util.NIL_UUID)
-            return colors.firstOrNull()?.let { it and 0xFFFFFF }
+            return colors.map { it and 0xFFFFFF }.distinct().take(8)
         }
-        return null
+        return emptyList()
     }
+
+    fun extractSkyColorRgb(stack: ItemStack): Int? =
+        extractSkyColorsRgb(stack).firstOrNull()
 }

@@ -1,0 +1,183 @@
+package cn.xm1221.MieHexRevolution.client.ideawork
+
+import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
+import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
+import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.network.chat.Component
+
+/**
+ * Crisp integer-pixel visual glyphs and localized helpers for the 6 [NoiseChannel]s,
+ * sky swatches, and feeder slots (replacing raw single-letter H/T/M/C/E/W codes).
+ */
+object RealmChannelGlyphs {
+
+    fun channelAccentRgb(channel: NoiseChannel): Int = when (channel) {
+        NoiseChannel.HEIGHT -> 0x9AD8FF
+        NoiseChannel.TEMPERATURE -> 0xFF8866
+        NoiseChannel.HUMIDITY -> 0x56C8FF
+        NoiseChannel.CONTINENTS -> 0x82D87A
+        NoiseChannel.EROSION -> 0xE2AF6C
+        NoiseChannel.WEIRDNESS -> 0xCE90FF
+    }
+
+    fun shortName(channel: NoiseChannel): Component =
+        Component.translatable("miehex_revolution.channel.${channel.key}.short")
+
+    fun fullTooltip(channel: NoiseChannel): Component =
+        Component.translatable("miehex_revolution.astrolabe.tip.noise_${channel.key}")
+
+    fun boundSummaryComponent(bp: RealmBlueprint): Component {
+        if (bp.channels.isEmpty()) {
+            return Component.translatable("miehex_revolution.channel.summary.void_none")
+        }
+        val names = Component.empty()
+        var first = true
+        for (ch in NoiseChannel.entries) {
+            if (!bp.channels.containsKey(ch)) continue
+            if (!first) names.append(Component.literal(" · "))
+            names.append(shortName(ch))
+            first = false
+        }
+        return if (bp.isVoid) {
+            Component.translatable("miehex_revolution.channel.summary.void_with", names)
+        } else {
+            names
+        }
+    }
+
+    /**
+     * Draws a crisp 10×10 pixel-art glyph for [channel] at integer top-left `(x, y)`.
+     * [active] selects illuminated vs muted empty-slot ink.
+     */
+    fun drawChannelIcon(gui: GuiGraphics, channel: NoiseChannel, x: Int, y: Int, active: Boolean) {
+        val main = color(channelAccentRgb(channel), active, 1.0f)
+        val light = color(mixWhite(channelAccentRgb(channel), 0.45f), active, 1.0f)
+        val dark = color(scaleRgb(channelAccentRgb(channel), 0.58f), active, 1.0f)
+
+        when (channel) {
+            NoiseChannel.HEIGHT -> {
+                // Mountain silhouette peak with snow crest
+                gui.fill(x + 4, y + 1, x + 6, y + 2, light)
+                gui.fill(x + 3, y + 2, x + 7, y + 3, light)
+                gui.fill(x + 2, y + 3, x + 8, y + 5, main)
+                gui.fill(x + 1, y + 5, x + 9, y + 7, main)
+                gui.fill(x + 0, y + 7, x + 10, y + 9, dark)
+                // Secondary shoulder ridge
+                gui.fill(x + 7, y + 4, x + 9, y + 5, light)
+            }
+            NoiseChannel.TEMPERATURE -> {
+                // Thermometer stem + glowing bulb
+                gui.fill(x + 4, y + 0, x + 6, y + 6, color(0xB8B0D0, active, 0.85f))
+                gui.fill(x + 4, y + 2, x + 6, y + 6, main)
+                gui.fill(x + 3, y + 6, x + 7, y + 9, main)
+                gui.fill(x + 4, y + 7, x + 6, y + 8, light)
+                // Tick marks
+                gui.fill(x + 7, y + 1, x + 9, y + 2, dark)
+                gui.fill(x + 7, y + 3, x + 8, y + 4, dark)
+                gui.fill(x + 7, y + 5, x + 9, y + 6, dark)
+            }
+            NoiseChannel.HUMIDITY -> {
+                // Raindrop with specular glint
+                gui.fill(x + 4, y + 1, x + 6, y + 2, main)
+                gui.fill(x + 3, y + 2, x + 7, y + 4, main)
+                gui.fill(x + 2, y + 4, x + 8, y + 7, main)
+                gui.fill(x + 3, y + 7, x + 7, y + 9, dark)
+                gui.fill(x + 3, y + 4, x + 4, y + 6, light)
+            }
+            NoiseChannel.CONTINENTS -> {
+                // Island continent rising from ocean waves
+                val sea = color(0x4688E2, active, 0.9f)
+                gui.fill(x + 0, y + 6, x + 10, y + 9, sea)
+                gui.fill(x + 1, y + 7, x + 4, y + 8, light)
+                gui.fill(x + 6, y + 7, x + 9, y + 8, light)
+                gui.fill(x + 2, y + 3, x + 8, y + 6, main)
+                gui.fill(x + 3, y + 2, x + 7, y + 3, light)
+                gui.fill(x + 1, y + 5, x + 9, y + 6, dark)
+            }
+            NoiseChannel.EROSION -> {
+                // Terraced canyon / mesa strata
+                gui.fill(x + 0, y + 2, x + 4, y + 4, light)
+                gui.fill(x + 6, y + 2, x + 10, y + 4, light)
+                gui.fill(x + 0, y + 4, x + 3, y + 7, main)
+                gui.fill(x + 7, y + 4, x + 10, y + 7, main)
+                gui.fill(x + 0, y + 7, x + 10, y + 9, dark)
+                gui.fill(x + 3, y + 6, x + 7, y + 7, main)
+            }
+            NoiseChannel.WEIRDNESS -> {
+                // Arcane 4-point star & orbital vortex
+                gui.fill(x + 4, y + 1, x + 6, y + 9, main)
+                gui.fill(x + 1, y + 4, x + 9, y + 6, main)
+                gui.fill(x + 3, y + 3, x + 7, y + 7, light)
+                gui.fill(x + 1, y + 1, x + 3, y + 3, dark)
+                gui.fill(x + 7, y + 7, x + 9, y + 9, dark)
+                gui.fill(x + 7, y + 1, x + 9, y + 2, dark)
+                gui.fill(x + 1, y + 8, x + 3, y + 9, dark)
+            }
+        }
+    }
+
+    /** Draws a soft sky/pigment droplet icon inside an empty Sky Color slot. */
+    fun drawSkySlotIcon(gui: GuiGraphics, x: Int, y: Int) {
+        val rim = 0xFF4B6496.toInt()
+        val fill = 0xFF70A8E8.toInt()
+        val star = 0xFFD8F0FF.toInt()
+        gui.fill(x + 3, y + 2, x + 7, y + 3, rim)
+        gui.fill(x + 2, y + 3, x + 8, y + 7, fill)
+        gui.fill(x + 3, y + 7, x + 7, y + 8, rim)
+        gui.fill(x + 4, y + 4, x + 6, y + 6, star)
+    }
+
+    /** Draws a crisp inward funnel / deposit icon inside an empty Feeder slot. */
+    fun drawFeederIcon(gui: GuiGraphics, x: Int, y: Int, highlight: Boolean) {
+        val main = if (highlight) 0xFFE2BE62.toInt() else 0xFF7D6E52.toInt()
+        val bright = if (highlight) 0xFFFFE699.toInt() else 0xFFA29274.toInt()
+        // Downward crystal arrow into basin
+        gui.fill(x + 4, y + 1, x + 6, y + 5, bright)
+        gui.fill(x + 2, y + 4, x + 8, y + 5, main)
+        gui.fill(x + 3, y + 5, x + 7, y + 6, main)
+        gui.fill(x + 4, y + 6, x + 6, y + 7, bright)
+        gui.fill(x + 1, y + 8, x + 9, y + 9, main)
+    }
+
+    /**
+     * Draws a crisp multi-stop horizontal sky swatch bar (supports single dye or multi-color Hex Pigment).
+     */
+    fun drawSkySwatchBar(gui: GuiGraphics, x: Int, y: Int, w: Int, h: Int, colors: List<Int>, fallbackRgb: Int) {
+        gui.fill(x, y, x + w, y + h, 0xFF3D345C.toInt())
+        val innerX = x + 1
+        val innerY = y + 1
+        val innerW = (w - 2).coerceAtLeast(1)
+        val innerH = (h - 2).coerceAtLeast(1)
+        val palette = if (colors.isNotEmpty()) colors else listOf(fallbackRgb)
+        val count = palette.size
+        for (i in 0 until count) {
+            val sx0 = innerX + (innerW * i) / count
+            val sx1 = innerX + (innerW * (i + 1)) / count
+            if (sx1 > sx0) {
+                gui.fill(sx0, innerY, sx1, innerY + innerH, (0xFF shl 24) or (palette[i] and 0xFFFFFF))
+            }
+        }
+    }
+
+    private fun color(rgb: Int, active: Boolean, mult: Float): Int {
+        val scale = (if (active) 1.0f else 0.44f) * mult
+        val r = (((rgb ushr 16) and 0xFF) * scale).toInt().coerceIn(0, 255)
+        val g = (((rgb ushr 8) and 0xFF) * scale).toInt().coerceIn(0, 255)
+        val b = ((rgb and 0xFF) * scale).toInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+    }
+
+    private fun mixWhite(rgb: Int, t: Float): Int {
+        val r = (((rgb ushr 16) and 0xFF) + (255 - ((rgb ushr 16) and 0xFF)) * t).toInt().coerceIn(0, 255)
+        val g = (((rgb ushr 8) and 0xFF) + (255 - ((rgb ushr 8) and 0xFF)) * t).toInt().coerceIn(0, 255)
+        val b = ((rgb and 0xFF) + (255 - (rgb and 0xFF)) * t).toInt().coerceIn(0, 255)
+        return (r shl 16) or (g shl 8) or b
+    }
+
+    private fun scaleRgb(rgb: Int, s: Float): Int {
+        val r = (((rgb ushr 16) and 0xFF) * s).toInt().coerceIn(0, 255)
+        val g = (((rgb ushr 8) and 0xFF) * s).toInt().coerceIn(0, 255)
+        val b = ((rgb and 0xFF) * s).toInt().coerceIn(0, 255)
+        return (r shl 16) or (g shl 8) or b
+    }
+}

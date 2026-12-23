@@ -44,11 +44,11 @@ class FiniteRealmChunkGenerator(
 
     val delegate = NoiseBasedChunkGenerator(biomeSource, settings)
     val ownRandomState: RandomState = RandomState.create(settings.value(), noiseLookup, worldSeed)
-    val chunkRadius: AtomicInteger = AtomicInteger(initialChunkRadius.coerceAtLeast(0))
+    val chunkRadius: AtomicInteger = AtomicInteger(initialChunkRadius.coerceAtLeast(-1))
 
     fun isInBounds(cx: Int, cz: Int): Boolean {
         val r = chunkRadius.get()
-        return abs(cx) <= r && abs(cz) <= r
+        return r >= 0 && abs(cx) <= r && abs(cz) <= r
     }
 
     override fun codec(): Codec<out ChunkGenerator> = Codec.unit(this)
@@ -137,6 +137,30 @@ class FiniteRealmChunkGenerator(
         val center = region.center
         if (!isInBounds(center.x, center.z)) return
         delegate.spawnOriginalMobs(region)
+    }
+
+    fun fillFromNoiseUnbounded(
+        executor: Executor,
+        blender: Blender,
+        structureManager: StructureManager,
+        chunk: ChunkAccess,
+    ): CompletableFuture<ChunkAccess> =
+        delegate.fillFromNoise(executor, blender, ownRandomState, structureManager, chunk)
+
+    fun buildSurfaceUnbounded(
+        region: WorldGenRegion,
+        structureManager: StructureManager,
+        chunk: ChunkAccess,
+    ) {
+        delegate.buildSurface(region, structureManager, ownRandomState, chunk)
+    }
+
+    fun applyBiomeDecorationUnbounded(
+        level: WorldGenLevel,
+        chunk: ChunkAccess,
+        structureManager: StructureManager,
+    ) {
+        delegate.applyBiomeDecoration(level, chunk, structureManager)
     }
 
     override fun getGenDepth(): Int = delegate.genDepth

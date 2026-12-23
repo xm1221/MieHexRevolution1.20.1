@@ -107,6 +107,7 @@ data class RealmBlueprint(
     val skyPreset: RealmSkyPreset? = null,
     val biomes: List<SealedBiomeEntry> = emptyList(),
     val customSkyRgb: Int? = null,
+    val customSkyColors: List<Int> = emptyList(),
 ) {
     val heightMap: NoiseMap? get() = channels[NoiseChannel.HEIGHT]
 
@@ -140,7 +141,24 @@ data class RealmBlueprint(
 
     fun withSkyPreset(preset: RealmSkyPreset?): RealmBlueprint = copy(skyPreset = preset)
 
-    fun withCustomSkyRgb(rgb: Int?): RealmBlueprint = copy(customSkyRgb = rgb?.let { it and 0xFFFFFF })
+    fun withCustomSkyRgb(rgb: Int?): RealmBlueprint = copy(
+        customSkyRgb = rgb?.let { it and 0xFFFFFF },
+        customSkyColors = if (rgb != null) listOf(rgb and 0xFFFFFF) else emptyList(),
+    )
+
+    fun withCustomSkyColors(colors: List<Int>): RealmBlueprint {
+        val cleaned = colors.map { it and 0xFFFFFF }.distinct().take(8)
+        return copy(
+            customSkyRgb = cleaned.firstOrNull(),
+            customSkyColors = cleaned,
+        )
+    }
+
+    fun effectiveSkyColors(): List<Int> = when {
+        customSkyColors.isNotEmpty() -> customSkyColors
+        customSkyRgb != null -> listOf(customSkyRgb and 0xFFFFFF)
+        else -> emptyList()
+    }
 
     fun hasBiome(spirit: BiomeSpiritSpec): Boolean = indexOfBiome(spirit) >= 0
 
@@ -189,7 +207,7 @@ data class RealmBlueprint(
 
     fun sampleBiomeIndexAt(wx: Double, wz: Double): Int {
         if (biomes.isEmpty()) return -1
-        if (biomes.size == 1 || biomes[0].climateAnchor == null) return 0
+        if (biomes.size == 1) return 0
         val t = sampleClimateChannel(NoiseChannel.TEMPERATURE, wx, wz)
         val m = sampleClimateChannel(NoiseChannel.HUMIDITY, wx, wz)
         val c = sampleClimateChannel(NoiseChannel.CONTINENTS, wx, wz)
@@ -198,11 +216,11 @@ data class RealmBlueprint(
 
     fun pickBiomeIndex(t: Double, m: Double, c: Double): Int {
         if (biomes.isEmpty()) return -1
-        if (biomes.size == 1 || biomes[0].climateAnchor == null) return 0
+        if (biomes.size == 1) return 0
         var bestDist = Double.MAX_VALUE
         var bestIdx = 0
         for (i in biomes.indices) {
-            val anchor = biomes[i].climateAnchor ?: continue
+            val anchor = biomes[i].climateAnchor ?: derivedClimateAnchor(biomes[i].spirit, i)
             val dt = t - anchor.first
             val dm = m - anchor.second
             val dc = c - anchor.third
@@ -213,6 +231,11 @@ data class RealmBlueprint(
             }
         }
         return bestIdx
+    }
+
+    fun derivedClimateAnchorFor(index: Int): Triple<Double, Double, Double> {
+        val entry = biomes.getOrNull(index) ?: return Triple(0.0, 0.0, 0.0)
+        return entry.climateAnchor ?: derivedClimateAnchor(entry.spirit, index)
     }
 
     private fun derivedClimateAnchor(spirit: BiomeSpiritSpec, index: Int): Triple<Double, Double, Double> {
@@ -250,11 +273,14 @@ data class RealmBlueprint(
 
     fun cacheKey(): String {
         val sb = StringBuilder(96)
+        val skyKeyPart = effectiveSkyColors().takeIf { it.isNotEmpty() }
+            ?.joinToString(",") { Integer.toHexString(it and 0xFFFFFF) }
+            ?: "none"
         sb.append(if (voidMode) "void" else "world")
             .append(':').append(seaLevel)
             .append(':').append(enableCaves)
             .append(':').append(skyPreset?.key ?: "auto")
-            .append(':').append(customSkyRgb?.let { Integer.toHexString(it and 0xFFFFFF) } ?: "none")
+            .append(':').append(skyKeyPart)
         for (channel in NoiseChannel.entries) {
             val map = channels[channel]
             sb.append('#').append(channel.key).append('=')
@@ -272,6 +298,10 @@ data class RealmBlueprint(
         putBoolean(KEY_CAVES, enableCaves)
         skyPreset?.let { putString(KEY_SKY, it.key) }
         customSkyRgb?.let { putInt(KEY_CUSTOM_SKY, it and 0xFFFFFF) }
+        val allSky = effectiveSkyColors()
+        if (allSky.size > 1) {
+            putIntArray(KEY_CUSTOM_SKY_COLORS, allSky.toIntArray())
+        }
         val chTag = CompoundTag()
         for ((channel, map) in channels) {
             chTag.put(channel.key, map.toTag())
@@ -291,6 +321,7 @@ data class RealmBlueprint(
         private const val KEY_CAVES = "caves"
         private const val KEY_SKY = "sky"
         private const val KEY_CUSTOM_SKY = "customSkyRgb"
+        private const val KEY_CUSTOM_SKY_COLORS = "customSkyColors"
         private const val KEY_CHANNELS = "channels"
         private const val KEY_BIOMES = "biomes"
 
@@ -327,6 +358,13 @@ data class RealmBlueprint(
             val enableCaves = tag.getBoolean(KEY_CAVES)
             val skyPreset = if (tag.contains(KEY_SKY)) RealmSkyPreset.fromKey(tag.getString(KEY_SKY)) else null
             val customSkyRgb = if (tag.contains(KEY_CUSTOM_SKY)) tag.getInt(KEY_CUSTOM_SKY) and 0xFFFFFF else null
+            val customSkyColors = if (tag.contains(KEY_CUSTOM_SKY_COLORS, Tag.TAG_INT_ARRAY.toInt())) {
+                tag.getIntArray(KEY_CUSTOM_SKY_COLORS).map { it and 0xFFFFFF }.distinct().take(8)
+            } else if (customSkyRgb != null) {
+                listOf(customSkyRgb)
+            } else {
+                emptyList()
+            }
             val channels = EnumMap<NoiseChannel, NoiseMap>(NoiseChannel::class.java)
             if (tag.contains(KEY_CHANNELS, Tag.TAG_COMPOUND.toInt())) {
                 val chTag = tag.getCompound(KEY_CHANNELS)
@@ -358,7 +396,8 @@ data class RealmBlueprint(
                 enableCaves = enableCaves,
                 skyPreset = skyPreset,
                 biomes = biomes,
-                customSkyRgb = customSkyRgb,
+                customSkyRgb = customSkyRgb ?: customSkyColors.firstOrNull(),
+                customSkyColors = customSkyColors,
             )
         }
     }

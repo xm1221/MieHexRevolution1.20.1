@@ -5,9 +5,9 @@ import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlock
 import cn.xm1221.MieHexRevolution.client.ideawork.GenesisWorldVfxRenderer
 import cn.xm1221.MieHexRevolution.client.ideawork.HexGenesisVfxRenderer
 import cn.xm1221.MieHexRevolution.client.ideawork.InlineNoiseClientInterop
-import cn.xm1221.MieHexRevolution.client.ideawork.RealmAstrolabeScreen
 import cn.xm1221.MieHexRevolution.client.ideawork.RealmKeystoneLensOverlay
 import cn.xm1221.MieHexRevolution.client.ideawork.RealmKeystonePreviewScreen
+import cn.xm1221.MieHexRevolution.client.ideawork.RealmKeystoneScreen
 import cn.xm1221.MieHexRevolution.client.registerPatternColorWorkers
 import cn.xm1221.MieHexRevolution.config.Miehex_revolutionClientConfig
 import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionBlocks
@@ -28,9 +28,8 @@ object Miehex_revolutionClient {
         Miehex_revolutionClientConfig.init()
         registerPatternColorWorkers()
         RenderTypeRegistry.register(RenderType.cutout(), Miehex_revolutionBlocks.REALM_KEYSTONE.get())
-        RenderTypeRegistry.register(RenderType.cutout(), Miehex_revolutionBlocks.REALM_ASTROLABE.get())
         RenderTypeRegistry.register(RenderType.cutout(), Miehex_revolutionBlocks.REALM_PYLON.get())
-        MenuRegistry.registerScreenFactory(Miehex_revolutionMenus.REALM_ASTROLABE.get(), ::RealmAstrolabeScreen)
+        MenuRegistry.registerScreenFactory(Miehex_revolutionMenus.REALM_KEYSTONE.get(), ::RealmKeystoneScreen)
         VfxRendererRegistry.register(HexGenesisVfxRenderer)
         RealmKeystoneLensOverlay.register()
         RealmKeystoneBlock.openPreviewScreenClient = { pos ->

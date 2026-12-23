@@ -44,6 +44,10 @@ object IdeaRealmRuntime {
 
         PlayerEvent.CHANGE_DIMENSION.register { player, _, _ ->
             applyRealmTintIfInside(player)
+            val srv = player.server
+            if (srv != null) {
+                maybeTriggerFirstEntryGenesis(srv, player.serverLevel(), player, player.blockPosition())
+            }
         }
 
         TickEvent.SERVER_POST.register { server ->
@@ -61,6 +65,32 @@ object IdeaRealmRuntime {
                 }
             }
         }
+    }
+
+    fun maybeTriggerFirstEntryGenesis(
+        server: MinecraftServer,
+        level: net.minecraft.server.level.ServerLevel,
+        player: ServerPlayer,
+        landingPos: net.minecraft.core.BlockPos,
+    ) {
+        val dimId = level.dimension().location()
+        val saved = IdeaRealmSavedData.get(server)
+        val meta = saved.get(dimId) ?: return
+        if (meta.initialGenesisCompleted) return
+
+        saved.put(meta.copy(initialGenesisCompleted = true))
+        val bp = meta.blueprintTag?.let { cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint.fromTag(it) }
+            ?: cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint(voidMode = true)
+        FiniteRealmExpander.startFirstEntryGenesis(
+            server = server,
+            dimId = dimId,
+            targetRadius = meta.chunkRadius,
+            blueprint = bp,
+            primaryRgb = meta.primaryRgb,
+            secondaryRgb = meta.secondaryRgb,
+            landingPos = landingPos,
+            worldSeed = meta.worldSeed,
+        )
     }
 
     fun applyRealmTintIfInside(player: ServerPlayer) {
@@ -106,7 +136,11 @@ object IdeaRealmRuntime {
                 if (meta.ephemeral && meta.ephemeralExpireServerTick > 0L && tick >= meta.ephemeralExpireServerTick) {
                     runCatching {
                         vfxService.play(
-                            VfxCue.builder(BuiltinVfxPresets.DIMENSIONAL_COLLAPSE, meta.dimId, Vec3(0.0, 64.0, 0.0))
+                            VfxCue.builder(
+                                BuiltinVfxPresets.DIMENSIONAL_COLLAPSE,
+                                meta.dimId,
+                                Vec3(0.0, cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint.DEFAULT_SEA_LEVEL.toDouble(), 0.0),
+                            )
                                 .radius(12.0f)
                                 .durationTicks(30)
                                 .colorRgb(meta.primaryRgb)

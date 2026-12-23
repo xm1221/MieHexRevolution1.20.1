@@ -13,12 +13,11 @@
     {
       "type": "patchouli:crafting",
       "recipe": "miehex_revolution:realm_keystone",
+      "recipe2": "miehex_revolution:realm_pylon",
       "text": "miehex_revolution.page.idea_realm.keystone"
     },
     {
-      "type": "patchouli:crafting",
-      "recipe": "miehex_revolution:realm_astrolabe",
-      "recipe2": "miehex_revolution:realm_pylon",
+      "type": "patchouli:text",
       "text": "miehex_revolution.page.idea_realm.astrolabe"
     },
     {

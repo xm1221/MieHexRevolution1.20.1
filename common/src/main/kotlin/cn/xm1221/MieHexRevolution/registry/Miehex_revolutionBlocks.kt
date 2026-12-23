@@ -1,7 +1,6 @@
 package cn.xm1221.MieHexRevolution.registry
 
 import at.petrak.hexcasting.api.misc.MediaConstants
-import cn.xm1221.MieHexRevolution.block.astrolabe.RealmAstrolabeBlock
 import cn.xm1221.MieHexRevolution.block.astrolabe.RealmPylonBlock
 import cn.xm1221.MieHexRevolution.block.idea.*
 import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlock
@@ -31,7 +30,6 @@ object Miehex_revolutionBlocks {
     val BIOME_SPIRIT: RegistrySupplier<BiomeSpiritItem> = ITEMS.register("biome_spirit") {
         BiomeSpiritItem(Item.Properties().stacksTo(16).rarity(Rarity.UNCOMMON))
     }
-    val REALM_ASTROLABE: RegistrySupplier<RealmAstrolabeBlock> = registerBlockItem("realm_astrolabe", ::RealmAstrolabeBlock)
     val REALM_PYLON: RegistrySupplier<RealmPylonBlock> = registerBlockItem("realm_pylon", ::RealmPylonBlock)
 
     fun init() {

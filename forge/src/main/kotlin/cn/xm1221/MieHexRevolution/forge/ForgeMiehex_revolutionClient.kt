@@ -1,7 +1,6 @@
 package cn.xm1221.MieHexRevolution.forge
 
 import cn.xm1221.MieHexRevolution.Miehex_revolutionClient
-import cn.xm1221.MieHexRevolution.block.astrolabe.client.RealmAstrolabeBlockEntityRenderer
 import cn.xm1221.MieHexRevolution.block.idea.client.IdeaBlockEntityRenderer
 import cn.xm1221.MieHexRevolution.block.keystone.client.RealmKeystoneBlockEntityRenderer
 import cn.xm1221.MieHexRevolution.client.EngravedItemOverlayRenderer
@@ -33,7 +32,6 @@ object ForgeMiehex_revolutionClient {
             Miehex_revolutionClient.init()
             IdeaBlockEntityRenderer.register()
             RealmKeystoneBlockEntityRenderer.register()
-            RealmAstrolabeBlockEntityRenderer.register()
         }
         LOADING_CONTEXT.registerExtensionPoint(ConfigScreenFactory::class.java) {
             ConfigScreenFactory { _, parent -> Miehex_revolutionClient.getConfigScreen(parent) }

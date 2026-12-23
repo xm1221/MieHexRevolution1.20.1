@@ -12,13 +12,13 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 
 /**
- * 5×5×4 Astrolabe Sanctuary multiblock centered on [RealmAstrolabeBlock] (`'0'`):
+ * 5×5×4 Realm Sanctum multiblock centered on [cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlock] (`'0'`):
  * - `'A'`: 4× `minecraft:amethyst_block` at `(±1, 0, 0)` / `(0, 0, ±1)`
  * - `'D'`: 8× `minecraft:polished_deepslate` at `(±1, 0, ±1)` and `(±2, 0, ±2)`
  * - `'S'`: 4× `hexcasting:slate_block` at `(±2, 0, 0)` / `(0, 0, ±2)`
  * - `'P'` / `'U'`: 8× `miehex_revolution:realm_pylon` (4× two-tall corner spires at `(±2, 1..2, ±2)`)
  * - `'K'`: 4× `hexcasting:amethyst_sconce` atop the corner spires at `(±2, 3, ±2)`
- * - `' '`: 3 clear air blocks above the Astrolabe at `(0, 1..3, 0)`
+ * - `' '`: 3 clear air blocks above the World Keystone at `(0, 1..3, 0)`
  */
 object RealmSanctumStructure {
 
@@ -67,9 +67,9 @@ object RealmSanctumStructure {
     fun isClientVisualizing(): Boolean =
         Platform.isModLoaded("patchouli") && RealmSanctumPatchouliCompat.isVisualizing()
 
-    fun toggleClientVisualize(astrolabePos: BlockPos): Boolean {
+    fun toggleClientVisualize(keystonePos: BlockPos): Boolean {
         if (!Platform.isModLoaded("patchouli")) return false
-        return RealmSanctumPatchouliCompat.toggleVisualize(astrolabePos)
+        return RealmSanctumPatchouliCompat.toggleVisualize(keystonePos)
     }
 
     fun clearClientVisualizeIfActive() {
