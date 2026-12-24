@@ -81,7 +81,7 @@ object IdeaStemBuilder {
         val fallback = overworldSettings.noiseRouter()
         val zero = DensityFunctions.zero()
 
-        val cachedHeight = NoiseMapDensityFunctions.cached2D(heightMap, NoiseChannel.HEIGHT)
+        val cachedHeight = NoiseMapDensityFunctions.height2D(heightMap)
         val terrainDensity = NoiseMapDensityFunctions.terrainDensity(cachedHeight)
         val derivedDepth = NoiseMapDensityFunctions.derivedDepth(cachedHeight)
 

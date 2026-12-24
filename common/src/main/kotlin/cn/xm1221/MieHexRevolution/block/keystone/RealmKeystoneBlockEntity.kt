@@ -479,9 +479,6 @@ class RealmKeystoneBlockEntity(
             }
         } else {
             spellChannels[channel] = map
-            if (channel == NoiseChannel.HEIGHT && !seaLevelCustomized) {
-                seaLevelSetting = RealmBlueprint.suggestedSeaLevelFor(map)
-            }
         }
         rebuildBlueprintFromSlots()
         return true
@@ -492,9 +489,6 @@ class RealmKeystoneBlockEntity(
         val channel = NoiseChannel.fromSlot(slot) ?: return
         val map = RealmItemHelpers.extractNoiseMap(carried) ?: return
         spellChannels[channel] = map
-        if (channel == NoiseChannel.HEIGHT && !seaLevelCustomized) {
-            seaLevelSetting = RealmBlueprint.suggestedSeaLevelFor(map)
-        }
         val legacyStack = items[SLOT_NOISE_START + slot]
         if (!legacyStack.isEmpty) {
             items[SLOT_NOISE_START + slot] = ItemStack.EMPTY
@@ -1170,14 +1164,18 @@ class RealmKeystoneBlockEntity(
         markDirtyAndSync()
     }
 
-    fun teleportPlayerThroughGate(player: ServerPlayer, fromWalkIn: Boolean = false): Boolean {
+    fun teleportPlayerThroughGate(player: ServerPlayer, @Suppress("UNUSED_PARAMETER") fromWalkIn: Boolean = false): Boolean =
+        teleportEntityThroughGate(player)
+
+    fun teleportEntityThroughGate(entity: net.minecraft.world.entity.Entity): Boolean {
         if (!hasOpenGate) return false
-        val server = player.server ?: return false
+        val server = entity.server ?: return false
         val now = server.tickCount.toLong()
-        if (!RealmPortalSupport.canTeleportNow(player.uuid, now, fromWalkIn)) return false
+        val isPlayer = entity is ServerPlayer
+        if (!RealmPortalSupport.canTeleportNow(entity.uuid, now, isPlayer)) return false
 
         if (isReturnGate) {
-            return teleportPlayerReturn(player, now)
+            return teleportEntityReturn(entity, now)
         }
 
         val dimId = linkedDimId ?: return false
@@ -1185,24 +1183,24 @@ class RealmKeystoneBlockEntity(
             closeDestroyedRealmGate()
             return false
         }
-        return RealmPortalSupport.teleportIntoRealm(
-            player = player,
+        return RealmPortalSupport.teleportEntityIntoRealm(
+            entity = entity,
             sourceLevel = level,
             sourcePos = worldPosition,
             dimId = dimId,
             blueprint = blueprint,
             ownerUuid = ownerUuid,
             builtRadius = builtRadius,
-            returnGatePlaced = returnGatePlaced,
-            fromWalkIn = fromWalkIn,
         ) {
-            returnGatePlaced = true
-            markDirtyAndSync()
+            if (!returnGatePlaced) {
+                returnGatePlaced = true
+                markDirtyAndSync()
+            }
         }
     }
 
-    private fun teleportPlayerReturn(player: ServerPlayer, nowTick: Long): Boolean {
-        val server = player.server ?: return false
+    private fun teleportEntityReturn(entity: net.minecraft.world.entity.Entity, nowTick: Long): Boolean {
+        val server = entity.server ?: return false
         val sourceDimId = returnTargetDimId
         val sourcePos = returnTargetPos
         val sourceLevel = sourceDimId?.let { dimId ->
@@ -1219,26 +1217,37 @@ class RealmKeystoneBlockEntity(
         }
 
         if (sourceLevel != null && sourcePos != null && sourceLevel.getBlockEntity(sourcePos) is RealmGateAnchor) {
-            val safe = RealmActionSupport.findSafeStandingNear(sourceLevel, sourcePos)
-            RealmPortalSupport.recordTeleportCooldown(player.uuid, nowTick)
-            player.teleportTo(
-                sourceLevel,
-                safe.x + 0.5,
-                safe.y.toDouble(),
-                safe.z + 0.5,
-                emptySet<RelativeMovement>(),
-                player.yRot,
-                player.xRot,
-            )
-            sourceLevel.playSound(null, safe, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.85f, 1.05f)
-            sourceLevel.playSound(null, safe, SoundEvents.PORTAL_TRIGGER, SoundSource.PLAYERS, 0.40f, 1.25f)
-            MsgRealmTransitionS2C(primaryAccentRgb(), secondaryAccentRgb(), entering = false).sendToPlayer(player)
-            IdeaRealmRuntime.applyRealmTintIfInside(player)
+            val (arrivalPos, arrivalYaw) = RealmPortalSupport.findArrivalInFrontOfSource(sourceLevel, sourcePos)
+            val destX = arrivalPos.x + 0.5
+            val destY = arrivalPos.y.toDouble()
+            val destZ = arrivalPos.z + 0.5
+            if (entity is ServerPlayer) {
+                RealmPortalSupport.recordTeleportCooldown(entity.uuid, nowTick)
+                entity.teleportTo(
+                    sourceLevel,
+                    destX,
+                    destY,
+                    destZ,
+                    emptySet<RelativeMovement>(),
+                    arrivalYaw,
+                    entity.xRot,
+                )
+                sourceLevel.playSound(null, arrivalPos, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.85f, 1.05f)
+                sourceLevel.playSound(null, arrivalPos, SoundEvents.PORTAL_TRIGGER, SoundSource.PLAYERS, 0.40f, 1.25f)
+                MsgRealmTransitionS2C(primaryAccentRgb(), secondaryAccentRgb(), entering = false).sendToPlayer(entity)
+                IdeaRealmRuntime.applyRealmTintIfInside(entity)
+            } else {
+                val moved = RealmPortalSupport.transferNonPlayerEntity(
+                    entity, sourceLevel, destX, destY, destZ, arrivalYaw, nowTick,
+                ) ?: return false
+                moved.fallDistance = 0f
+                sourceLevel.playSound(null, arrivalPos, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.65f, 1.15f)
+            }
             runCatching {
                 IdeaWork.vfxService().play(
-                    VfxCue.builder(BuiltinVfxPresets.REALM_SHIMMER, sourceLevel.dimension().location(), Vec3.atCenterOf(safe))
+                    VfxCue.builder(BuiltinVfxPresets.REALM_SHIMMER, sourceLevel.dimension().location(), Vec3.atCenterOf(arrivalPos))
                         .radius(2.2f)
-                        .durationTicks(18)
+                        .durationTicks(36)
                         .colorRgb(primaryAccentRgb())
                         .build(),
                 )
@@ -1250,49 +1259,57 @@ class RealmKeystoneBlockEntity(
         val overworldSpawn = destLevel.sharedSpawnPos
         var destPos = RealmActionSupport.surfaceAt(destLevel, overworldSpawn.x, overworldSpawn.z) ?: overworldSpawn
 
-        val respawnLevel = server.getLevel(player.respawnDimension)
-        val respawnPos = player.respawnPosition
-        if (respawnLevel != null && respawnPos != null && respawnLevel.dimension() != player.level().dimension()) {
-            val found = Player.findRespawnPositionAndUseSpawnBlock(
-                respawnLevel,
-                respawnPos,
-                player.respawnAngle,
-                player.isRespawnForced,
+        if (entity is ServerPlayer) {
+            val respawnLevel = server.getLevel(entity.respawnDimension)
+            val respawnPos = entity.respawnPosition
+            if (respawnLevel != null && respawnPos != null && respawnLevel.dimension() != entity.level().dimension()) {
+                val found = Player.findRespawnPositionAndUseSpawnBlock(
+                    respawnLevel,
+                    respawnPos,
+                    entity.respawnAngle,
+                    entity.isRespawnForced,
+                    true,
+                )
+                destLevel = respawnLevel
+                destPos = if (found.isPresent) {
+                    val vec = found.get()
+                    BlockPos.containing(vec.x, vec.y, vec.z)
+                } else {
+                    RealmActionSupport.findSafeStandingNear(respawnLevel, respawnPos)
+                }
+            }
+
+            RealmPortalSupport.recordTeleportCooldown(entity.uuid, nowTick)
+            entity.teleportTo(
+                destLevel,
+                destPos.x + 0.5,
+                destPos.y.toDouble(),
+                destPos.z + 0.5,
+                emptySet<RelativeMovement>(),
+                entity.yRot,
+                entity.xRot,
+            )
+            destLevel.playSound(null, destPos, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.85f, 0.95f)
+            destLevel.playSound(null, destPos, SoundEvents.PORTAL_TRIGGER, SoundSource.PLAYERS, 0.40f, 1.20f)
+            MsgRealmTransitionS2C(primaryAccentRgb(), secondaryAccentRgb(), entering = false).sendToPlayer(entity)
+            IdeaRealmRuntime.applyRealmTintIfInside(entity)
+            entity.displayClientMessage(
+                Component.translatable("miehex_revolution.keystone.return.fallback")
+                    .withStyle(ChatFormatting.YELLOW),
                 true,
             )
-            destLevel = respawnLevel
-            destPos = if (found.isPresent) {
-                val vec = found.get()
-                BlockPos.containing(vec.x, vec.y, vec.z)
-            } else {
-                RealmActionSupport.findSafeStandingNear(respawnLevel, respawnPos)
-            }
+        } else {
+            val moved = RealmPortalSupport.transferNonPlayerEntity(
+                entity, destLevel, destPos.x + 0.5, destPos.y.toDouble(), destPos.z + 0.5, entity.yRot, nowTick,
+            ) ?: return false
+            moved.fallDistance = 0f
+            destLevel.playSound(null, destPos, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.65f, 1.05f)
         }
-
-        RealmPortalSupport.recordTeleportCooldown(player.uuid, nowTick)
-        player.teleportTo(
-            destLevel,
-            destPos.x + 0.5,
-            destPos.y.toDouble(),
-            destPos.z + 0.5,
-            emptySet<RelativeMovement>(),
-            player.yRot,
-            player.xRot,
-        )
-        destLevel.playSound(null, destPos, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.85f, 0.95f)
-        destLevel.playSound(null, destPos, SoundEvents.PORTAL_TRIGGER, SoundSource.PLAYERS, 0.40f, 1.20f)
-        MsgRealmTransitionS2C(primaryAccentRgb(), secondaryAccentRgb(), entering = false).sendToPlayer(player)
-        IdeaRealmRuntime.applyRealmTintIfInside(player)
-        player.displayClientMessage(
-            Component.translatable("miehex_revolution.keystone.return.fallback")
-                .withStyle(ChatFormatting.YELLOW),
-            true,
-        )
         runCatching {
             IdeaWork.vfxService().play(
                 VfxCue.builder(BuiltinVfxPresets.REALM_SHIMMER, destLevel.dimension().location(), Vec3.atCenterOf(destPos))
                     .radius(2.2f)
-                    .durationTicks(18)
+                    .durationTicks(36)
                     .colorRgb(primaryAccentRgb())
                     .build(),
             )
@@ -1433,51 +1450,57 @@ class RealmKeystoneBlockEntity(
                 openingTicks++
                 when (openingTicks) {
                     1 -> {
-                        level.playSound(null, pos, SoundEvents.BEACON_AMBIENT, SoundSource.BLOCKS, 0.75f, 0.85f)
+                        level.playSound(null, pos, SoundEvents.BEACON_AMBIENT, SoundSource.BLOCKS, 0.75f, 0.82f)
                     }
-                    8, 15 -> {
-                        val pitch = if (openingTicks == 8) 0.88f else 1.16f
+                    16, 30 -> {
+                        val pitch = if (openingTicks == 16) 0.86f else 1.14f
                         level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.BLOCKS, 0.95f, pitch)
                     }
-                    24 -> {
-                        // Beat 2: crisp spatial glass fracture moment
-                        level.playSound(null, pos, SoundEvents.GLASS_BREAK, SoundSource.BLOCKS, 0.85f, 0.52f)
-                        level.playSound(null, pos, SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.BLOCKS, 0.90f, 0.82f)
+                    53 -> {
+                        // Beat 2: crisp spatial glass fracture moment (t ≈ 0.38)
+                        level.playSound(null, pos, SoundEvents.GLASS_BREAK, SoundSource.BLOCKS, 0.88f, 0.50f)
+                        level.playSound(null, pos, SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.BLOCKS, 0.90f, 0.80f)
                     }
-                    35 -> {
-                        // Beat 3: nebula curtain tearing apart
-                        level.playSound(null, pos, SoundEvents.RESPAWN_ANCHOR_DEPLETE.value(), SoundSource.BLOCKS, 0.85f, 0.62f)
-                        level.playSound(null, pos, SoundEvents.PORTAL_TRIGGER, SoundSource.BLOCKS, 0.55f, 1.05f)
+                    78 -> {
+                        // Beat 3: nebula curtain tearing apart (t ≈ 0.56)
+                        level.playSound(null, pos, SoundEvents.RESPAWN_ANCHOR_DEPLETE.value(), SoundSource.BLOCKS, 0.85f, 0.60f)
+                        level.playSound(null, pos, SoundEvents.PORTAL_TRIGGER, SoundSource.BLOCKS, 0.55f, 1.02f)
                     }
-                    72 -> {
-                        // Beat 4: calm crystalline settle
-                        level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 0.85f, 1.25f)
+                    124 -> {
+                        // Beat 4: calm crystalline settle (t ≈ 0.88)
+                        level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 0.85f, 1.22f)
                     }
                 }
                 if (openingTicks >= OPENING_DURATION_TICKS) {
                     openingTicks = OPENING_DURATION_TICKS
                     phase = KeystonePhase.OPEN
-                    level.playSound(null, pos, SoundEvents.BEACON_POWER_SELECT, SoundSource.BLOCKS, 0.75f, 1.15f)
+                    level.playSound(null, pos, SoundEvents.BEACON_POWER_SELECT, SoundSource.BLOCKS, 0.75f, 1.12f)
                     markDirtyAndSync()
-                } else if (openingTicks % 8 == 0) {
+                } else if (openingTicks % 10 == 0) {
                     markDirtyAndSync()
                 }
             }
         }
 
-        if (hasOpenGate && serverTickCounter % 4 == 0) {
+        if (hasOpenGate) {
             val server = level.server ?: return
-            val pad = if (isStructureFormed) 0.55 else 0.35
+            val pad = if (isStructureFormed) 0.30 else 0.15
             val top = if (isStructureFormed) 3.65 else 3.40
             val gateBox = AABB(
-                pos.x - pad, pos.y + 0.85, pos.z - pad,
+                pos.x - pad, pos.y + 0.90, pos.z - pad,
                 pos.x + 1.0 + pad, pos.y + top, pos.z + 1.0 + pad,
             )
             val now = server.tickCount.toLong()
-            RealmPortalSupport.pruneStaleCooldowns(now)
-            val players = level.getEntitiesOfClass(ServerPlayer::class.java, gateBox)
-            for (player in players) {
-                teleportPlayerThroughGate(player, fromWalkIn = true)
+            if (serverTickCounter % 20 == 0) {
+                RealmPortalSupport.pruneStaleCooldowns(now)
+            }
+            val entities = level.getEntitiesOfClass(net.minecraft.world.entity.Entity::class.java, gateBox) { e ->
+                e.isAlive && !e.isPassenger && e.canChangeDimensions()
+            }
+            for (entity in entities) {
+                if (RealmPortalSupport.tickEntityDwell(entity, pos, now)) {
+                    teleportEntityThroughGate(entity)
+                }
             }
         }
 
@@ -1748,7 +1771,7 @@ class RealmKeystoneBlockEntity(
         const val SLOT_COUNT = 14
 
         const val SANCTUM_BONUS_RADIUS = 2
-        const val OPENING_DURATION_TICKS = 80
+        const val OPENING_DURATION_TICKS = 140
 
         const val KEY_ITEM_MEDIA = "StoredMedia"
         private const val KEY_BLUEPRINT = "blueprint"

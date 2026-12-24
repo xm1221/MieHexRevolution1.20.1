@@ -3,11 +3,15 @@ package cn.xm1221.MieHexRevolution.ideawork
 import cn.xm1221.MieHexRevolution.Miehex_revolution
 import cn.xm1221.MieHexRevolution.api.casting.iota.RealmIota
 import cn.xm1221.MieHexRevolution.api.casting.mishap.MishapRealmOperation
+import cn.xm1221.MieHexRevolution.block.keystone.KeystonePhase
+import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlock
+import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlockEntity
 import cn.xm1221.MieHexRevolution.casting.actions.ideawork.RealmActionSupport
-import cn.xm1221.MieHexRevolution.config.Miehex_revolutionServerConfig
 import cn.xm1221.MieHexRevolution.ideawork.noise.IdeaStemBuilder
+import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
 import cn.xm1221.MieHexRevolution.networking.msg.MsgRealmTransitionS2C
+import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionBlocks
 import cn.xm1221.ideawork.IdeaWork
 import cn.xm1221.ideawork.api.dimension.AccessMode
 import cn.xm1221.ideawork.api.dimension.DimensionLifetime
@@ -17,15 +21,19 @@ import cn.xm1221.ideawork.api.vfx.BuiltinVfxPresets
 import cn.xm1221.ideawork.api.vfx.VfxCue
 import net.minecraft.ChatFormatting
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
+import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
+import net.minecraft.tags.BlockTags
+import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.RelativeMovement
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Blocks
@@ -33,38 +41,101 @@ import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.Vec3
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
+import kotlin.math.max
 
 /**
- * Marker interface for block entities that anchor a two-way spatial portal (Keystone & Astrolabe)
- * so return gates recognize both block types when returning from an Idea Realm.
+ * Marker interface for block entities that anchor a two-way spatial portal (Keystone)
+ * so return gates recognize valid anchor blocks when returning from an Idea Realm.
  */
 interface RealmGateAnchor
 
 /**
- * Shared realm creation, ring expansion, VFX, and hardened gate teleportation helpers
- * used by [cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlockEntity].
+ * Unified Nether-Portal-style gate forcing, dwell tracking, cross-dimension player & entity
+ * transfer, and realm lifecycle helpers for [RealmKeystoneBlockEntity].
  */
 object RealmPortalSupport {
-    private const val GATE_WALK_COOLDOWN_TICKS = 60L
-    private const val GATE_CLICK_COOLDOWN_TICKS = 15L
-    private val GLOBAL_TELEPORT_COOLDOWNS = ConcurrentHashMap<UUID, Long>()
+    const val SURVIVAL_DWELL_TICKS = 60
+    const val CREATIVE_DWELL_TICKS = 15
+    const val ENTITY_DWELL_TICKS = 10
+    private const val PLAYER_REENTRY_COOLDOWN_TICKS = 80L
+    private const val ENTITY_REENTRY_COOLDOWN_TICKS = 60L
+
+    private data class DwellState(
+        val gateKey: Long,
+        var ticks: Int,
+        var lastSeenTick: Long,
+    )
+
+    private val TELEPORT_COOLDOWNS = ConcurrentHashMap<UUID, Long>()
+    private val ENTITY_DWELL = ConcurrentHashMap<UUID, DwellState>()
 
     fun clearTeleportCooldowns() {
-        GLOBAL_TELEPORT_COOLDOWNS.clear()
+        TELEPORT_COOLDOWNS.clear()
+        ENTITY_DWELL.clear()
     }
 
     fun pruneStaleCooldowns(nowTick: Long) {
-        GLOBAL_TELEPORT_COOLDOWNS.entries.removeIf { nowTick - it.value > 200L }
+        TELEPORT_COOLDOWNS.entries.removeIf { nowTick - it.value > 240L }
+        ENTITY_DWELL.entries.removeIf { nowTick - it.value.lastSeenTick > 40L }
     }
 
-    fun canTeleportNow(playerUuid: UUID, nowTick: Long, fromWalkIn: Boolean): Boolean {
-        val minCooldown = if (fromWalkIn) GATE_WALK_COOLDOWN_TICKS else GATE_CLICK_COOLDOWN_TICKS
-        val last = GLOBAL_TELEPORT_COOLDOWNS[playerUuid] ?: -999L
+    fun canTeleportNow(entityUuid: UUID, nowTick: Long, isPlayer: Boolean): Boolean {
+        val minCooldown = if (isPlayer) PLAYER_REENTRY_COOLDOWN_TICKS else ENTITY_REENTRY_COOLDOWN_TICKS
+        val last = TELEPORT_COOLDOWNS[entityUuid] ?: -999L
         return nowTick - last >= minCooldown
     }
 
-    fun recordTeleportCooldown(playerUuid: UUID, nowTick: Long) {
-        GLOBAL_TELEPORT_COOLDOWNS[playerUuid] = nowTick
+    fun recordTeleportCooldown(entityUuid: UUID, nowTick: Long) {
+        TELEPORT_COOLDOWNS[entityUuid] = nowTick
+        ENTITY_DWELL.remove(entityUuid)
+    }
+
+    fun requiredDwellTicks(entity: Entity): Int = when {
+        entity is ServerPlayer && entity.abilities.instabuild -> CREATIVE_DWELL_TICKS
+        entity is ServerPlayer -> SURVIVAL_DWELL_TICKS
+        else -> ENTITY_DWELL_TICKS
+    }
+
+    /**
+     * Nether-Portal-style per-tick dwell accumulator for any entity standing inside a gate's rift.
+     * Returns `true` on the tick the entity completes its dwell and is ready to cross dimensions.
+     */
+    fun tickEntityDwell(entity: Entity, gatePos: BlockPos, nowTick: Long): Boolean {
+        val uuid = entity.uuid
+        val isPlayer = entity is ServerPlayer
+        if (!canTeleportNow(uuid, nowTick, isPlayer)) {
+            return false
+        }
+        val gateKey = gatePos.asLong()
+        val required = requiredDwellTicks(entity)
+        val state = ENTITY_DWELL.compute(uuid) { _, prev ->
+            if (prev != null && prev.gateKey == gateKey && nowTick - prev.lastSeenTick <= 3L) {
+                prev.ticks++
+                prev.lastSeenTick = nowTick
+                prev
+            } else {
+                DwellState(gateKey, 1, nowTick)
+            }
+        }!!
+
+        if (isPlayer && state.ticks in 1 until required && (state.ticks == 1 || state.ticks % 18 == 0)) {
+            val pitch = 0.78f + (state.ticks.toFloat() / required.toFloat()) * 0.45f
+            entity.level().playSound(
+                null,
+                gatePos,
+                SoundEvents.AMETHYST_BLOCK_RESONATE,
+                SoundSource.BLOCKS,
+                0.55f,
+                pitch,
+            )
+        }
+
+        if (state.ticks >= required) {
+            ENTITY_DWELL.remove(uuid)
+            return true
+        }
+        return false
     }
 
     fun primaryAccentRgb(blueprint: RealmBlueprint): Int =
@@ -134,12 +205,10 @@ object RealmPortalSupport {
         blueprint: RealmBlueprint,
         palette: RealmPalette,
     ): GenesisOutcome {
-        val cfg = Miehex_revolutionServerConfig.config
         RealmActionSupport.checkQuota(server, actualOwner, ephemeral = false)
 
         val dimId = IdeaRealmRuntime.nextRealmId(server, actualOwner, idTag)
         val finalRadius = targetRadius.coerceIn(0, 8)
-        // Defer terrain generation until the caster's first entry so they witness progressive genesis in real time!
         val deferInitialTerrain = !blueprint.isVoid && blueprint.heightMap != null
         val spec = DimensionSpec.builder(dimId)
             .owner(actualOwner)
@@ -174,51 +243,47 @@ object RealmPortalSupport {
         val effectiveCycle = if (blueprint.hasActiveDayCycle()) blueprint.dayCycleTicks else 0L
         val initialTime = blueprint.initialDayTime()
 
-        IdeaRealmSavedData.get(server).put(
-            IdeaRealmSavedData.RealmMeta(
-                dimId = dimId,
-                ownerUuid = actualOwner,
-                presetIndex = if (blueprint.isVoid) IdeaStemBuilder.PRESET_VOID else -1,
-                ephemeral = false,
-                infinite = !blueprint.isVoid,
-                primaryRgb = effectivePrimaryRgb,
-                secondaryRgb = palette.secondaryRgb,
-                skyTintStrength = effectiveSkyTint,
-                seedItemId = null,
-                dimensionTypeId = dimTypeId,
-                blueprintTag = blueprint.toTag(),
-                worldSeed = server.overworld().seed xor dimId.hashCode().toLong(),
-                ephemeralExpireServerTick = -1L,
-                chunkRadius = finalRadius,
-                initialGenesisCompleted = !deferInitialTerrain,
-                skyColors = skyColors,
-                dayCycleTicks = effectiveCycle,
-                currentDayTime = initialTime,
-            ),
+        val saved = IdeaRealmSavedData.get(server)
+        val meta = IdeaRealmSavedData.RealmMeta(
+            dimId = dimId,
+            ownerUuid = actualOwner,
+            presetIndex = if (blueprint.isVoid) IdeaStemBuilder.PRESET_VOID else -1,
+            ephemeral = false,
+            infinite = !blueprint.isVoid,
+            primaryRgb = effectivePrimaryRgb,
+            secondaryRgb = palette.secondaryRgb,
+            skyTintStrength = effectiveSkyTint,
+            seedItemId = null,
+            dimensionTypeId = dimTypeId,
+            blueprintTag = blueprint.toTag(),
+            worldSeed = server.overworld().seed xor dimId.hashCode().toLong(),
+            ephemeralExpireServerTick = -1L,
+            chunkRadius = finalRadius,
+            initialGenesisCompleted = !deferInitialTerrain,
+            skyColors = skyColors,
+            dayCycleTicks = effectiveCycle,
+            currentDayTime = initialTime,
+            returnGatePos = null,
         )
+        saved.put(meta)
         IdeaRealmRuntime.initializeRealmClock(dimId, initialTime, effectiveCycle)
 
         var returnGatePlaced = false
         val targetLevel = server.getLevel(ResourceKey.create(Registries.DIMENSION, dimId))
         if (targetLevel != null) {
             val padState = resolveLandingPadBlock(blueprint, palette.surfaceBlock)
-            val landing = if (deferInitialTerrain) {
-                prepareGenesisLandingDais(targetLevel, blueprint, padState)
-            } else {
-                RealmActionSupport.findOrPrepareLanding(targetLevel, padState)
-            }
-            val placed = RealmActionSupport.placeReturnGateNearLanding(
+            val gateInfo = ensureRealmReturnGate(
+                server = server,
                 targetLevel = targetLevel,
-                landing = landing,
+                dimId = dimId,
+                blueprint = blueprint,
                 padState = padState,
                 sourceDimId = sourceLevel.dimension().location(),
                 sourcePos = sourcePos,
-                realmDimId = dimId,
-                blueprint = blueprint,
                 ownerUuid = actualOwner,
                 builtRadius = finalRadius,
             )
-            returnGatePlaced = placed != null
+            returnGatePlaced = gateInfo != null
         }
 
         return GenesisOutcome(
@@ -230,39 +295,171 @@ object RealmPortalSupport {
     }
 
     /**
-     * Builds a serene floating 3×3 genesis dais centered inside spawn chunk `(0, 0)` at `(8, baseY, 8)`
-     * so the dais and adjacent return gate stay strictly inside chunk `(0, 0)` and never spill into
-     * outer rings `(-1, 0)` / `(0, -1)` / `(-1, -1)`.
+     * Nether-Portal-style `PortalForcer`: finds the existing Return Gate in [targetLevel] (using
+     * persisted `meta.returnGatePos` or a clean local scan), or constructs a tidy 3×3 foundation
+     * + carved 3×4×3 air chamber + Return Gate Keystone inside chunk `(0, 0)` facing outward onto
+     * the arrival pad. Always returns `(gatePos, facing)` so every arrival lands predictably right
+     * in front of the Return Gate.
      */
-    fun prepareGenesisLandingDais(
-        level: net.minecraft.server.level.ServerLevel,
+    fun ensureRealmReturnGate(
+        server: MinecraftServer,
+        targetLevel: ServerLevel,
+        dimId: ResourceLocation,
         blueprint: RealmBlueprint,
         padState: BlockState,
-    ): BlockPos {
-        val centerX = 8
-        val centerZ = 8
-        val sampledH = blueprint.heightMap?.sampleForChannel(
-            centerX.toDouble(),
-            centerZ.toDouble(),
-            cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel.HEIGHT,
-        )?.toInt()
+        sourceDimId: ResourceLocation?,
+        sourcePos: BlockPos?,
+        ownerUuid: UUID?,
+        builtRadius: Int,
+    ): Pair<BlockPos, Direction>? {
+        val saved = IdeaRealmSavedData.get(server)
+        val meta = saved.get(dimId)
+
+        // 1. Check persisted return gate position first (PortalForcer.findPortalAround equivalent)
+        meta?.returnGatePos?.let { knownPos ->
+            val be = targetLevel.getBlockEntity(knownPos) as? RealmKeystoneBlockEntity
+            if (be != null && be.isReturnGate) {
+                val st = targetLevel.getBlockState(knownPos)
+                val facing = if (st.hasProperty(RealmKeystoneBlock.FACING)) st.getValue(RealmKeystoneBlock.FACING) else Direction.SOUTH
+                ensureGatePadAndClearance(targetLevel, knownPos, facing, padState)
+                return knownPos to facing
+            }
+        }
+
+        // 2. Fallback scan around chunk (0, 0) center for any existing return gate
+        val scanCenter = BlockPos(8, meta?.returnGatePos?.y ?: RealmBlueprint.DEFAULT_SEA_LEVEL, 8)
+        for (dy in -24..24) {
+            val y = (scanCenter.y + dy).coerceIn(targetLevel.minBuildHeight + 2, targetLevel.maxBuildHeight - 6)
+            for (dx in -6..6) {
+                for (dz in -6..6) {
+                    val p = BlockPos(8 + dx, y, 8 + dz)
+                    val be = targetLevel.getBlockEntity(p) as? RealmKeystoneBlockEntity
+                    if (be != null && be.isReturnGate) {
+                        val st = targetLevel.getBlockState(p)
+                        val facing = if (st.hasProperty(RealmKeystoneBlock.FACING)) st.getValue(RealmKeystoneBlock.FACING) else Direction.SOUTH
+                        if (meta != null) saved.put(meta.copy(returnGatePos = p))
+                        ensureGatePadAndClearance(targetLevel, p, facing, padState)
+                        return p to facing
+                    }
+                }
+            }
+        }
+
+        // 3. Create a fresh Nether-Portal-style Return Gate + 3×3 foundation pad strictly inside chunk (0, 0)
+        val padY = chooseArrivalPadY(targetLevel, blueprint)
+        val gateFacing = Direction.SOUTH
+        val gatePos = BlockPos(8, padY, 7) // Back-center of the 3×3 pad centered at (8, padY - 1, 8)
+
+        ensureGatePadAndClearance(targetLevel, gatePos, gateFacing, padState)
+
+        val gateBlockState = Miehex_revolutionBlocks.REALM_KEYSTONE.get().defaultBlockState()
+            .setValue(RealmKeystoneBlock.LIGHT, KeystonePhase.OPEN.lightLevel)
+            .setValue(RealmKeystoneBlock.FACING, gateFacing)
+        if (!targetLevel.setBlockAndUpdate(gatePos, gateBlockState)) {
+            return null
+        }
+        val returnBe = targetLevel.getBlockEntity(gatePos) as? RealmKeystoneBlockEntity ?: return null
+        returnBe.configureAsReturnGate(
+            sourceDimId = sourceDimId ?: Level.OVERWORLD.location(),
+            sourcePos = sourcePos ?: server.overworld().sharedSpawnPos,
+            realmDimId = dimId,
+            bp = blueprint,
+            owner = ownerUuid,
+            radius = builtRadius.coerceAtLeast(0),
+        )
+        if (meta != null) {
+            saved.put(meta.copy(returnGatePos = gatePos))
+        }
+        return gatePos to gateFacing
+    }
+
+    /**
+     * Guarantees a Nether-Portal-style sturdy 3×3 floor pad directly below the gate + arrival tile
+     * (`padCenter = gatePos.relative(facing)`) and a carved 3×4×3 air chamber above it so neither
+     * players nor entities ever suffocate in terrain, trees, or water.
+     */
+    fun ensureGatePadAndClearance(
+        level: ServerLevel,
+        gatePos: BlockPos,
+        facing: Direction,
+        padState: BlockState,
+    ) {
+        val arrivalTile = gatePos.relative(facing)
+        val padY = gatePos.y - 1
+        val safeFill = if (padState.isAir || !padState.fluidState.isEmpty) Blocks.STONE.defaultBlockState() else padState
+        val trim = Blocks.POLISHED_DEEPSLATE.defaultBlockState()
+
+        // 3×3 foundation centered on arrivalTile (also directly supports gatePos since gatePos is adjacent!)
+        for (dx in -1..1) {
+            for (dz in -1..1) {
+                val floorPos = BlockPos(arrivalTile.x + dx, padY, arrivalTile.z + dz)
+                val isRim = abs(dx) == 1 || abs(dz) == 1
+                val cur = level.getBlockState(floorPos)
+                if (cur.isAir || !cur.fluidState.isEmpty || cur.`is`(BlockTags.LEAVES)) {
+                    level.setBlockAndUpdate(floorPos, if (isRim) trim else safeFill)
+                }
+            }
+        }
+        // Always ensure solid deepslate directly underneath the Keystone pedestal itself
+        val underGate = gatePos.below()
+        if (level.getBlockState(underGate).isAir || !level.getBlockState(underGate).fluidState.isEmpty) {
+            level.setBlockAndUpdate(underGate, trim)
+        }
+
+        // Carve clean 3×4×3 air chamber above the 3×3 pad (leaving the gate block itself intact)
+        for (dx in -1..1) {
+            for (dz in -1..1) {
+                for (dy in 0..3) {
+                    val p = BlockPos(arrivalTile.x + dx, gatePos.y + dy, arrivalTile.z + dz)
+                    if (p == gatePos) continue
+                    val st = level.getBlockState(p)
+                    if (!st.isAir && st.block !is RealmKeystoneBlock) {
+                        level.setBlockAndUpdate(p, Blocks.AIR.defaultBlockState())
+                    }
+                }
+            }
+        }
+        // Clear 3 blocks directly above the Return Gate itself so the spatial rift is unobstructed
+        for (dy in 1..3) {
+            val above = gatePos.above(dy)
+            if (!level.getBlockState(above).isAir) {
+                level.setBlockAndUpdate(above, Blocks.AIR.defaultBlockState())
+            }
+        }
+    }
+
+    private fun chooseArrivalPadY(level: ServerLevel, blueprint: RealmBlueprint): Int {
+        // If chunk (0, 0) already has generated terrain, find real dry solid ground near (8, 8) (ignoring trees/leaves)
+        val chunk = level.getChunk(0, 0)
+        if (!chunk.sections.all { it.hasOnlyAir() }) {
+            val minY = level.minBuildHeight + 4
+            val maxY = level.maxBuildHeight - 10
+            for (y in maxY downTo minY) {
+                val pos = BlockPos(8, y, 8)
+                val st = level.getBlockState(pos)
+                if (st.isAir || !st.fluidState.isEmpty || st.`is`(BlockTags.LEAVES) || st.`is`(BlockTags.LOGS)) continue
+                val surfaceY = (y + 1).coerceAtLeast(if (blueprint.seaLevel > -64) blueprint.seaLevel + 1 else minY)
+                return surfaceY.coerceIn(level.minBuildHeight + 8, level.maxBuildHeight - 16)
+            }
+        }
+
+        // Deferred first-entry genesis or Void realm: compute exact expected surface height at (8, 8)
+        val sampledH = blueprint.heightMap?.sampleForChannel(8.0, 8.0, NoiseChannel.HEIGHT)?.toInt()
             ?: RealmBlueprint.DEFAULT_SEA_LEVEL
         val floorBaseline = if (blueprint.seaLevel <= -64) {
             sampledH
         } else {
-            kotlin.math.max(sampledH, blueprint.seaLevel)
+            max(sampledH, blueprint.seaLevel)
         }
-        val baseY = floorBaseline.coerceIn(level.minBuildHeight + 8, level.maxBuildHeight - 24)
-        val safePad = if (padState.isAir) Blocks.STONE.defaultBlockState() else padState
-        val trim = Blocks.POLISHED_DEEPSLATE.defaultBlockState()
-        for (dx in -1..1) {
-            for (dz in -1..1) {
-                val p = BlockPos(centerX + dx, baseY, centerZ + dz)
-                val block = if (kotlin.math.abs(dx) == 1 && kotlin.math.abs(dz) == 1) trim else safePad
-                level.setBlockAndUpdate(p, block)
-            }
-        }
-        return BlockPos(centerX, baseY + 1, centerZ)
+        return (floorBaseline + 1).coerceIn(level.minBuildHeight + 8, level.maxBuildHeight - 16)
+    }
+
+    fun directionToYaw(dir: Direction): Float = when (dir) {
+        Direction.SOUTH -> 0f
+        Direction.WEST -> 90f
+        Direction.NORTH -> 180f
+        Direction.EAST -> -90f
+        else -> 0f
     }
 
     fun expandExistingRealm(
@@ -274,7 +471,6 @@ object RealmPortalSupport {
         targetRadius: Int,
         blueprint: RealmBlueprint,
     ): Int {
-        val cfg = Miehex_revolutionServerConfig.config
         val dimService = IdeaWork.dimensionService()
         if (!dimService.isMounted(dimId)) {
             val mounted = dimService.mount(dimId)
@@ -304,14 +500,14 @@ object RealmPortalSupport {
             vfx.play(
                 VfxCue.builder(BuiltinVfxPresets.GENESIS_RIFT, dimId, center)
                     .radius(7.5f)
-                    .durationTicks(100)
+                    .durationTicks(120)
                     .colorRgb(primaryRgb)
                     .build(),
             )
             vfx.play(
                 VfxCue.builder(BuiltinVfxPresets.GENESIS_BLOOM, dimId, center)
                     .radius(9.0f)
-                    .durationTicks(70)
+                    .durationTicks(75)
                     .colorRgb(secondaryRgb)
                     .build(),
             )
@@ -319,28 +515,60 @@ object RealmPortalSupport {
     }
 
     /**
-     * Hardened gate teleportation into [dimId], ensuring the destination is mounted, ACL-checked,
-     * landed directly at the prepared landing pad (and paired return gate), and logged on any failure.
+     * Cross-dimension transfer for non-player [Entity] instances (items, mobs, animals, minecarts,
+     * arrows, boats) modeled directly after vanilla Nether Portal transfer, safe on Fabric & Forge.
      */
-    fun teleportIntoRealm(
-        player: ServerPlayer,
+    fun transferNonPlayerEntity(
+        entity: Entity,
+        targetLevel: ServerLevel,
+        destX: Double,
+        destY: Double,
+        destZ: Double,
+        destYaw: Float,
+        nowTick: Long,
+    ): Entity? {
+        if (!entity.isAlive || !entity.canChangeDimensions()) return null
+        if (entity.level() === targetLevel) {
+            entity.moveTo(destX, destY, destZ, destYaw, entity.xRot)
+            recordTeleportCooldown(entity.uuid, nowTick)
+            return entity
+        }
+        entity.unRide()
+        val created = entity.type.create(targetLevel) ?: return null
+        created.restoreFrom(entity)
+        created.moveTo(destX, destY, destZ, destYaw, entity.xRot)
+        created.deltaMovement = entity.deltaMovement
+        created.yHeadRot = destYaw
+        created.setPortalCooldown()
+        recordTeleportCooldown(created.uuid, nowTick)
+        targetLevel.addDuringTeleport(created)
+        entity.remove(Entity.RemovalReason.CHANGED_DIMENSION)
+        return created
+    }
+
+    /**
+     * Unified gate entry into [dimId] for BOTH [ServerPlayer] and any non-player [Entity].
+     * Always resolves or constructs the paired Nether-style Return Gate in [dimId] first and
+     * delivers the traveler directly onto the open front arrival pad facing outward.
+     */
+    fun teleportEntityIntoRealm(
+        entity: Entity,
         sourceLevel: Level?,
         sourcePos: BlockPos,
         dimId: ResourceLocation,
         blueprint: RealmBlueprint,
         ownerUuid: UUID?,
         builtRadius: Int,
-        returnGatePlaced: Boolean,
-        fromWalkIn: Boolean,
         onReturnGatePlaced: () -> Unit,
     ): Boolean {
-        val server = player.server ?: return false
+        val server = entity.server ?: return false
         val now = server.tickCount.toLong()
-        if (!canTeleportNow(player.uuid, now, fromWalkIn)) return false
+        val isPlayer = entity is ServerPlayer
+        if (!canTeleportNow(entity.uuid, now, isPlayer)) return false
 
         val dimService = IdeaWork.dimensionService()
-        if (!dimService.canEnter(dimId, player.uuid, player.hasPermissions(2))) {
-            player.displayClientMessage(
+        if (entity is ServerPlayer && !dimService.canEnter(dimId, entity.uuid, entity.hasPermissions(2))) {
+            entity.displayClientMessage(
                 Component.translatable("hexcasting.mishap.miehex_revolution.realm.access_denied", dimId.toString())
                     .withStyle(ChatFormatting.RED),
                 true,
@@ -368,61 +596,84 @@ object RealmPortalSupport {
             RealmPalette.fromMeta(it.primaryRgb, it.secondaryRgb, it.seedItemId).surfaceBlock
         } ?: Blocks.STONE.defaultBlockState()
         val padState = resolveLandingPadBlock(blueprint, fallbackPad)
-        val landing = RealmActionSupport.findOrPrepareLanding(targetLevel, padState)
 
-        player.teleportTo(
-            targetLevel,
-            landing.x + 0.5,
-            landing.y.toDouble(),
-            landing.z + 0.5,
-            emptySet<RelativeMovement>(),
-            player.yRot,
-            player.xRot,
+        val gateInfo = ensureRealmReturnGate(
+            server = server,
+            targetLevel = targetLevel,
+            dimId = dimId,
+            blueprint = blueprint,
+            padState = padState,
+            sourceDimId = sourceLevel?.dimension()?.location(),
+            sourcePos = sourcePos,
+            ownerUuid = ownerUuid,
+            builtRadius = builtRadius.coerceAtLeast(0),
         )
-        if (player.level().dimension() != targetKey) {
-            Miehex_revolution.LOGGER.warn("Player {} failed to complete teleport into {}", player.scoreboardName, dimId)
-            return false
+        if (gateInfo != null) {
+            onReturnGatePlaced()
         }
 
-        recordTeleportCooldown(player.uuid, now)
+        val arrivalPos = gateInfo?.let { (gPos, gFacing) -> gPos.relative(gFacing) }
+            ?: BlockPos(8, chooseArrivalPadY(targetLevel, blueprint), 8)
+        val arrivalYaw = gateInfo?.let { (_, gFacing) -> directionToYaw(gFacing) } ?: entity.yRot
+        val destX = arrivalPos.x + 0.5
+        val destY = arrivalPos.y.toDouble()
+        val destZ = arrivalPos.z + 0.5
         val primaryRgb = primaryAccentRgb(blueprint)
         val secondaryRgb = secondaryAccentRgb(blueprint)
-        targetLevel.playSound(null, landing, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.85f, 0.92f)
-        targetLevel.playSound(null, landing, SoundEvents.PORTAL_TRIGGER, SoundSource.PLAYERS, 0.42f, 1.35f)
-        MsgRealmTransitionS2C(primaryRgb, secondaryRgb, entering = true).sendToPlayer(player)
 
-        if (!returnGatePlaced) {
-            val sourceDimId = sourceLevel?.dimension()?.location()
-            if (sourceDimId != null) {
-                val placed = RealmActionSupport.placeReturnGateNearLanding(
-                    targetLevel = targetLevel,
-                    landing = landing,
-                    padState = padState,
-                    sourceDimId = sourceDimId,
-                    sourcePos = sourcePos,
-                    realmDimId = dimId,
-                    blueprint = blueprint,
-                    ownerUuid = ownerUuid,
-                    builtRadius = builtRadius.coerceAtLeast(0),
-                )
-                if (placed != null) {
-                    onReturnGatePlaced()
-                }
+        if (entity is ServerPlayer) {
+            entity.teleportTo(
+                targetLevel,
+                destX,
+                destY,
+                destZ,
+                emptySet<RelativeMovement>(),
+                arrivalYaw,
+                entity.xRot,
+            )
+            if (entity.level().dimension() != targetKey) {
+                Miehex_revolution.LOGGER.warn("Player {} failed to complete teleport into {}", entity.scoreboardName, dimId)
+                return false
             }
+            recordTeleportCooldown(entity.uuid, now)
+            targetLevel.playSound(null, arrivalPos, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.85f, 0.92f)
+            targetLevel.playSound(null, arrivalPos, SoundEvents.PORTAL_TRIGGER, SoundSource.PLAYERS, 0.42f, 1.30f)
+            MsgRealmTransitionS2C(primaryRgb, secondaryRgb, entering = true).sendToPlayer(entity)
+            IdeaRealmRuntime.applyRealmTintIfInside(entity)
+            IdeaRealmRuntime.syncRealmTimeIfInside(entity)
+            IdeaRealmRuntime.maybeTriggerFirstEntryGenesis(server, targetLevel, entity, arrivalPos)
+        } else {
+            val moved = transferNonPlayerEntity(entity, targetLevel, destX, destY, destZ, arrivalYaw, now) ?: return false
+            targetLevel.playSound(null, arrivalPos, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.65f, 1.15f)
+            // Keep entity cleanly inside destination
+            moved.fallDistance = 0f
         }
 
-        IdeaRealmRuntime.applyRealmTintIfInside(player)
-        IdeaRealmRuntime.syncRealmTimeIfInside(player)
-        IdeaRealmRuntime.maybeTriggerFirstEntryGenesis(server, targetLevel, player, landing)
         runCatching {
             IdeaWork.vfxService().play(
-                VfxCue.builder(BuiltinVfxPresets.REALM_SHIMMER, dimId, Vec3.atCenterOf(landing))
+                VfxCue.builder(BuiltinVfxPresets.REALM_SHIMMER, dimId, Vec3.atCenterOf(arrivalPos))
                     .radius(2.2f)
-                    .durationTicks(18)
+                    .durationTicks(36)
                     .colorRgb(primaryRgb)
                     .build(),
             )
         }
         return true
+    }
+
+    /** Computes a clean arrival tile directly in front of a source Keystone, falling back to safe standing nearby. */
+    fun findArrivalInFrontOfSource(level: ServerLevel, sourcePos: BlockPos): Pair<BlockPos, Float> {
+        val st = level.getBlockState(sourcePos)
+        val facing = if (st.hasProperty(RealmKeystoneBlock.FACING)) st.getValue(RealmKeystoneBlock.FACING) else Direction.SOUTH
+        val front = sourcePos.relative(facing)
+        val below = front.below()
+        val above = front.above()
+        val solidFloor = !level.getBlockState(below).getCollisionShape(level, below).isEmpty && level.getBlockState(below).fluidState.isEmpty
+        val clearFeet = level.getBlockState(front).getCollisionShape(level, front).isEmpty && level.getBlockState(front).fluidState.isEmpty
+        val clearHead = level.getBlockState(above).getCollisionShape(level, above).isEmpty && level.getBlockState(above).fluidState.isEmpty
+        if (solidFloor && clearFeet && clearHead) {
+            return front to directionToYaw(facing)
+        }
+        return RealmActionSupport.findSafeStandingNear(level, sourcePos) to directionToYaw(facing)
     }
 }

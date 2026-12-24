@@ -60,11 +60,7 @@ class NoiseMapIota(val map: NoiseMap) : Iota(Type, map) {
             val style = Style.EMPTY
                 .withColor(TextColor.fromRgb(COLOR_RGB))
                 .withHoverEvent(HoverEvent(HoverEvent.Action.SHOW_TEXT, tooltip))
-            val label = if (map.isNormalized) {
-                "≈ #${map.seed}$editMark"
-            } else {
-                "≈ [%.0f..%.0f] λ%.0f$editMark".format(map.minVal, map.maxVal, map.wavelength)
-            }
+            val label = "≈ #${map.seed}$editMark"
             return Component.literal(label)
                 .withStyle(style)
         }

@@ -524,7 +524,22 @@ object FiniteRealmExpander {
     }
 
     private fun isProtectedReturnGateSpace(level: ServerLevel, chunk: LevelChunk, pos: BlockPos): Boolean {
-        // Protect Return Gate Keystone and the 2 clear blocks directly above it
+        // Protect Return Gate Keystone and its entire Nether-Portal-style 3×4×3 arrival clearing + 3×3 foundation
+        val dimId = level.dimension().location()
+        val gatePos = IdeaRealmSavedData.get(level.server).get(dimId)?.returnGatePos
+        if (gatePos != null) {
+            val arrivalX = gatePos.x
+            val arrivalZ = gatePos.z + 1 // Return Gate always faces SOUTH onto (x, y, z+1)
+            if (pos.x in (arrivalX - 1)..(arrivalX + 1) &&
+                pos.z in (arrivalZ - 1)..(arrivalZ + 1) &&
+                pos.y in (gatePos.y - 1)..(gatePos.y + 3)
+            ) {
+                return true
+            }
+            if (pos.x == gatePos.x && pos.z == gatePos.z && pos.y in (gatePos.y - 1)..(gatePos.y + 3)) {
+                return true
+            }
+        }
         if (chunk.getBlockState(pos).block is RealmKeystoneBlock) return true
         if (pos.y > level.minBuildHeight && chunk.getBlockState(pos.below()).block is RealmKeystoneBlock) return true
         if (pos.y > level.minBuildHeight + 1 && chunk.getBlockState(pos.below(2)).block is RealmKeystoneBlock) return true
@@ -560,6 +575,20 @@ object FiniteRealmExpander {
             val featureRegion = WorldGenRegion(level, chunks3x3, ChunkStatus.FEATURES, 0)
             runCatching {
                 gen.applyBiomeDecorationUnbounded(featureRegion, realChunk, level.structureManager())
+            }
+            // Re-clear the Return Gate's 3×4×3 chamber in case a newly decorated tree grew over the gate pad
+            if (task.cx == 0 && task.cz == 0) {
+                val gatePos = IdeaRealmSavedData.get(server).get(task.dimId)?.returnGatePos
+                if (gatePos != null) {
+                    val st = level.getBlockState(gatePos)
+                    val facing = if (st.hasProperty(RealmKeystoneBlock.FACING)) {
+                        st.getValue(RealmKeystoneBlock.FACING)
+                    } else {
+                        net.minecraft.core.Direction.SOUTH
+                    }
+                    val padBlock = RealmPortalSupport.resolveLandingPadBlock(task.blueprint, Blocks.STONE.defaultBlockState())
+                    RealmPortalSupport.ensureGatePadAndClearance(level, gatePos, facing, padBlock)
+                }
             }
             Heightmap.primeHeightmaps(realChunk, ALL_HEIGHTMAPS)
         }

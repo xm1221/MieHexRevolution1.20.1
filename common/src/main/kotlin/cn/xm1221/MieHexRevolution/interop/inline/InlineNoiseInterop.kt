@@ -88,8 +88,8 @@ object NoiseMapTooltipProvider : CustomTooltipManager.CustomTooltipProvider<Nois
             Component.translatable(
                 "miehex_revolution.tooltip.noise_map.header",
                 channelLabel,
-                "%.1f".format(content.minVal),
-                "%.1f".format(content.maxVal),
+                "-1.0",
+                "1.0",
             ).withStyle(ChatFormatting.AQUA),
             Component.translatable(
                 "miehex_revolution.tooltip.noise_map.meta",
@@ -148,9 +148,9 @@ object InlineNoiseInterop {
     fun formatNoiseMapDisplay(map: NoiseMap): Component {
         val inlineData = NoiseMapInlineData(map)
         val hoverStyle = inlineData.extraStyle.withColor(TextColor.fromRgb(NoiseMapIota.COLOR_RGB))
-        val stampPart = if (map.stamps.isNotEmpty()) " +${map.stamps.size}✦" else ""
+        val editMark = if (map.stamps.isNotEmpty() || map.paintLayer != null) " ✦" else ""
         val chPart = map.channelHint?.let { " ${it.shortCode}:" } ?: ""
-        val label = "${chPart}[%.0f..%.0f] λ%.0f$stampPart".format(map.minVal, map.maxVal, map.wavelength)
+        val label = "${chPart}#${map.seed} λ%.0f$editMark".format(map.wavelength)
         return Component.empty()
             .append(inlineData.asText(true))
             .append(Component.literal(label).withStyle(hoverStyle))

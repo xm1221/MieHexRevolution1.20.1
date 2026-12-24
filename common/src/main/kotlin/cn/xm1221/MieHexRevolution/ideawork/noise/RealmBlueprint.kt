@@ -425,21 +425,6 @@ data class RealmBlueprint(
         const val MAX_DAY_CYCLE_TICKS = 240000L
         const val MAX_BIOMES = 16
 
-        /**
-         * Suggests a land-dominant sea level (~15–20% water basins / ~80–85% land) for a given
-         * height [NoiseMap] instead of letting fixed Y=63 flood finite realms.
-         */
-        fun suggestedSeaLevelFor(heightMap: NoiseMap): Int {
-            if (heightMap.isNormalized) {
-                val lowY = NoiseMap.HEIGHT_BASE_Y - NoiseMap.HEIGHT_AMPLITUDE
-                val spanY = NoiseMap.HEIGHT_AMPLITUDE * 2.0
-                return (lowY + spanY * 0.28).roundToInt().coerceIn(-63, 318)
-            }
-            val span = (heightMap.maxVal - heightMap.minVal).coerceAtLeast(0.0)
-            if (span < 2.0) return -64
-            return (heightMap.minVal + span * 0.25).roundToInt().coerceIn(-63, 318)
-        }
-
         private const val KEY_VOID = "void"
         private const val KEY_SEA = "sea"
         private const val KEY_CAVES = "caves"

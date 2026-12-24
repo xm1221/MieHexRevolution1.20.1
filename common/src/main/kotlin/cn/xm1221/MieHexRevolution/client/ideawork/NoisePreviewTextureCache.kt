@@ -141,12 +141,7 @@ object NoisePreviewTextureCache {
         val isHeight = channel == NoiseChannel.HEIGHT
         val isDry = bp.seaLevel <= -64
         val seaNorm = if (isHeight && !isDry) {
-            if (map.isNormalized) {
-                (bp.seaLevel - NoiseMap.HEIGHT_BASE_Y) / NoiseMap.HEIGHT_AMPLITUDE
-            } else {
-                val span = (map.maxVal - map.minVal).coerceAtLeast(1e-6)
-                ((bp.seaLevel - map.minVal) / span) * 2.0 - 1.0
-            }
+            (bp.seaLevel - NoiseMap.HEIGHT_BASE_Y) / NoiseMap.HEIGHT_AMPLITUDE
         } else {
             Double.NaN
         }

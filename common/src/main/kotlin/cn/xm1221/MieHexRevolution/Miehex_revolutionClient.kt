@@ -36,7 +36,10 @@ object Miehex_revolutionClient {
         ClientGuiEvent.RENDER_HUD.register { gui, partialTick ->
             RealmCinematicDirector.renderHudOverlay(gui, partialTick)
         }
-        ClientTickEvent.CLIENT_LEVEL_PRE.register { level -> ClientRealmTimeStore.onClientLevelTick(level) }
+        ClientTickEvent.CLIENT_LEVEL_PRE.register { level ->
+            ClientRealmTimeStore.onClientLevelTick(level)
+            RealmCinematicDirector.onClientLevelTick(level)
+        }
         ClientPlayerEvent.CLIENT_PLAYER_QUIT.register { _ ->
             GenesisWorldVfxRenderer.clear()
             ClientRealmTimeStore.clear()

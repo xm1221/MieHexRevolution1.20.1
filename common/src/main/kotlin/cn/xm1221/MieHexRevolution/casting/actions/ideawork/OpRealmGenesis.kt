@@ -48,6 +48,11 @@ class OpRealmGenesis : SpellAction {
             throw MishapRealmOperation(MishapRealmOperation.Reason.KEYSTONE_NOT_READY, detail)
         }
 
+        if (!be.isCreated && !isAlreadyOpen) {
+            val ownerUuid = be.ownerUuid ?: env.castingEntity?.uuid ?: Util.NIL_UUID
+            RealmActionSupport.checkQuota(env.world.server, ownerUuid, ephemeral = false)
+        }
+
         val palette = RealmPalette.fromPigmentOnly(env)
         val cost = AbstractDraw.dustToMedia(if (isAlreadyOpen) 0.5 else 25.0)
         val center = Vec3.atCenterOf(pos).add(0.0, 1.5, 0.0)

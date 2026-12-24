@@ -40,8 +40,8 @@ class OpRealmDestroy : SpellAction {
                     val server = env.world.server
                     val color = IdeaRealmSavedData.get(server).get(dimId)?.primaryRgb ?: realm.data.colorRgb
                     val timeline = GenesisTimeline.builder(dimId, BlockPos(0, 64, 0), server.overworld().seed)
-                        .addVfxAt(0, BuiltinVfxPresets.DIMENSIONAL_COLLAPSE, 12.0f, 25, colorRgb = color)
-                        .addCallbackAt(20) { srv ->
+                        .addVfxAt(0, BuiltinVfxPresets.DIMENSIONAL_COLLAPSE, 12.0f, 55, colorRgb = color)
+                        .addCallbackAt(45) { srv ->
                             IdeaWork.dimensionService().destroy(dimId, EvacuationPolicy.EVACUATE_TO_OVERWORLD)
                             IdeaRealmSavedData.get(srv).remove(dimId)
                             cn.xm1221.MieHexRevolution.ideawork.IdeaRealmRuntime.clearRealmClock(dimId)

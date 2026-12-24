@@ -40,22 +40,22 @@ import java.nio.file.Path
 class IdeaRealmUnitTest {
 
     @Test
-    fun `noise map fbm evaluates deterministically within min max bounds and round-trips NBT`() {
-        val map = NoiseMap.create(12345L, 40.0, 140.0)
+    fun `noise map fbm evaluates deterministically within normalized bounds and round-trips NBT`() {
+        val map = NoiseMap.create(12345L)
             .withWavelength(160.0)
-            .withStamp(32.0, -48.0, 24.0, 110.0, isAdd = false)
-            .withStamp(-10.0, 10.0, 16.0, 15.0, isAdd = true)
+            .withStamp(32.0, -48.0, 24.0, 0.85, isAdd = false)
+            .withStamp(-10.0, 10.0, 16.0, 0.25, isAdd = true)
 
         val v1 = map.sample(12.5, -34.25)
         val v2 = map.sample(12.5, -34.25)
         assertEquals(v1, v2, 1e-9)
 
-        // Base map without stamps must stay strictly inside [minVal, maxVal]
-        val baseOnly = NoiseMap.create(98765L, 40.0, 140.0)
+        // Base map without stamps must stay strictly inside [-1, 1]
+        val baseOnly = NoiseMap.create(98765L)
         for (x in -200..200 step 40) {
             for (z in -200..200 step 40) {
                 val sample = baseOnly.sample(x.toDouble(), z.toDouble())
-                assertTrue(sample in 40.0..140.0, "Sample $sample out of [40, 140]")
+                assertTrue(sample in -1.0..1.0, "Sample $sample out of [-1, 1]")
             }
         }
 
@@ -68,28 +68,35 @@ class IdeaRealmUnitTest {
 
     @Test
     fun `noise stamp smoothstep transitions cleanly, leaves outside AABB unchanged, and ADD exceeds base range`() {
-        val base = NoiseMap.create(42L, 64.0, 80.0)
+        val base = NoiseMap.create(42L)
         val atCenterBase = base.sample(100.0, -50.0)
         val outsideBase = base.sample(160.0, -50.0)
 
         // SET stamp forces exact target value at center (t = 1 -> w = 1) and leaves outside radius untouched
-        val setStamped = base.withStamp(100.0, -50.0, 20.0, 120.0, isAdd = false)
-        assertEquals(120.0, setStamped.sample(100.0, -50.0), 1e-6)
+        val setStamped = base.withStamp(100.0, -50.0, 20.0, 1.5, isAdd = false)
+        assertEquals(1.5, setStamped.sample(100.0, -50.0), 1e-6)
         assertEquals(outsideBase, setStamped.sample(160.0, -50.0), 1e-9)
         val midVal = setStamped.sample(110.0, -50.0) // half radius -> smoothstep(0.5) = 0.5
-        assertEquals(base.sample(110.0, -50.0) + (120.0 - base.sample(110.0, -50.0)) * 0.5, midVal, 1e-6)
+        assertEquals(base.sample(110.0, -50.0) + (1.5 - base.sample(110.0, -50.0)) * 0.5, midVal, 1e-6)
 
-        // ADD stamp may exceed [minVal, maxVal], clamped only by physical channel limits
-        val addStamped = base.withStamp(100.0, -50.0, 20.0, 200.0, isAdd = true)
-        assertEquals(atCenterBase + 200.0, addStamped.sampleForChannel(100.0, -50.0, NoiseChannel.HEIGHT), 1e-6)
-        // Very large ADD gets physically clamped at 319.0
-        val capped = base.withStamp(100.0, -50.0, 20.0, 400.0, isAdd = true)
-        assertEquals(319.0, capped.sampleForChannel(100.0, -50.0, NoiseChannel.HEIGHT), 1e-6)
+        // ADD stamp lifts height beyond base range, physically clamped to [-64, 319]
+        val addStamped = base.withStamp(100.0, -50.0, 20.0, 2.0, isAdd = true)
+        assertEquals(
+            NoiseMap.HEIGHT_BASE_Y + (atCenterBase + 2.0) * NoiseMap.HEIGHT_AMPLITUDE,
+            addStamped.sampleForChannel(100.0, -50.0, NoiseChannel.HEIGHT),
+            1e-5,
+        )
+        val capped = base.withStamp(100.0, -50.0, 20.0, 20.0, isAdd = true)
+        assertEquals(
+            NoiseMap.HEIGHT_BASE_Y + 4.5 * NoiseMap.HEIGHT_AMPLITUDE,
+            capped.sampleForChannel(100.0, -50.0, NoiseChannel.HEIGHT),
+            1e-5,
+        )
     }
 
     @Test
     fun `noise map enforces 32 stamp limit and auto-tunes wavelength per slot only if not custom scaled`() {
-        var m = NoiseMap.create(7L, -1.0, 1.0)
+        var m = NoiseMap.create(7L)
         repeat(NoiseMap.MAX_STAMPS) { idx ->
             m = m.withStamp(idx * 10.0, 0.0, 8.0, 0.5, isAdd = true)
         }
@@ -98,11 +105,11 @@ class IdeaRealmUnitTest {
             m.withStamp(0.0, 0.0, 8.0, 0.5, isAdd = true)
         }
 
-        val unscaled = NoiseMap.create(1L, -1.0, 1.0).boundToChannel(NoiseChannel.CONTINENTS)
+        val unscaled = NoiseMap.create(1L).boundToChannel(NoiseChannel.CONTINENTS)
         assertEquals(NoiseChannel.CONTINENTS.defaultWavelength, unscaled.wavelength, 1e-9)
         assertEquals(NoiseChannel.CONTINENTS.defaultOctaves, unscaled.octaves)
 
-        val customScaled = NoiseMap.create(1L, -1.0, 1.0).withWavelength(77.0).boundToChannel(NoiseChannel.TEMPERATURE)
+        val customScaled = NoiseMap.create(1L).withWavelength(77.0).boundToChannel(NoiseChannel.TEMPERATURE)
         assertEquals(77.0, customScaled.wavelength, 1e-9)
         assertEquals(NoiseChannel.TEMPERATURE, customScaled.channelHint)
     }
@@ -114,8 +121,8 @@ class IdeaRealmUnitTest {
         assertEquals(0.0 to 0.0, empty.previewCenter())
         assertNull(empty.skyPreset)
 
-        val hMap = NoiseMap.create(11L, 50.0, 130.0).withStamp(40.0, -24.0, 16.0, 95.0, isAdd = false)
-        val tMap = NoiseMap.create(22L, -1.0, 1.0)
+        val hMap = NoiseMap.create(11L).withStamp(40.0, -24.0, 16.0, 0.75, isAdd = false)
+        val tMap = NoiseMap.create(22L)
         val bp = empty
             .withChannel(NoiseChannel.HEIGHT, hMap)
             .withChannel(NoiseChannel.TEMPERATURE, tMap)
@@ -141,16 +148,15 @@ class IdeaRealmUnitTest {
     }
 
     @Test
-    fun `noise map preview pixels produce high color contrast across arbitrary value ranges`() {
-        val ranges = listOf(
-            NoiseMap.create(42L, 40.0, 140.0),
-            NoiseMap.create(42L, 0.0, 50.0),
-            NoiseMap.create(42L, 150.0, 250.0),
-            NoiseMap.create(7L, -1.0, 1.0),
-            NoiseMap.create(7L, -1.0, 1.0).boundToChannel(NoiseChannel.TEMPERATURE),
-            NoiseMap.create(7L, -1.0, 1.0).boundToChannel(NoiseChannel.HUMIDITY),
+    fun `noise map preview pixels produce high color contrast across channels`() {
+        val maps = listOf(
+            NoiseMap.create(42L),
+            NoiseMap.create(42L).boundToChannel(NoiseChannel.HEIGHT),
+            NoiseMap.create(7L).boundToChannel(NoiseChannel.TEMPERATURE),
+            NoiseMap.create(7L).boundToChannel(NoiseChannel.HUMIDITY),
+            NoiseMap.create(7L).boundToChannel(NoiseChannel.CONTINENTS),
         )
-        for (map in ranges) {
+        for (map in maps) {
             val pixels = NoisePreviewTextureCache.renderNoiseMapPixels(map, 48)
             assertEquals(48 * 48, pixels.size)
             val distinctPlotColors = HashSet<Int>()
@@ -161,7 +167,7 @@ class IdeaRealmUnitTest {
             }
             assertTrue(
                 distinctPlotColors.size >= 16,
-                "Expected rich heatmap contrast (>= 16 distinct colors) for [${map.minVal}, ${map.maxVal}], got ${distinctPlotColors.size}",
+                "Expected rich heatmap contrast (>= 16 distinct colors) for ${map.channelHint}, got ${distinctPlotColors.size}",
             )
         }
     }
@@ -318,7 +324,7 @@ class IdeaRealmUnitTest {
         assertEquals(ResourceLocation("minecraft", "badlands"), upgraded.baseBiomeId)
 
         val singleBp = RealmBlueprint()
-            .withChannel(NoiseChannel.HEIGHT, NoiseMap.create(1L, 48.0, 128.0))
+            .withChannel(NoiseChannel.HEIGHT, NoiseMap.create(1L))
             .withSingleBiome(custom)
         assertTrue(singleBp.isSingleBiome)
         assertEquals(singleBp, RealmBlueprint.fromTag(singleBp.toTag()))
@@ -328,7 +334,7 @@ class IdeaRealmUnitTest {
             topBlockId = ResourceLocation("minecraft", "snow_block"),
         )
         val multiBp = singleBp
-            .withChannel(NoiseChannel.TEMPERATURE, NoiseMap.create(99L, -1.0, 1.0))
+            .withChannel(NoiseChannel.TEMPERATURE, NoiseMap.create(99L))
             .withClimateBiome(customTwo, 0.2, 0.7, 0.5)
             .withClimateBiome(existing, 0.9, -0.8, 0.3)
         assertFalse(multiBp.isSingleBiome)
@@ -471,15 +477,15 @@ class IdeaRealmUnitTest {
             existingBiomeId = ResourceLocation("minecraft", "plains"),
         )
         val baseBp = RealmBlueprint()
-            .withChannel(NoiseChannel.HEIGHT, NoiseMap.create(1L, 48.0, 96.0))
+            .withChannel(NoiseChannel.HEIGHT, NoiseMap.create(1L))
             .withClimateBiome(plainsSpirit, 0.0, 0.0, 0.0)
             .withClimateBiome(diamondSpirit, 0.8, 0.2, 0.5)
 
-        // Explicit constant (0, 0, 0) climate channels: chunk (0, 0) only hits Plains -> Diamond is not charged
+        // Force constant (0, 0, 0) via wide SET stamps so chunk (0, 0) only hits Plains -> Diamond is not charged
         val constantZeroClimateBp = baseBp
-            .withChannel(NoiseChannel.TEMPERATURE, NoiseMap.create(10L, 0.0, 0.0))
-            .withChannel(NoiseChannel.HUMIDITY, NoiseMap.create(11L, 0.0, 0.0))
-            .withChannel(NoiseChannel.CONTINENTS, NoiseMap.create(12L, 0.0, 0.0))
+            .withChannel(NoiseChannel.TEMPERATURE, NoiseMap.create(10L).withStamp(0.0, 0.0, 512.0, 0.0, isAdd = false))
+            .withChannel(NoiseChannel.HUMIDITY, NoiseMap.create(11L).withStamp(0.0, 0.0, 512.0, 0.0, isAdd = false))
+            .withChannel(NoiseChannel.CONTINENTS, NoiseMap.create(12L).withStamp(0.0, 0.0, 512.0, 0.0, isAdd = false))
         val plainsOnlyReq = RealmKeystoneCost.compute(
             blueprint = constantZeroClimateBp,
             builtRadius = -1,
@@ -508,10 +514,12 @@ class IdeaRealmUnitTest {
         val partialHitBp = baseBp
             .withChannel(
                 NoiseChannel.TEMPERATURE,
-                NoiseMap.create(1L, 0.0, 0.0).withStamp(4.0, 4.0, 6.0, 0.9, isAdd = false),
+                NoiseMap.create(1L)
+                    .withStamp(0.0, 0.0, 512.0, 0.0, isAdd = false)
+                    .withStamp(4.0, 4.0, 6.0, 0.9, isAdd = false),
             )
-            .withChannel(NoiseChannel.HUMIDITY, NoiseMap.create(2L, 0.2, 0.2))
-            .withChannel(NoiseChannel.CONTINENTS, NoiseMap.create(3L, 0.5, 0.5))
+            .withChannel(NoiseChannel.HUMIDITY, NoiseMap.create(2L).withStamp(0.0, 0.0, 512.0, 0.2, isAdd = false))
+            .withChannel(NoiseChannel.CONTINENTS, NoiseMap.create(3L).withStamp(0.0, 0.0, 512.0, 0.5, isAdd = false))
         val singleChunkReq = RealmKeystoneCost.compute(
             blueprint = partialHitBp,
             builtRadius = -1,
@@ -534,10 +542,12 @@ class IdeaRealmUnitTest {
         val innerHotOnlyBp = baseBp
             .withChannel(
                 NoiseChannel.TEMPERATURE,
-                NoiseMap.create(1L, 0.0, 0.0).withStamp(8.0, 8.0, 8.0, 0.9, isAdd = false),
+                NoiseMap.create(1L)
+                    .withStamp(0.0, 0.0, 512.0, 0.0, isAdd = false)
+                    .withStamp(8.0, 8.0, 8.0, 0.9, isAdd = false),
             )
-            .withChannel(NoiseChannel.HUMIDITY, NoiseMap.create(2L, 0.2, 0.2))
-            .withChannel(NoiseChannel.CONTINENTS, NoiseMap.create(3L, 0.5, 0.5))
+            .withChannel(NoiseChannel.HUMIDITY, NoiseMap.create(2L).withStamp(0.0, 0.0, 512.0, 0.2, isAdd = false))
+            .withChannel(NoiseChannel.CONTINENTS, NoiseMap.create(3L).withStamp(0.0, 0.0, 512.0, 0.5, isAdd = false))
         val expandRingReq = RealmKeystoneCost.compute(
             blueprint = innerHotOnlyBp,
             builtRadius = 0,
@@ -638,7 +648,7 @@ class IdeaRealmUnitTest {
     @Test
     fun `issue 9 fixes cover unbound multi-biome climate, resilient blueprint nbt, biome fallback names, and lang keys`() {
         val bp = RealmBlueprint()
-            .withChannel(NoiseChannel.HEIGHT, NoiseMap.create(42L, 48.0, 110.0).withWavelength(96.0))
+            .withChannel(NoiseChannel.HEIGHT, NoiseMap.create(42L).withWavelength(96.0))
             .withAutoAddedBiome(BiomeSpiritSpec(mode = BiomeSpiritMode.EXISTING, existingBiomeId = ResourceLocation("minecraft", "plains")))
             .withAutoAddedBiome(BiomeSpiritSpec(mode = BiomeSpiritMode.EXISTING, existingBiomeId = ResourceLocation("minecraft", "desert")))
             .withAutoAddedBiome(BiomeSpiritSpec(mode = BiomeSpiritMode.EXISTING, existingBiomeId = ResourceLocation("minecraft", "cherry_grove")))
@@ -706,7 +716,7 @@ class IdeaRealmUnitTest {
     @Test
     fun `blueprint custom sky rgb round-trips nbt and sanctum multiblock geometry is symmetric`() {
         val bp = RealmBlueprint()
-            .withChannel(NoiseChannel.HEIGHT, NoiseMap.create(9L, 50.0, 100.0))
+            .withChannel(NoiseChannel.HEIGHT, NoiseMap.create(9L))
             .withCustomSkyRgb(0x3A88FF)
         assertNotEquals(bp.cacheKey(), bp.withCustomSkyRgb(0xFF55AA).cacheKey())
         assertNotEquals(bp.cacheKey(), bp.withCustomSkyRgb(null).cacheKey())
@@ -765,7 +775,7 @@ class IdeaRealmUnitTest {
 
         // Issue #10 P0: Multi-biome blueprint with null climateAnchor on index 0 still samples multiple biomes!
         val legacyNullAnchorBp = RealmBlueprint(
-            channels = mapOf(NoiseChannel.HEIGHT to NoiseMap.create(42L, 48.0, 110.0)),
+            channels = mapOf(NoiseChannel.HEIGHT to NoiseMap.create(42L)),
             biomes = listOf(
                 cn.xm1221.MieHexRevolution.ideawork.noise.SealedBiomeEntry(
                     BiomeSpiritSpec(mode = BiomeSpiritMode.EXISTING, existingBiomeId = ResourceLocation("minecraft", "ocean")),
@@ -904,7 +914,7 @@ class IdeaRealmUnitTest {
             BiomeSpiritSpec(mode = BiomeSpiritMode.EXISTING, existingBiomeId = ResourceLocation("minecraft", "badlands")),
             BiomeSpiritSpec(mode = BiomeSpiritMode.EXISTING, existingBiomeId = ResourceLocation("minecraft", "snowy_slopes")),
         )
-        var baseBp = RealmBlueprint().withChannel(NoiseChannel.HEIGHT, NoiseMap.create(1024L, 50.0, 110.0))
+        var baseBp = RealmBlueprint().withChannel(NoiseChannel.HEIGHT, NoiseMap.create(1024L))
         for (s in spirits) {
             baseBp = baseBp.withAutoAddedBiome(s)
         }
@@ -965,51 +975,40 @@ class IdeaRealmUnitTest {
             "Expected COMPACT transitions ($compactTransitions) > LARGE transitions ($largeTransitions)",
         )
 
-        // Bound unsigned/arbitrary climate NoiseMaps ([0, 1] or [0, 100]) even with the SAME seed
-        // must auto-normalize and channel-salt instead of collapsing to 100% single biome.
-        for ((lo, hi) in listOf(0.0 to 1.0, 0.0 to 100.0, 40.0 to 120.0)) {
-            val shared = NoiseMap.create(777L, lo, hi)
-            val boundBp = baseBp
-                .withChannel(NoiseChannel.TEMPERATURE, shared)
-                .withChannel(NoiseChannel.HUMIDITY, shared)
-                .withChannel(NoiseChannel.CONTINENTS, shared)
-            val boundBreakdown = NoisePreviewTextureCache.computeBiomeBreakdown(boundBp, builtRadius = -1, targetRadius = 2)
-            assertTrue(
-                boundBreakdown.count { it.second > 0f } >= 3,
-                "Expected >= 3 biomes when binding shared [$lo, $hi] climate map, got $boundBreakdown",
-            )
-            assertTrue(
-                boundBreakdown.first().second < 70f,
-                "Bound [$lo, $hi] climate map should not collapse to a single biome: $boundBreakdown",
-            )
-        }
+        // Reusing the same NoiseMap across all 3 climate slots still channel-salts & preserves multi-biome diversity
+        val shared = NoiseMap.create(777L)
+        val boundBp = baseBp
+            .withChannel(NoiseChannel.TEMPERATURE, shared)
+            .withChannel(NoiseChannel.HUMIDITY, shared)
+            .withChannel(NoiseChannel.CONTINENTS, shared)
+        val boundBreakdown = NoisePreviewTextureCache.computeBiomeBreakdown(boundBp, builtRadius = -1, targetRadius = 2)
+        assertTrue(
+            boundBreakdown.count { it.second > 0f } >= 3,
+            "Expected >= 3 biomes when binding shared climate map, got $boundBreakdown",
+        )
+        assertTrue(
+            boundBreakdown.first().second < 70f,
+            "Bound climate map should not collapse to a single biome: $boundBreakdown",
+        )
 
-        // Auto-suggested sea level keeps land clearly dominant (<= 30% water) across arbitrary height ranges
-        val h0to100 = NoiseMap.create(42L, 0.0, 100.0).boundToChannel(NoiseChannel.HEIGHT)
-        val suggestedSea = RealmBlueprint.suggestedSeaLevelFor(h0to100)
-        assertEquals(25, suggestedSea)
+        // Default sea level is vanilla Overworld Y=63, and normalized [-1, 1] height maps cleanly around it (land-dominant)
+        assertEquals(63, RealmBlueprint.DEFAULT_SEA_LEVEL)
+        val normHeight = NoiseMap.create(12345L).boundToChannel(NoiseChannel.HEIGHT)
         var underwater = 0
         var totalSamples = 0
-        for (x in -32..48 step 4) {
-            for (z in -32..48 step 4) {
-                if (h0to100.sampleForChannel(x.toDouble(), z.toDouble(), NoiseChannel.HEIGHT) < suggestedSea) {
-                    underwater++
-                }
+        for (x in -64..64 step 4) {
+            for (z in -64..64 step 4) {
+                val y = normHeight.sampleForChannel(x.toDouble(), z.toDouble(), NoiseChannel.HEIGHT)
+                assertTrue(y in 40.0..112.0, "Normalized height must sit in Overworld band [40, 112], got $y")
+                if (y < RealmBlueprint.DEFAULT_SEA_LEVEL) underwater++
                 totalSamples++
             }
         }
         val oceanRatio = underwater.toDouble() / totalSamples.toDouble()
-        assertTrue(oceanRatio in 0.02..0.30, "Expected land-dominant ocean ratio in [2%, 30%], got ${oceanRatio * 100}%")
-
-        // Canonical 1-arg [-1, 1] NoiseMap maps cleanly to Overworld elevation (36..108) with land-dominant sea level
-        val normHeight = NoiseMap.create(12345L).boundToChannel(NoiseChannel.HEIGHT)
-        assertTrue(normHeight.isNormalized)
-        val normSea = RealmBlueprint.suggestedSeaLevelFor(normHeight)
-        assertTrue(normSea in 50..62, "Expected normalized height suggested sea level in [50, 62], got $normSea")
+        assertTrue(oceanRatio in 0.05..0.42, "Expected balanced land-dominant ocean ratio at Y=63, got ${oceanRatio * 100}%")
         val centerY = normHeight.sampleForChannel(0.0, 0.0, NoiseChannel.HEIGHT)
-        assertTrue(centerY in 30.0..115.0, "Expected normalized height sample in Overworld Y band, got $centerY")
 
-        // NoisePaintLayer round-trips NBT, applies O(1) bilinear deltas, and renders on the canvas
+        // NoisePaintLayer round-trips NBT, applies O(1) bilinear deltas, keeps border pixels live, and lifts past Y=180
         val g = cn.xm1221.MieHexRevolution.ideawork.noise.NoisePaintLayer.DEFAULT_GRID_SIZE
         val bytes = ByteArray(g * g)
         for (gz in 12..19) {
@@ -1023,13 +1022,19 @@ class IdeaRealmUnitTest {
         assertEquals(painted, decoded)
         val liftedY = decoded.sampleForChannel(8.0, 8.0, NoiseChannel.HEIGHT)
         assertTrue(liftedY > centerY + 25.0, "Expected positive paint delta to lift height ($liftedY vs $centerY)")
-        // Corner/border cells inside [minBlock, minBlock + spanBlocks] must retain full paint delta (no dead edges)
         val edgeBytes = ByteArray(g * g) { 100.toByte() }
         val edgeLayer = cn.xm1221.MieHexRevolution.ideawork.noise.NoisePaintLayer(g, 0, 16, edgeBytes)
-        assertTrue(edgeLayer.sampleDelta(0.0, 0.0) > 1.4, "Corner (0,0) inside painted realm must keep full delta")
-        assertTrue(edgeLayer.sampleDelta(16.0, 16.0) > 1.4, "Far corner (16,16) inside painted realm must keep full delta")
-        assertTrue(edgeLayer.sampleDelta(-2.0, 8.0) in 0.4..1.3, "2-block outer feather should smoothly taper")
+        assertTrue(edgeLayer.sampleDelta(0.0, 0.0) > 2.5, "Corner (0,0) inside painted realm must keep full delta")
+        assertTrue(edgeLayer.sampleDelta(16.0, 16.0) > 2.5, "Far corner (16,16) inside painted realm must keep full delta")
+        assertTrue(edgeLayer.sampleDelta(-2.0, 8.0) in 0.8..2.2, "2-block outer feather should smoothly taper")
         assertEquals(0.0, edgeLayer.sampleDelta(-5.0, 8.0), 1e-9, "Beyond feather margin should return 0.0")
+
+        val maxLiftBytes = ByteArray(g * g) { 127.toByte() }
+        val maxPainted = normHeight.withPaintLayer(
+            cn.xm1221.MieHexRevolution.ideawork.noise.NoisePaintLayer(g, 0, 16, maxLiftBytes),
+        )
+        val liftedPeakY = maxPainted.sampleForChannel(8.0, 8.0, NoiseChannel.HEIGHT)
+        assertTrue(liftedPeakY > 170.0, "Max brush lift must raise terrain well above Y=170 (got $liftedPeakY)")
         val canvasPixels = NoisePreviewTextureCache.renderNoiseCanvasPixels(
             baseBp.withChannel(NoiseChannel.HEIGHT, decoded),
             NoiseChannel.HEIGHT,
@@ -1061,5 +1066,46 @@ class IdeaRealmUnitTest {
         assertEquals(0L, RealmBlueprint.fromTag(frozenBp.toTag())!!.dayCycleTicks)
         assertFalse(frozenBp.hasActiveDayCycle())
         assertEquals(cn.xm1221.MieHexRevolution.ideawork.RealmPalette.DIM_TYPE_DAY, frozenBp.effectiveDimensionTypeId())
+    }
+
+    @Test
+    fun `height evaluation is smooth per block within a 4x4 quart and server realm limit defaults to 8`() {
+        // Painted & stamped mountain must vary smoothly across all 4 blocks of a single 4x4 quart
+        val g = cn.xm1221.MieHexRevolution.ideawork.noise.NoisePaintLayer.DEFAULT_GRID_SIZE
+        val paintBytes = ByteArray(g * g)
+        for (gz in 14..18) {
+            for (gx in 14..18) {
+                paintBytes[gz * g + gx] = 110.toByte()
+            }
+        }
+        val steepMap = NoiseMap.create(31415L)
+            .withStamp(8.0, 8.0, 10.0, 2.5, isAdd = true)
+            .withPaintLayer(cn.xm1221.MieHexRevolution.ideawork.noise.NoisePaintLayer(g, -32, 64, paintBytes))
+
+        val quartHeights = (4..7).map { x ->
+            steepMap.sampleForChannel(x.toDouble(), 8.0, NoiseChannel.HEIGHT)
+        }
+        assertEquals(4, quartHeights.distinct().size, "Expected 4 distinct per-block heights inside one 4x4 quart: $quartHeights")
+        assertTrue(
+            quartHeights[3] > quartHeights[2] && quartHeights[2] > quartHeights[1] && quartHeights[1] > quartHeights[0],
+            "Expected monotonically rising smooth slope toward peak at (8, 8): $quartHeights",
+        )
+
+        // Verify NoiseMapDensityFunctions routes HEIGHT to BlockColumnCache2DDensityFunction (not 4x4 flatCache)
+        val densitySrc = Files.readString(
+            Path.of("src", "main", "kotlin", "cn", "xm1221", "MieHexRevolution", "ideawork", "noise", "NoiseMapDensityFunctions.kt"),
+        )
+        assertTrue(densitySrc.contains("class BlockColumnCache2DDensityFunction"))
+        assertTrue(densitySrc.contains("fun height2D("))
+        val stemSrc = Files.readString(
+            Path.of("src", "main", "kotlin", "cn", "xm1221", "MieHexRevolution", "ideawork", "noise", "IdeaStemBuilder.kt"),
+        )
+        assertTrue(stemSrc.contains("NoiseMapDensityFunctions.height2D(heightMap)"))
+
+        // Server-configurable per-player Idea Realm limit defaults to 8
+        val serverCfg = cn.xm1221.MieHexRevolution.config.Miehex_revolutionServerConfig.ServerConfig()
+        assertEquals(8, serverCfg.maxPersistentRealmsPerPlayer)
+        serverCfg.validatePostLoad()
+        assertEquals(8, serverCfg.maxPersistentRealmsPerPlayer)
     }
 }

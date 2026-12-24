@@ -60,7 +60,7 @@ object Miehex_revolutionServerConfig {
             private set
 
         @Tooltip
-        var maxPersistentRealmsPerPlayer: Int = 2
+        var maxPersistentRealmsPerPlayer: Int = 8
             private set
 
         @Tooltip
@@ -106,6 +106,20 @@ object Miehex_revolutionServerConfig {
         @Tooltip
         var keystoneIncubationTicksPerChunk: Int = 20
             private set
+
+        override fun validatePostLoad() {
+            maxPersistentRealmsPerPlayer = maxPersistentRealmsPerPlayer.coerceAtLeast(1)
+            maxEphemeralRealmsPerPlayer = maxEphemeralRealmsPerPlayer.coerceAtLeast(1)
+            defaultEphemeralLifetimeTicks = defaultEphemeralLifetimeTicks.coerceAtLeast(100)
+            maxFiniteGenesisRadius = maxFiniteGenesisRadius.coerceIn(8, 64)
+            maxKeystoneChunkRadius = maxKeystoneChunkRadius.coerceIn(0, 8)
+            keystoneTopBlocksPerChunk = keystoneTopBlocksPerChunk.coerceAtLeast(1)
+            keystoneUnderBlocksPerChunk = keystoneUnderBlocksPerChunk.coerceAtLeast(1)
+            keystoneBaseStonePerChunk = keystoneBaseStonePerChunk.coerceAtLeast(1)
+            keystoneMediaDustPerChunk = keystoneMediaDustPerChunk.coerceAtLeast(1)
+            keystoneBaseIncubationTicks = keystoneBaseIncubationTicks.coerceIn(20, 1200)
+            keystoneIncubationTicksPerChunk = keystoneIncubationTicksPerChunk.coerceIn(0, 200)
+        }
 
         fun encode(buf: FriendlyByteBuf) {
             buf.writeInt(dummyServerConfigOption)

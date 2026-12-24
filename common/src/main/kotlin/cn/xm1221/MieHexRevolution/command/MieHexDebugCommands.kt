@@ -511,7 +511,7 @@ object MieHexDebugCommands {
             if (be.blueprint.heightMap == null) {
                 be.bindNoiseChannel(
                     NoiseChannel.HEIGHT.slot,
-                    NoiseMap.create(level.seed xor pos.asLong(), 54.0, 88.0).withWavelength(96.0),
+                    NoiseMap.create(level.seed xor pos.asLong()).withWavelength(96.0),
                 )
             }
             if (radius > 0) {

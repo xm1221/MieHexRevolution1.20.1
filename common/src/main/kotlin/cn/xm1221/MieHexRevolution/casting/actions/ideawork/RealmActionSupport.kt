@@ -11,9 +11,11 @@ import cn.xm1221.MieHexRevolution.block.keystone.KeystonePhase
 import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlock
 import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlockEntity
 import cn.xm1221.MieHexRevolution.config.Miehex_revolutionServerConfig
+import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmRuntime
 import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmSavedData
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
 import cn.xm1221.MieHexRevolution.registry.Miehex_revolutionBlocks
+import cn.xm1221.ideawork.IdeaWork
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.resources.ResourceLocation
@@ -52,6 +54,16 @@ internal object RealmActionSupport {
     fun checkQuota(server: MinecraftServer, ownerUuid: UUID, ephemeral: Boolean) {
         val cfg = Miehex_revolutionServerConfig.config
         val saved = IdeaRealmSavedData.get(server)
+        // Prune orphaned metadata whose dimension was already destroyed so dead realms never block quota
+        if (IdeaWork.isInitialized()) {
+            val dimService = IdeaWork.dimensionService()
+            for (meta in saved.all()) {
+                if (dimService.find(meta.dimId) == null) {
+                    saved.remove(meta.dimId)
+                    IdeaRealmRuntime.clearRealmClock(meta.dimId)
+                }
+            }
+        }
         val count = saved.countByOwner(ownerUuid, ephemeral)
         val limit = if (ephemeral) cfg.maxEphemeralRealmsPerPlayer else cfg.maxPersistentRealmsPerPlayer
         if (count >= limit.coerceAtLeast(1)) {

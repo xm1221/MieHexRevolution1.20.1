@@ -117,9 +117,9 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
         val yBase = -0.18f
         val riseScale = (0.36f + progress * 0.64f).coerceIn(0.36f, 1.0f)
 
-        // Beat 1 (0.00 -> 0.26): Hologram accelerates spin, lifts into rift focal center, and folds flat into a vertical plane
-        val showHologram = !isOpen && (!isOpening || openProgress < 0.26f)
-        val foldU = if (isOpening) (openProgress / 0.26f).coerceIn(0f, 1f) else 0f
+        // Beat 1 (0.00 -> 0.30, ~2.1s): Hologram accelerates spin, lifts into rift focal center, and folds flat into a vertical plane
+        val showHologram = !isOpen && (!isOpening || openProgress < 0.30f)
+        val foldU = if (isOpening) (openProgress / 0.30f).coerceIn(0f, 1f) else 0f
         val foldEase = foldU * foldU * foldU
         val holoCollapseXZ = if (isOpening) (1f - foldEase * 0.96f).coerceIn(0.03f, 1f) else 1f
         val holoCollapseY = if (isOpening) (1f + sin(foldU * PI).toFloat() * 0.36f - foldEase * 0.55f).coerceIn(0.35f, 1.4f) else 1f
@@ -131,8 +131,8 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
             null
         }
 
-        // Trigger one crisp damped camera micro-tremor right at Beat 2 spatial fracture (t = 0.30)
-        if (isOpening && openProgress >= 0.30f && openProgress < 0.48f) {
+        // Trigger one crisp damped camera micro-tremor right at Beat 2B spatial fracture (t = 0.38)
+        if (isOpening && openProgress >= 0.38f && openProgress < 0.56f) {
             val tremorKey = be.blockPos.asLong() xor (be.openingStartGameTime * 31L)
             RealmCinematicDirector.triggerOpeningFractureTremorOnce(
                 tremorKey,
@@ -164,15 +164,15 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
         val riftPulse = (1.0 + sin(timeSec * 1.5) * 0.012).toFloat()
 
         // Compute rift opening envelope (width & height scale during Beat 3 & Beat 4)
-        val showRiftGeometry = isOpen || (isOpening && openProgress >= 0.44f)
+        val showRiftGeometry = isOpen || (isOpening && openProgress >= 0.56f)
         val (riftScaleX, riftScaleY, riftAlpha) = if (isOpen) {
             Triple(riftScale, riftScale, 1.0f)
-        } else if (isOpening && openProgress >= 0.44f) {
-            val tearT = ((openProgress - 0.44f) / 0.40f).coerceIn(0f, 1f)
+        } else if (isOpening && openProgress >= 0.56f) {
+            val tearT = ((openProgress - 0.56f) / 0.32f).coerceIn(0f, 1f)
             val easeH = easeOutCubic(tearT)
             val easeW = easeInOutQuart(tearT)
-            val settle = if (openProgress > 0.84f) {
-                val st = ((openProgress - 0.84f) / 0.16f).coerceIn(0f, 1f)
+            val settle = if (openProgress > 0.88f) {
+                val st = ((openProgress - 0.88f) / 0.12f).coerceIn(0f, 1f)
                 1.05f - 0.05f * easeOutCubic(st)
             } else {
                 0.96f + 0.09f * easeOutCubic(tearT)
@@ -440,24 +440,24 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
         val pose = poseStack.last()
 
         when {
-            // Beat 2A (0.26 -> 0.31): Dense obsidian hit-stop seed hovering at the focal center
-            t in 0.26f..0.31f -> {
-                val u = ((t - 0.26f) / 0.05f).coerceIn(0f, 1f)
+            // Beat 2A (0.30 -> 0.38, ~0.55s): Dense obsidian hit-stop seed hovering at the focal center
+            t in 0.30f..0.38f -> {
+                val u = ((t - 0.30f) / 0.08f).coerceIn(0f, 1f)
                 val pulse = 1f - u * 0.22f
                 GenesisWorldVfxRenderer.drawSlitDiamondCore(vc, pose, 0.075f * riftScale * pulse, 0.24f * riftScale, z = 0.018f, alpha = 0.94f)
                 GenesisWorldVfxRenderer.drawSlitDiamondCore(vc, pose, 0.075f * riftScale * pulse, 0.24f * riftScale, z = -0.018f, alpha = 0.94f)
             }
-            // Beat 2B (0.31 -> 0.45): Obsidian void fissure widens along the ripping vertical fault crack
-            t in 0.31f..0.45f -> {
-                val u = ((t - 0.31f) / 0.14f).coerceIn(0f, 1f)
+            // Beat 2B (0.38 -> 0.57, ~1.25s): Obsidian void fissure widens along the ripping vertical fault crack
+            t in 0.38f..0.57f -> {
+                val u = ((t - 0.38f) / 0.19f).coerceIn(0f, 1f)
                 val slitH = (0.24f + easeOutCubic(u) * 0.94f) * riftScale
                 val slitW = (0.045f + easeOutCubic(u) * 0.11f) * riftScale
                 GenesisWorldVfxRenderer.drawSlitDiamondCore(vc, pose, slitW, slitH, z = 0.018f, alpha = 0.94f)
                 GenesisWorldVfxRenderer.drawSlitDiamondCore(vc, pose, slitW, slitH, z = -0.018f, alpha = 0.94f)
             }
-            // Beat 3 (0.44 -> 0.88): 8 flat obsidian space-glass shards peel off left & right tearing borders
-            t in 0.44f..0.90f -> {
-                val shardT = ((t - 0.44f) / 0.46f).coerceIn(0f, 1f)
+            // Beat 3 (0.56 -> 0.94, ~2.6s): 8 flat obsidian space-glass shards peel off left & right tearing borders
+            t in 0.56f..0.94f -> {
+                val shardT = ((t - 0.56f) / 0.38f).coerceIn(0f, 1f)
                 GenesisWorldVfxRenderer.drawPeelingSpaceShardsDark(
                     poseStack, vc,
                     count = 8,
@@ -493,17 +493,17 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
         val m = poseStack.last().pose()
 
         when {
-            // Beat 2A (0.26 -> 0.31): Razor specular rim framing the hit-stop dark seed
-            t in 0.26f..0.31f -> {
+            // Beat 2A (0.30 -> 0.38): Razor specular rim framing the hit-stop dark seed
+            t in 0.30f..0.38f -> {
                 val h = 0.24f * riftScale
                 GenesisWorldVfxRenderer.drawBeamSegment3D(
                     m, vc, 0f, -h, 0.032f, 0f, h, 0.032f,
                     0.012f, secondaryRgb, 0.92f, rollRad = (PI / 4.0).toFloat(),
                 )
             }
-            // Beat 2B (0.31 -> 0.46): Jagged 9-segment spatial glass fault crack + 3 branching twigs
-            t in 0.31f..0.46f -> {
-                val u = ((t - 0.31f) / 0.15f).coerceIn(0f, 1f)
+            // Beat 2B (0.38 -> 0.58): Jagged 9-segment spatial glass fault crack + 3 branching twigs
+            t in 0.38f..0.58f -> {
+                val u = ((t - 0.38f) / 0.20f).coerceIn(0f, 1f)
                 val faultH = (0.26f + easeOutCubic(u) * 0.96f) * riftScale
                 val pulse = 0.72f + 0.25f * sin(u * PI).toFloat()
                 GenesisWorldVfxRenderer.drawJaggedFaultCrack(
@@ -533,9 +533,9 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
                     branchCount = 3,
                 )
             }
-            // Beat 3 (0.44 -> 0.90): Luminous rim edges on the 8 peeling space-glass shards
-            t in 0.44f..0.90f -> {
-                val shardT = ((t - 0.44f) / 0.46f).coerceIn(0f, 1f)
+            // Beat 3 (0.56 -> 0.94): Luminous rim edges on the 8 peeling space-glass shards
+            t in 0.56f..0.94f -> {
+                val shardT = ((t - 0.56f) / 0.38f).coerceIn(0f, 1f)
                 GenesisWorldVfxRenderer.drawPeelingSpaceShardsRim(
                     poseStack, vc,
                     count = 8,

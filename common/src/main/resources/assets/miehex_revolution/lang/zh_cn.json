@@ -485,5 +485,11 @@
   "miehex_revolution.keystone.tip.sanctum_unformed": "圣坛未成型",
   "miehex_revolution.keystone.biome_scale.compact": "小",
   "miehex_revolution.keystone.biome_scale.normal": "中",
-  "miehex_revolution.keystone.biome_scale.large": "大"
+  "miehex_revolution.keystone.biome_scale.large": "大",
+  "text.autoconfig.miehex_revolution.title": "MieHex: Revolution",
+  "text.autoconfig.miehex_revolution.category.server": "服务端",
+  "text.autoconfig.miehex_revolution.option.server.maxPersistentRealmsPerPlayer": "单人理念世界上限",
+  "text.autoconfig.miehex_revolution.option.server.maxPersistentRealmsPerPlayer.@Tooltip": "单个玩家最多可拥有的永久理念世界数量（默认：8）。",
+  "text.autoconfig.miehex_revolution.option.server.maxEphemeralRealmsPerPlayer": "单人临时界域上限",
+  "text.autoconfig.miehex_revolution.option.server.maxEphemeralRealmsPerPlayer.@Tooltip": "单个玩家最多可同时存在的临时放逐界域数量。"
 }

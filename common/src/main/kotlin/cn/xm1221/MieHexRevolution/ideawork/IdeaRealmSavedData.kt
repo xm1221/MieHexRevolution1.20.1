@@ -33,6 +33,7 @@ class IdeaRealmSavedData : SavedData() {
         val skyColors: List<Int> = emptyList(),
         val dayCycleTicks: Long = cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint.DEFAULT_DAY_CYCLE_TICKS,
         val currentDayTime: Long = 6000L,
+        val returnGatePos: net.minecraft.core.BlockPos? = null,
     ) {
         fun toTag(): CompoundTag = CompoundTag().apply {
             putString(KEY_DIM, dimId.toString())
@@ -55,6 +56,7 @@ class IdeaRealmSavedData : SavedData() {
             }
             putLong(KEY_DAY_CYCLE, dayCycleTicks)
             putLong(KEY_DAY_TIME, currentDayTime)
+            returnGatePos?.let { putLong(KEY_RETURN_GATE_POS, it.asLong()) }
         }
 
         companion object {
@@ -76,6 +78,7 @@ class IdeaRealmSavedData : SavedData() {
             private const val KEY_SKY_COLORS = "skyColors"
             private const val KEY_DAY_CYCLE = "dayCycle"
             private const val KEY_DAY_TIME = "dayTime"
+            private const val KEY_RETURN_GATE_POS = "returnGatePos"
 
             fun fromTag(tag: CompoundTag): RealmMeta? {
                 val dimId = ResourceLocation.tryParse(tag.getString(KEY_DIM)) ?: return null
@@ -104,6 +107,11 @@ class IdeaRealmSavedData : SavedData() {
                     cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint.DEFAULT_DAY_CYCLE_TICKS
                 }
                 val dayTime = if (tag.contains(KEY_DAY_TIME)) tag.getLong(KEY_DAY_TIME) else 6000L
+                val returnGatePos = if (tag.contains(KEY_RETURN_GATE_POS)) {
+                    net.minecraft.core.BlockPos.of(tag.getLong(KEY_RETURN_GATE_POS))
+                } else {
+                    null
+                }
                 return RealmMeta(
                     dimId = dimId,
                     ownerUuid = ownerUuid,
@@ -123,6 +131,7 @@ class IdeaRealmSavedData : SavedData() {
                     skyColors = skyCols,
                     dayCycleTicks = cycleTicks,
                     currentDayTime = dayTime,
+                    returnGatePos = returnGatePos,
                 )
             }
         }
