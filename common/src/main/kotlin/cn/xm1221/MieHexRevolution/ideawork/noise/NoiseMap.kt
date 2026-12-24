@@ -5,10 +5,12 @@ import com.mojang.serialization.DataResult
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.ListTag
 import net.minecraft.nbt.Tag
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
+import kotlin.math.tanh
 
 /**
  * Thrown when a [NoiseMap] exceeds [NoiseMap.MAX_STAMPS] or invalid bounds are provided.
@@ -27,12 +29,12 @@ enum class NoiseChannel(
     val minPhysical: Double,
     val maxPhysical: Double,
 ) {
-    HEIGHT(0, "height", "H", 128.0, 4, -64.0, 319.0),
-    TEMPERATURE(1, "temperature", "T", 72.0, 3, -2.0, 2.0),
-    HUMIDITY(2, "humidity", "M", 72.0, 3, -2.0, 2.0),
-    CONTINENTS(3, "continents", "C", 96.0, 3, -2.0, 2.0),
-    EROSION(4, "erosion", "E", 128.0, 3, -2.0, 2.0),
-    WEIRDNESS(5, "weirdness", "W", 96.0, 3, -2.0, 2.0),
+    HEIGHT(0, "height", "H", 72.0, 4, -64.0, 319.0),
+    TEMPERATURE(1, "temperature", "T", 56.0, 3, -2.0, 2.0),
+    HUMIDITY(2, "humidity", "M", 56.0, 3, -2.0, 2.0),
+    CONTINENTS(3, "continents", "C", 72.0, 3, -2.0, 2.0),
+    EROSION(4, "erosion", "E", 96.0, 3, -2.0, 2.0),
+    WEIRDNESS(5, "weirdness", "W", 72.0, 3, -2.0, 2.0),
     ;
 
     companion object {
@@ -158,6 +160,80 @@ data class NoiseMap(
         channel: NoiseChannel,
         wavelengthScale: Double = 1.0,
     ): Double = sample(x, z, channel.minPhysical, channel.maxPhysical, wavelengthScale)
+
+    /**
+     * Climate-aware sampling for non-HEIGHT channels (Temperature / Humidity / Continents / etc.):
+     * - Constant/stamped maps (`minVal == maxVal`) preserve exact values and stamps.
+     * - Varying maps salt the seed by [channel] (so reusing one Focus across multiple climate slots
+     *   never locks T == M == C), contrast-stretch fBm via `tanh` to eliminate center clustering,
+     *   and auto-normalize unsigned/arbitrary ranges (e.g. `[0, 1]`, `[0, 100]`) into `[-1, 1]`.
+     */
+    fun sampleClimateChannel(
+        x: Double,
+        z: Double,
+        channel: NoiseChannel,
+        wavelengthScale: Double = 1.0,
+    ): Double {
+        val span = maxVal - minVal
+        if (abs(span) < 1e-9) {
+            return sampleForChannel(x, z, channel, wavelengthScale)
+        }
+        val channelSalt = when (channel) {
+            NoiseChannel.TEMPERATURE -> 0x51A3B7C9L
+            NoiseChannel.HUMIDITY -> 0x9C2FD417L
+            NoiseChannel.CONTINENTS -> 0x37E1A853L
+            NoiseChannel.EROSION -> 0x7B19E23BL
+            NoiseChannel.WEIRDNESS -> 0x2F4DC6A1L
+            NoiseChannel.HEIGHT -> 0x1337BEEFL
+        }
+        val effSeed = seed xor (channelSalt * 0x9E3779B97F4A7C15UL.toLong())
+        val safeWavelength = (wavelength * wavelengthScale).coerceIn(MIN_WAVELENGTH, MAX_WAVELENGTH)
+        var freq = 1.0 / safeWavelength
+        var amp = 1.0
+        var sum = 0.0
+        var maxAmp = 0.0
+        val count = octaves.coerceIn(MIN_OCTAVES, MAX_OCTAVES)
+        for (i in 0 until count) {
+            val octaveSeed = effSeed + i.toLong() * 0x9E3779B97F4A7C15UL.toLong()
+            sum += Simplex2D.noise2D(octaveSeed, x * freq, z * freq) * amp
+            maxAmp += amp
+            amp *= 0.5
+            freq *= 2.0
+        }
+        val stretched = if (maxAmp > 0.0) tanh((sum / maxAmp) * 2.8) else 0.0
+        val isExplicitSignedClimate = minVal >= -2.0 && maxVal <= 2.0 && minVal < 0.0 && maxVal > 0.0
+        var v = if (isExplicitSignedClimate) {
+            val mid = 0.5 * (minVal + maxVal)
+            val half = 0.5 * span
+            mid + half * stretched
+        } else {
+            stretched
+        }
+        for (stamp in stamps) {
+            if (x < stamp.minX || x > stamp.maxX || z < stamp.minZ || z > stamp.maxZ) continue
+            val dx = x - stamp.cx
+            val dz = z - stamp.cz
+            val distSq = dx * dx + dz * dz
+            if (distSq >= stamp.radiusSq) continue
+            val t = 1.0 - sqrt(distSq) / stamp.radius
+            val w = t * t * (3.0 - 2.0 * t)
+            v = when (stamp.mode) {
+                StampMode.SET -> {
+                    val target = if (isExplicitSignedClimate) {
+                        stamp.value
+                    } else {
+                        ((stamp.value - minVal) / span * 2.0 - 1.0).coerceIn(-2.0, 2.0)
+                    }
+                    v + (target - v) * w
+                }
+                StampMode.ADD -> {
+                    val delta = if (isExplicitSignedClimate) stamp.value else (stamp.value / span) * 2.0
+                    v + delta * w
+                }
+            }
+        }
+        return v.coerceIn(channel.minPhysical, channel.maxPhysical)
+    }
 
     fun withWavelength(newWavelength: Double): NoiseMap = copy(
         wavelength = sanitizeFinite(newWavelength, wavelength).coerceIn(MIN_WAVELENGTH, MAX_WAVELENGTH),

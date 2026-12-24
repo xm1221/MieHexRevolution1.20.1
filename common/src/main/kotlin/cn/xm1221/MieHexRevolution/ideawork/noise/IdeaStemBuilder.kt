@@ -263,6 +263,14 @@ object IdeaStemBuilder {
         return MultiNoiseBiomeSource.createFromList(Climate.ParameterList(pairs))
     }
 
+    private val NON_OVERWORLD_EXISTING_SURFACE_BIOMES: Set<ResourceLocation> = setOf(
+        ResourceLocation("minecraft", "crimson_forest"),
+        ResourceLocation("minecraft", "warped_forest"),
+        ResourceLocation("minecraft", "deep_dark"),
+        ResourceLocation("minecraft", "lush_caves"),
+        ResourceLocation("minecraft", "snowy_slopes"),
+    )
+
     private fun buildCustomSurfaceRule(
         resolved: List<ResolvedSealedBiome>,
         fallbackRule: SurfaceRules.RuleSource,
@@ -270,10 +278,16 @@ object IdeaStemBuilder {
         val customRules = ArrayList<SurfaceRules.RuleSource>()
         for (item in resolved) {
             val spirit = item.entry.spirit
-            if (spirit.mode == BiomeSpiritMode.EXISTING) continue
-            val topBlockId = spirit.topBlockId
-            val underBlockId = spirit.underBlockId
-            if (topBlockId == null && underBlockId == null) continue
+            val (topBlockId, underBlockId) = if (spirit.mode == BiomeSpiritMode.EXISTING) {
+                val id = spirit.existingBiomeId ?: continue
+                if (id !in NON_OVERWORLD_EXISTING_SURFACE_BIOMES) continue
+                spirit.effectiveTopBlockId() to spirit.effectiveUnderBlockId()
+            } else {
+                val t = spirit.topBlockId
+                val u = spirit.underBlockId
+                if (t == null && u == null) continue
+                t to u
+            }
 
             val topState = topBlockId?.let { id ->
                 BuiltInRegistries.BLOCK.getOptional(id).orElse(null)?.defaultBlockState()

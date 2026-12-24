@@ -13,6 +13,7 @@ import java.util.EnumMap
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tanh
@@ -49,9 +50,9 @@ enum class RealmBiomeScale(
     val defaultWavelength: Double,
     val channelWavelengthScale: Double,
 ) {
-    COMPACT(0, "compact", 36.0, 0.50),
-    NORMAL(1, "normal", 64.0, 1.00),
-    LARGE(2, "large", 160.0, 2.50),
+    COMPACT(0, "compact", 24.0, 0.45),
+    NORMAL(1, "normal", 44.0, 0.85),
+    LARGE(2, "large", 120.0, 2.20),
     ;
 
     companion object {
@@ -150,13 +151,13 @@ data class RealmBlueprint(
         computeBalancedAnchors()
     }
 
-    fun climateWavelengthScaleFor(map: NoiseMap): Double =
-        if (map.customWavelength) 1.0 else biomeScale.channelWavelengthScale
+    fun climateWavelengthScaleFor(@Suppress("UNUSED_PARAMETER") map: NoiseMap): Double =
+        biomeScale.channelWavelengthScale
 
     fun sampleClimateChannel(channel: NoiseChannel, wx: Double, wz: Double): Double {
         val map = channels[channel]
         return if (map != null) {
-            map.sampleForChannel(wx, wz, channel, climateWavelengthScaleFor(map))
+            map.sampleClimateChannel(wx, wz, channel, climateWavelengthScaleFor(map))
         } else {
             defaultClimateNoise(channel, wx, wz, heightMap?.seed ?: 0L, biomeScale)
         }
@@ -385,6 +386,16 @@ data class RealmBlueprint(
     companion object {
         const val DEFAULT_SEA_LEVEL = 63
         const val MAX_BIOMES = 16
+
+        /**
+         * Suggests a balanced sea level (~20–30% water / ~70–80% land) for a given height [NoiseMap]
+         * instead of letting fixed Y=63 flood maps whose midpoint sits near or below 63.
+         */
+        fun suggestedSeaLevelFor(heightMap: NoiseMap): Int {
+            val span = (heightMap.maxVal - heightMap.minVal).coerceAtLeast(0.0)
+            if (span < 2.0) return (heightMap.minVal - 1.0).roundToInt().coerceIn(-64, 318)
+            return (heightMap.minVal + span * 0.36).roundToInt().coerceIn(-63, 318)
+        }
 
         private const val KEY_VOID = "void"
         private const val KEY_SEA = "sea"

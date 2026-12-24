@@ -15,7 +15,11 @@ class NoiseMap2DDensityFunction(
 ) : DensityFunction.SimpleFunction {
 
     override fun compute(ctx: DensityFunction.FunctionContext): Double =
-        map.sampleForChannel(ctx.blockX().toDouble(), ctx.blockZ().toDouble(), channel, wavelengthScale)
+        if (channel == NoiseChannel.HEIGHT) {
+            map.sampleForChannel(ctx.blockX().toDouble(), ctx.blockZ().toDouble(), channel, wavelengthScale)
+        } else {
+            map.sampleClimateChannel(ctx.blockX().toDouble(), ctx.blockZ().toDouble(), channel, wavelengthScale)
+        }
 
     override fun minValue(): Double = channel.minPhysical
 

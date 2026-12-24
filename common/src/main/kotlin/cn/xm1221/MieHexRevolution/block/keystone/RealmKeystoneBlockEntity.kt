@@ -140,6 +140,8 @@ class RealmKeystoneBlockEntity(
         private set
     var seaLevelSetting: Int = RealmBlueprint.DEFAULT_SEA_LEVEL
         private set
+    var seaLevelCustomized: Boolean = false
+        private set
     var skyPresetSetting: RealmSkyPreset? = null
         private set
     var biomeScaleSetting: RealmBiomeScale = RealmBiomeScale.NORMAL
@@ -471,6 +473,9 @@ class RealmKeystoneBlockEntity(
             }
         } else {
             spellChannels[channel] = map
+            if (channel == NoiseChannel.HEIGHT && !seaLevelCustomized) {
+                seaLevelSetting = RealmBlueprint.suggestedSeaLevelFor(map)
+            }
         }
         rebuildBlueprintFromSlots()
         return true
@@ -481,6 +486,9 @@ class RealmKeystoneBlockEntity(
         val channel = NoiseChannel.fromSlot(slot) ?: return
         val map = RealmItemHelpers.extractNoiseMap(carried) ?: return
         spellChannels[channel] = map
+        if (channel == NoiseChannel.HEIGHT && !seaLevelCustomized) {
+            seaLevelSetting = RealmBlueprint.suggestedSeaLevelFor(map)
+        }
         val legacyStack = items[SLOT_NOISE_START + slot]
         if (!legacyStack.isEmpty) {
             items[SLOT_NOISE_START + slot] = ItemStack.EMPTY
@@ -621,6 +629,7 @@ class RealmKeystoneBlockEntity(
     fun setSeaLevelFromGui(sea: Int, @Suppress("UNUSED_PARAMETER") player: ServerPlayer) {
         if (isCreated || isReturnGate) return
         val clamped = sea.coerceIn(-64, 319)
+        seaLevelCustomized = true
         if (clamped == seaLevelSetting) return
         seaLevelSetting = clamped
         blueprint = blueprint.withSeaLevel(clamped)
@@ -681,6 +690,7 @@ class RealmKeystoneBlockEntity(
         }
         if (!isCreated) {
             if (seaLevel != null) {
+                seaLevelCustomized = true
                 seaLevelSetting = seaLevel.coerceIn(-64, 319)
                 blueprint = blueprint.withSeaLevel(seaLevelSetting)
             }
@@ -1546,6 +1556,9 @@ class RealmKeystoneBlockEntity(
         tag.putLong(KEY_ABSORB_TIME, lastAbsorbGameTime)
         tag.putInt(KEY_ABSORB_RGB, lastAbsorbRgb)
         tag.putInt(KEY_SEA_SETTING, seaLevelSetting)
+        if (seaLevelCustomized) {
+            tag.putBoolean(KEY_SEA_CUSTOMIZED, true)
+        }
         skyPresetSetting?.let { tag.putString(KEY_SKY_SETTING, it.key) }
         if (biomeScaleSetting != RealmBiomeScale.NORMAL) {
             tag.putString(KEY_BIOME_SCALE, biomeScaleSetting.key)
@@ -1619,6 +1632,7 @@ class RealmKeystoneBlockEntity(
         } else {
             blueprint.seaLevel
         }
+        seaLevelCustomized = tag.getBoolean(KEY_SEA_CUSTOMIZED)
         skyPresetSetting = if (tag.contains(KEY_SKY_SETTING)) {
             RealmSkyPreset.fromKey(tag.getString(KEY_SKY_SETTING))
         } else {
@@ -1702,6 +1716,7 @@ class RealmKeystoneBlockEntity(
         private const val KEY_ABSORB_TIME = "absorbTime"
         private const val KEY_ABSORB_RGB = "absorbRgb"
         private const val KEY_SEA_SETTING = "seaSetting"
+        private const val KEY_SEA_CUSTOMIZED = "seaCustomized"
         private const val KEY_SKY_SETTING = "skySetting"
         private const val KEY_BIOME_SCALE = "biomeScale"
         private const val KEY_SKY_COLORS = "skyColors"

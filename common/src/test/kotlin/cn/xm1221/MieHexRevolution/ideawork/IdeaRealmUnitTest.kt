@@ -963,5 +963,41 @@ class IdeaRealmUnitTest {
             compactTransitions > largeTransitions,
             "Expected COMPACT transitions ($compactTransitions) > LARGE transitions ($largeTransitions)",
         )
+
+        // Bound unsigned/arbitrary climate NoiseMaps ([0, 1] or [0, 100]) even with the SAME seed
+        // must auto-normalize and channel-salt instead of collapsing to 100% single biome.
+        for ((lo, hi) in listOf(0.0 to 1.0, 0.0 to 100.0, 40.0 to 120.0)) {
+            val shared = NoiseMap.create(777L, lo, hi)
+            val boundBp = baseBp
+                .withChannel(NoiseChannel.TEMPERATURE, shared)
+                .withChannel(NoiseChannel.HUMIDITY, shared)
+                .withChannel(NoiseChannel.CONTINENTS, shared)
+            val boundBreakdown = NoisePreviewTextureCache.computeBiomeBreakdown(boundBp, builtRadius = -1, targetRadius = 2)
+            assertTrue(
+                boundBreakdown.count { it.second > 0f } >= 3,
+                "Expected >= 3 biomes when binding shared [$lo, $hi] climate map, got $boundBreakdown",
+            )
+            assertTrue(
+                boundBreakdown.first().second < 70f,
+                "Bound [$lo, $hi] climate map should not collapse to a single biome: $boundBreakdown",
+            )
+        }
+
+        // Auto-suggested sea level keeps land dominant (~70-85% land, ~15-35% water) across arbitrary height ranges
+        val h0to100 = NoiseMap.create(42L, 0.0, 100.0).boundToChannel(NoiseChannel.HEIGHT)
+        val suggestedSea = RealmBlueprint.suggestedSeaLevelFor(h0to100)
+        assertEquals(36, suggestedSea)
+        var underwater = 0
+        var totalSamples = 0
+        for (x in -32..48 step 4) {
+            for (z in -32..48 step 4) {
+                if (h0to100.sampleForChannel(x.toDouble(), z.toDouble(), NoiseChannel.HEIGHT) < suggestedSea) {
+                    underwater++
+                }
+                totalSamples++
+            }
+        }
+        val oceanRatio = underwater.toDouble() / totalSamples.toDouble()
+        assertTrue(oceanRatio in 0.10..0.45, "Expected balanced ocean ratio in [10%, 45%], got ${oceanRatio * 100}%")
     }
 }

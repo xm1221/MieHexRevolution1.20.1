@@ -1039,7 +1039,11 @@ class RealmKeystoneScreen(
                         }
                         mx in (x0 + 126) until (x0 + 142) -> {
                             playClickSound()
-                            val nextSea = if (bp.seaLevel <= -64) RealmBlueprint.DEFAULT_SEA_LEVEL else -64
+                            val nextSea = if (bp.seaLevel <= -64) {
+                                bp.heightMap?.let { RealmBlueprint.suggestedSeaLevelFor(it) } ?: RealmBlueprint.DEFAULT_SEA_LEVEL
+                            } else {
+                                -64
+                            }
                             MsgKeystoneActionC2S(be.blockPos, Action.SET_SEA_LEVEL, nextSea).sendToServer()
                             return true
                         }
