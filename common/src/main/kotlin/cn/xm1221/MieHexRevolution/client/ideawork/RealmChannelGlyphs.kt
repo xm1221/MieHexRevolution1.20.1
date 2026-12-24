@@ -1,6 +1,7 @@
 package cn.xm1221.MieHexRevolution.client.ideawork
 
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
+import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBiomeScale
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.network.chat.Component
@@ -23,8 +24,7 @@ object RealmChannelGlyphs {
     fun shortName(channel: NoiseChannel): Component =
         Component.translatable("miehex_revolution.channel.${channel.key}.short")
 
-    fun fullTooltip(channel: NoiseChannel): Component =
-        Component.translatable("miehex_revolution.astrolabe.tip.noise_${channel.key}")
+    fun fullTooltip(channel: NoiseChannel): Component = shortName(channel)
 
     fun boundSummaryComponent(bp: RealmBlueprint): Component {
         if (bp.channels.isEmpty()) {
@@ -119,6 +119,65 @@ object RealmChannelGlyphs {
         gui.fill(x + 2, y + 3, x + 8, y + 7, fill)
         gui.fill(x + 3, y + 7, x + 7, y + 8, rim)
         gui.fill(x + 4, y + 4, x + 6, y + 6, star)
+    }
+
+    /** Draws a crisp 8×8 biome patch density icon (3×3 compact / 2×2 normal / 1×1 large). */
+    fun drawBiomeScaleIcon(gui: GuiGraphics, scale: RealmBiomeScale, x: Int, y: Int, active: Boolean, enabled: Boolean) {
+        val alphaScale = when {
+            !enabled -> 0.40f
+            active -> 1.0f
+            else -> 0.65f
+        }
+        fun c(rgb: Int): Int {
+            val r = (((rgb ushr 16) and 0xFF) * alphaScale).toInt().coerceIn(0, 255)
+            val g = (((rgb ushr 8) and 0xFF) * alphaScale).toInt().coerceIn(0, 255)
+            val b = ((rgb and 0xFF) * alphaScale).toInt().coerceIn(0, 255)
+            return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+        }
+        val palette = intArrayOf(
+            0x78C868, 0xE6C468, 0x64B8F0,
+            0xE892C4, 0x62B870, 0xD88258,
+            0x70D8C8, 0xB894F0, 0x9AD86A,
+        )
+        when (scale) {
+            RealmBiomeScale.COMPACT -> {
+                for (row in 0 until 3) {
+                    for (col in 0 until 3) {
+                        val px = x + col * 3
+                        val py = y + row * 3
+                        gui.fill(px, py, px + 2, py + 2, c(palette[row * 3 + col]))
+                    }
+                }
+            }
+            RealmBiomeScale.NORMAL -> {
+                gui.fill(x + 0, y + 0, x + 3, y + 3, c(palette[0]))
+                gui.fill(x + 5, y + 0, x + 8, y + 3, c(palette[1]))
+                gui.fill(x + 0, y + 5, x + 3, y + 8, c(palette[2]))
+                gui.fill(x + 5, y + 5, x + 8, y + 8, c(palette[3]))
+            }
+            RealmBiomeScale.LARGE -> {
+                gui.fill(x + 0, y + 0, x + 8, y + 8, c(0x4E8E56))
+                gui.fill(x + 1, y + 1, x + 7, y + 7, c(palette[0]))
+                gui.fill(x + 1, y + 1, x + 4, y + 3, c(0xA4E896))
+            }
+        }
+    }
+
+    /** Draws an 8×8 water-droplet icon (blue when wet, crossed out when dry). */
+    fun drawSeaToggleIcon(gui: GuiGraphics, x: Int, y: Int, wet: Boolean, enabled: Boolean) {
+        val main = color(if (wet) 0x56B8FF else 0x8E88A4, enabled, if (wet) 1.0f else 0.72f)
+        val light = color(if (wet) 0xB8E6FF else 0xB0AABF, enabled, if (wet) 1.0f else 0.72f)
+        gui.fill(x + 3, y + 0, x + 5, y + 2, main)
+        gui.fill(x + 2, y + 2, x + 6, y + 4, main)
+        gui.fill(x + 1, y + 4, x + 7, y + 7, main)
+        gui.fill(x + 2, y + 7, x + 6, y + 8, main)
+        gui.fill(x + 2, y + 4, x + 3, y + 6, light)
+        if (!wet) {
+            val slash = color(0xE07A7A, enabled, 0.95f)
+            for (i in 0 until 8) {
+                gui.fill(x + i, y + i, x + i + 1, y + i + 1, slash)
+            }
+        }
     }
 
     /** Draws a crisp 7×8 padlock icon indicating a parameter locked after Genesis. */

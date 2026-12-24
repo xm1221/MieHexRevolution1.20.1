@@ -12,7 +12,10 @@ import net.minecraft.resources.ResourceLocation
 import java.util.EnumMap
 import java.util.Locale
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.math.tanh
 
 /**
  * Explicit atmosphere / sky & lighting preset selectable on a [RealmBlueprint].
@@ -33,6 +36,28 @@ enum class RealmSkyPreset(
         fun fromIndex(index: Int): RealmSkyPreset? = entries.firstOrNull { it.index == index }
 
         fun fromKey(key: String): RealmSkyPreset? = entries.firstOrNull { it.key == key }
+    }
+}
+
+/**
+ * Spatial scale for finite-realm biome patches (persisted in blueprint so outer-ring expansion
+ * never shifts existing inner biome borders).
+ */
+enum class RealmBiomeScale(
+    val index: Int,
+    val key: String,
+    val defaultWavelength: Double,
+    val channelWavelengthScale: Double,
+) {
+    COMPACT(0, "compact", 36.0, 0.50),
+    NORMAL(1, "normal", 64.0, 1.00),
+    LARGE(2, "large", 160.0, 2.50),
+    ;
+
+    companion object {
+        fun fromIndex(index: Int): RealmBiomeScale? = entries.firstOrNull { it.index == index }
+
+        fun fromKey(key: String): RealmBiomeScale? = entries.firstOrNull { it.key == key }
     }
 }
 
@@ -108,6 +133,7 @@ data class RealmBlueprint(
     val biomes: List<SealedBiomeEntry> = emptyList(),
     val customSkyRgb: Int? = null,
     val customSkyColors: List<Int> = emptyList(),
+    val biomeScale: RealmBiomeScale = RealmBiomeScale.NORMAL,
 ) {
     val heightMap: NoiseMap? get() = channels[NoiseChannel.HEIGHT]
 
@@ -120,9 +146,21 @@ data class RealmBlueprint(
             channels.containsKey(NoiseChannel.HUMIDITY) ||
             channels.containsKey(NoiseChannel.CONTINENTS)
 
-    fun sampleClimateChannel(channel: NoiseChannel, wx: Double, wz: Double): Double =
-        channels[channel]?.sampleForChannel(wx, wz, channel)
-            ?: defaultClimateNoise(channel, wx, wz, heightMap?.seed ?: 0L)
+    private val resolvedAnchors: List<Triple<Double, Double, Double>> by lazy {
+        computeBalancedAnchors()
+    }
+
+    fun climateWavelengthScaleFor(map: NoiseMap): Double =
+        if (map.customWavelength) 1.0 else biomeScale.channelWavelengthScale
+
+    fun sampleClimateChannel(channel: NoiseChannel, wx: Double, wz: Double): Double {
+        val map = channels[channel]
+        return if (map != null) {
+            map.sampleForChannel(wx, wz, channel, climateWavelengthScaleFor(map))
+        } else {
+            defaultClimateNoise(channel, wx, wz, heightMap?.seed ?: 0L, biomeScale)
+        }
+    }
 
     fun withChannel(channel: NoiseChannel, map: NoiseMap?): RealmBlueprint {
         val next = EnumMap<NoiseChannel, NoiseMap>(NoiseChannel::class.java)
@@ -140,6 +178,8 @@ data class RealmBlueprint(
     fun withSeaLevel(level: Int): RealmBlueprint = copy(seaLevel = level.coerceIn(-64, 319))
 
     fun withSkyPreset(preset: RealmSkyPreset?): RealmBlueprint = copy(skyPreset = preset)
+
+    fun withBiomeScale(scale: RealmBiomeScale): RealmBlueprint = copy(biomeScale = scale)
 
     fun withCustomSkyRgb(rgb: Int?): RealmBlueprint = copy(
         customSkyRgb = rgb?.let { it and 0xFFFFFF },
@@ -184,7 +224,7 @@ data class RealmBlueprint(
         // Promote any existing single-biome entry to its derived climate anchor instead of discarding it.
         val base = biomes.mapIndexed { idx, entry ->
             if (entry.climateAnchor != null) entry
-            else entry.copy(climateAnchor = derivedClimateAnchor(entry.spirit, idx))
+            else entry.copy(climateAnchor = derivedClimateAnchorFor(idx))
         }
         val targetKey = spirit.identityKey()
         val existingIdx = base.indexOfFirst { it.spirit.identityKey() == targetKey }
@@ -199,10 +239,8 @@ data class RealmBlueprint(
     }
 
     fun withAutoAddedBiome(spirit: BiomeSpiritSpec): RealmBlueprint {
-        if (hasBiome(spirit)) return this
-        if (biomes.isEmpty()) return withSingleBiome(spirit)
-        val anchor = derivedClimateAnchor(spirit, biomes.size)
-        return withClimateBiome(spirit, anchor.first, anchor.second, anchor.third)
+        if (hasBiome(spirit) || biomes.size >= MAX_BIOMES) return this
+        return copy(biomes = biomes + SealedBiomeEntry(spirit = spirit, climateAnchor = null))
     }
 
     fun sampleBiomeIndexAt(wx: Double, wz: Double): Int {
@@ -217,10 +255,11 @@ data class RealmBlueprint(
     fun pickBiomeIndex(t: Double, m: Double, c: Double): Int {
         if (biomes.isEmpty()) return -1
         if (biomes.size == 1) return 0
+        val anchors = resolvedAnchors
         var bestDist = Double.MAX_VALUE
         var bestIdx = 0
-        for (i in biomes.indices) {
-            val anchor = biomes[i].climateAnchor ?: derivedClimateAnchor(biomes[i].spirit, i)
+        for (i in anchors.indices) {
+            val anchor = anchors[i]
             val dt = t - anchor.first
             val dm = m - anchor.second
             val dc = c - anchor.third
@@ -233,12 +272,39 @@ data class RealmBlueprint(
         return bestIdx
     }
 
-    fun derivedClimateAnchorFor(index: Int): Triple<Double, Double, Double> {
-        val entry = biomes.getOrNull(index) ?: return Triple(0.0, 0.0, 0.0)
-        return entry.climateAnchor ?: derivedClimateAnchor(entry.spirit, index)
+    fun derivedClimateAnchorFor(index: Int): Triple<Double, Double, Double> =
+        resolvedAnchors.getOrElse(index) { Triple(0.0, 0.0, 0.0) }
+
+    private fun computeBalancedAnchors(): List<Triple<Double, Double, Double>> {
+        if (biomes.isEmpty()) return emptyList()
+        val result = Array<Triple<Double, Double, Double>?>(biomes.size) { i -> biomes[i].climateAnchor }
+        val autoIndices = biomes.indices.filter { result[it] == null }
+        when (autoIndices.size) {
+            0 -> {}
+            1 -> {
+                val idx = autoIndices[0]
+                result[idx] = naturalClimateAnchor(biomes[idx].spirit, idx)
+            }
+            else -> {
+                // Sort auto biomes by physical climate (cold/wet -> temperate -> hot/dry) so adjacent
+                // patches remain naturalistic while placing every anchor on an equal-radius sphere
+                // (so no origin-centered biome can swallow extreme-climate biomes).
+                val ordered = autoIndices.sortedWith(
+                    compareBy<Int> { biomes[it].spirit.effectiveClimate().first }
+                        .thenByDescending { biomes[it].spirit.effectiveClimate().second }
+                        .thenBy { if (biomes[it].spirit.isOceanBiome()) 0 else 1 }
+                        .thenBy { biomes[it].spirit.identityKey() },
+                )
+                val spherePoints = equalSolidAngleSpherePoints(ordered.size, AUTO_ANCHOR_RADIUS)
+                for (rank in ordered.indices) {
+                    result[ordered[rank]] = spherePoints[rank]
+                }
+            }
+        }
+        return result.map { it ?: Triple(0.0, 0.0, 0.0) }
     }
 
-    private fun derivedClimateAnchor(spirit: BiomeSpiritSpec, index: Int): Triple<Double, Double, Double> {
+    private fun naturalClimateAnchor(spirit: BiomeSpiritSpec, index: Int): Triple<Double, Double, Double> {
         val (temp, downfall, _) = spirit.effectiveClimate()
         val t = (temp - 0.5).coerceIn(-1.0, 1.0)
         val m = (downfall * 2.0 - 1.0).coerceIn(-1.0, 1.0)
@@ -280,6 +346,7 @@ data class RealmBlueprint(
             .append(':').append(seaLevel)
             .append(':').append(enableCaves)
             .append(':').append(skyPreset?.key ?: "auto")
+            .append(':').append(biomeScale.key)
             .append(':').append(skyKeyPart)
         for (channel in NoiseChannel.entries) {
             val map = channels[channel]
@@ -297,6 +364,9 @@ data class RealmBlueprint(
         putInt(KEY_SEA, seaLevel)
         putBoolean(KEY_CAVES, enableCaves)
         skyPreset?.let { putString(KEY_SKY, it.key) }
+        if (biomeScale != RealmBiomeScale.NORMAL) {
+            putString(KEY_BIOME_SCALE, biomeScale.key)
+        }
         customSkyRgb?.let { putInt(KEY_CUSTOM_SKY, it and 0xFFFFFF) }
         val allSky = effectiveSkyColors()
         if (allSky.size > 1) {
@@ -320,10 +390,13 @@ data class RealmBlueprint(
         private const val KEY_SEA = "sea"
         private const val KEY_CAVES = "caves"
         private const val KEY_SKY = "sky"
+        private const val KEY_BIOME_SCALE = "biomeScale"
         private const val KEY_CUSTOM_SKY = "customSkyRgb"
         private const val KEY_CUSTOM_SKY_COLORS = "customSkyColors"
         private const val KEY_CHANNELS = "channels"
         private const val KEY_BIOMES = "biomes"
+        private const val AUTO_ANCHOR_RADIUS = 0.72
+        private const val GOLDEN_ANGLE = 2.399963229728653
 
         val CODEC: Codec<RealmBlueprint> = CompoundTag.CODEC.comapFlatMap(
             { tag ->
@@ -333,23 +406,76 @@ data class RealmBlueprint(
             { bp -> bp.toTag() },
         )
 
-        fun defaultClimateNoise(channel: NoiseChannel, wx: Double, wz: Double, seed: Long = 0L): Double {
-            val salt = when (channel) {
-                NoiseChannel.TEMPERATURE -> 0x51A3L
-                NoiseChannel.HUMIDITY -> 0x9C2FL
-                NoiseChannel.CONTINENTS -> 0x37E1L
-                NoiseChannel.EROSION -> 0x7B19L
-                NoiseChannel.WEIRDNESS -> 0x2F4DL
-                NoiseChannel.HEIGHT -> 0x1337L
+        private fun equalSolidAngleSpherePoints(count: Int, radius: Double): List<Triple<Double, Double, Double>> {
+            if (count <= 0) return emptyList()
+            if (count == 2) {
+                // Antipodal pair with non-zero projection on all 3 climate axes (T, M, C)
+                val t = 0.70 * radius
+                val m = 0.56 * radius
+                val c = 0.44 * radius
+                return listOf(
+                    Triple(-t, m, -c),
+                    Triple(t, -m, c),
+                )
             }
-            val mixed = seed xor (salt * 0x9E3779B97F4A7C15UL.toLong())
-            val p1 = ((mixed and 0xFFL).toDouble() / 255.0) * (2.0 * Math.PI)
-            val p2 = (((mixed ushr 8) and 0xFFL).toDouble() / 255.0) * (2.0 * Math.PI)
-            val p3 = (((mixed ushr 16) and 0xFFL).toDouble() / 255.0) * (2.0 * Math.PI)
-            val w1 = sin(wx * 0.031 + p1) * cos(wz * 0.029 + p2)
-            val w2 = sin((wx * 0.047 - wz * 0.043) + p3) * 0.55
-            val w3 = cos((wx * 0.019 + wz * 0.053) + p1 * 0.7) * 0.35
-            return ((w1 + w2 + w3) / 1.45).coerceIn(-1.0, 1.0)
+            if (count == 3) {
+                // Equilateral triangle tilted on the sphere so all 3 biomes get equal 1/3 solid angle
+                val out = ArrayList<Triple<Double, Double, Double>>(3)
+                for (k in 0 until 3) {
+                    val angle = k * (2.0 * Math.PI / 3.0) + Math.PI * 0.75
+                    val u = cos(angle)
+                    val v = sin(angle)
+                    val t = (u * 0.85 - v * 0.30) * radius
+                    val m = (v * 0.85 + u * 0.25) * radius
+                    val c = (u * 0.40 + v * 0.42) * radius
+                    val norm = sqrt(t * t + m * m + c * c).coerceAtLeast(1e-6)
+                    out.add(Triple(t / norm * radius, m / norm * radius, c / norm * radius))
+                }
+                return out.sortedBy { it.first }
+            }
+            val out = ArrayList<Triple<Double, Double, Double>>(count)
+            for (k in 0 until count) {
+                // Ordered cold (-T) to hot (+T) along Fibonacci spiral on equal-radius sphere
+                val y = -1.0 + 2.0 * (k + 0.5) / count.toDouble()
+                val r = sqrt(max(0.0, 1.0 - y * y))
+                val theta = k * GOLDEN_ANGLE
+                val t = y * radius
+                val m = cos(theta) * r * radius
+                val c = sin(theta) * r * radius
+                out.add(Triple(t, m, c))
+            }
+            return out
+        }
+
+        fun defaultClimateNoise(
+            channel: NoiseChannel,
+            wx: Double,
+            wz: Double,
+            seed: Long = 0L,
+            scale: RealmBiomeScale = RealmBiomeScale.NORMAL,
+        ): Double {
+            val salt = when (channel) {
+                NoiseChannel.TEMPERATURE -> 0x51A3B7C9L
+                NoiseChannel.HUMIDITY -> 0x9C2FD417L
+                NoiseChannel.CONTINENTS -> 0x37E1A853L
+                NoiseChannel.EROSION -> 0x7B19E23BL
+                NoiseChannel.WEIRDNESS -> 0x2F4DC6A1L
+                NoiseChannel.HEIGHT -> 0x1337BEEFL
+            }
+            val baseSeed = seed xor (salt * 0x9E3779B97F4A7C15UL.toLong())
+            val wl = scale.defaultWavelength.coerceAtLeast(16.0)
+            val freq = 1.0 / wl
+            // Gentle domain warping yields natural meandering biome borders at finite-realm scale
+            val warpAmp = wl * 0.22
+            val warpFreq = freq * 1.35
+            val dx = Simplex2D.noise2D(baseSeed xor 0x6A09E667F3BCC908L, wx * warpFreq, wz * warpFreq) * warpAmp
+            val dz = Simplex2D.noise2D(baseSeed xor -0x4498517A7B3558C5L, wx * warpFreq + 19.3, wz * warpFreq - 11.7) * warpAmp
+            val sx = (wx + dx) * freq
+            val sz = (wz + dz) * freq
+            val n1 = Simplex2D.noise2D(baseSeed, sx, sz)
+            val n2 = Simplex2D.noise2D(baseSeed + 0x9E3779B97F4A7C15UL.toLong(), sx * 2.07 + 7.1, sz * 2.07 - 4.3) * 0.42
+            val raw = (n1 + n2) / 1.42
+            return tanh(raw * 3.1).coerceIn(-1.0, 1.0)
         }
 
         fun fromTag(tag: CompoundTag): RealmBlueprint? {
@@ -357,6 +483,11 @@ data class RealmBlueprint(
             val seaLevel = if (tag.contains(KEY_SEA)) tag.getInt(KEY_SEA).coerceIn(-64, 319) else DEFAULT_SEA_LEVEL
             val enableCaves = tag.getBoolean(KEY_CAVES)
             val skyPreset = if (tag.contains(KEY_SKY)) RealmSkyPreset.fromKey(tag.getString(KEY_SKY)) else null
+            val biomeScale = if (tag.contains(KEY_BIOME_SCALE)) {
+                RealmBiomeScale.fromKey(tag.getString(KEY_BIOME_SCALE)) ?: RealmBiomeScale.NORMAL
+            } else {
+                RealmBiomeScale.NORMAL
+            }
             val customSkyRgb = if (tag.contains(KEY_CUSTOM_SKY)) tag.getInt(KEY_CUSTOM_SKY) and 0xFFFFFF else null
             val customSkyColors = if (tag.contains(KEY_CUSTOM_SKY_COLORS, Tag.TAG_INT_ARRAY.toInt())) {
                 tag.getIntArray(KEY_CUSTOM_SKY_COLORS).map { it and 0xFFFFFF }.distinct().take(8)
@@ -398,6 +529,7 @@ data class RealmBlueprint(
                 biomes = biomes,
                 customSkyRgb = customSkyRgb ?: customSkyColors.firstOrNull(),
                 customSkyColors = customSkyColors,
+                biomeScale = biomeScale,
             )
         }
     }

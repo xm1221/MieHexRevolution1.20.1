@@ -321,12 +321,6 @@ class RealmKeystonePreviewScreen(
             }
             val clipped = font.plainSubstrByWidth(text.string, mapBoxSize - 2)
             guiGraphics.drawString(font, clipped, mapX + 2, barY + 3, 0xD8F2FF, false)
-        } else {
-            val hint = font.plainSubstrByWidth(
-                Component.translatable("miehex_revolution.keystone.preview.hover_hint").string,
-                mapBoxSize - 2,
-            )
-            guiGraphics.drawString(font, hint, mapX + 2, barY + 3, 0x9088A8, false)
         }
     }
 
@@ -397,17 +391,7 @@ class RealmKeystonePreviewScreen(
         } else {
             NoisePreviewTextureCache.computeBiomeBreakdown(bp, builtR, targetR)
         }
-        val showAutoClimateHint = bp.biomes.size > 1 && !bp.hasAnyClimateChannel
-        val autoClimateLines = if (showAutoClimateHint) {
-            font.split(Component.translatable("miehex_revolution.keystone.preview.auto_climate"), (rightW - 10).coerceAtLeast(60))
-        } else {
-            emptyList()
-        }
-        val biomeSectionH = 10 + if (bp.biomes.isEmpty()) {
-            10
-        } else {
-            autoClimateLines.size * 10 + breakdown.size * 10
-        }
+        val biomeSectionH = 10 + if (bp.biomes.isEmpty()) 10 else breakdown.size * 10
         val materialsSectionH = if (req.isEmpty) 0 else 10 + 9 + 12 + req.materials.size * 11
         val totalContentH = biomeSectionH + 9 + materialsSectionH
 
@@ -439,12 +423,6 @@ class RealmKeystonePreviewScreen(
             guiGraphics.drawString(font, defaultFull, infoX + 2, cy, 0x8F89A8, false)
             cy += 10
         } else {
-            if (autoClimateLines.isNotEmpty()) {
-                for (line in autoClimateLines) {
-                    guiGraphics.drawString(font, line, infoX + 2, cy, 0x9E90C8, false)
-                    cy += 10
-                }
-            }
             for ((entry, pct) in breakdown) {
                 if (hoveredEntry == entry) {
                     guiGraphics.fill(infoX, cy - 1, infoX + contentW, cy + 9, 0x554C3C7A)
@@ -538,8 +516,19 @@ class RealmKeystonePreviewScreen(
             guiGraphics.fill(ledgerScrollbarX, ledgerThumbY, ledgerScrollbarX + 2, ledgerThumbY + ledgerThumbH, thumbCol)
         }
 
-        // Bottom footer action cue + Sanctum build projection toggle when unformed
+        // Bottom footer status + Sanctum build projection toggle when unformed
         val footerY = panelY + panelH - 15
+        val footerComp: Component? = when (be.phase) {
+            KeystonePhase.CONFIGURING -> null
+            KeystonePhase.INCUBATING -> {
+                val incPct = ((be.incubationTicks.toFloat() / req.incubationTicks.coerceAtLeast(1)) * 100f)
+                    .toInt().coerceIn(0, 100)
+                Component.translatable("miehex_revolution.keystone.lens.incubating", incPct)
+            }
+            KeystonePhase.READY -> Component.translatable("miehex_revolution.keystone.lens.ready")
+            KeystonePhase.OPENING -> Component.translatable("miehex_revolution.keystone.phase.opening")
+            KeystonePhase.OPEN -> Component.translatable("miehex_revolution.keystone.lens.open")
+        }
         if (!be.isStructureFormed && !be.isReturnGate) {
             val btnW = 66
             val btnX = infoX + rightW - btnW
@@ -552,32 +541,11 @@ class RealmKeystonePreviewScreen(
             guiGraphics.fill(btnX + 1, footerY + 1, btnX + btnW - 1, footerY + 11, if (hovered) 0xFF4A2E26.toInt() else 0xFF2E1E1B.toInt())
             val gw = font.width(gLabel)
             guiGraphics.drawString(font, gLabel, btnX + (btnW - gw) / 2, footerY + 2, 0xFFD288, false)
-
-            val footerComp = when (be.phase) {
-                KeystonePhase.CONFIGURING -> Component.translatable("miehex_revolution.keystone.report.configuring")
-                KeystonePhase.INCUBATING -> {
-                    val incPct = ((be.incubationTicks.toFloat() / req.incubationTicks.coerceAtLeast(1)) * 100f)
-                        .toInt().coerceIn(0, 100)
-                    Component.translatable("miehex_revolution.keystone.lens.incubating", incPct)
-                }
-                KeystonePhase.READY -> Component.translatable("miehex_revolution.keystone.lens.ready")
-                KeystonePhase.OPENING -> Component.translatable("miehex_revolution.keystone.phase.opening")
-                KeystonePhase.OPEN -> Component.translatable("miehex_revolution.keystone.preview.walk_to_enter")
+            if (footerComp != null) {
+                val footerTrim = font.plainSubstrByWidth(footerComp.string, (rightW - btnW - 4).coerceAtLeast(20))
+                guiGraphics.drawString(font, footerTrim, infoX, footerY + 2, phaseCol, false)
             }
-            val footerTrim = font.plainSubstrByWidth(footerComp.string, (rightW - btnW - 4).coerceAtLeast(20))
-            guiGraphics.drawString(font, footerTrim, infoX, footerY + 2, phaseCol, false)
-        } else {
-            val footerComp = when (be.phase) {
-                KeystonePhase.CONFIGURING -> Component.translatable("miehex_revolution.keystone.report.configuring")
-                KeystonePhase.INCUBATING -> {
-                    val incPct = ((be.incubationTicks.toFloat() / req.incubationTicks.coerceAtLeast(1)) * 100f)
-                        .toInt().coerceIn(0, 100)
-                    Component.translatable("miehex_revolution.keystone.lens.incubating", incPct)
-                }
-                KeystonePhase.READY -> Component.translatable("miehex_revolution.keystone.lens.ready")
-                KeystonePhase.OPENING -> Component.translatable("miehex_revolution.keystone.phase.opening")
-                KeystonePhase.OPEN -> Component.translatable("miehex_revolution.keystone.preview.walk_to_enter")
-            }
+        } else if (footerComp != null) {
             val footerTrim = font.plainSubstrByWidth(footerComp.string, rightW)
             guiGraphics.drawString(font, footerTrim, infoX, footerY + 2, phaseCol, false)
         }

@@ -85,17 +85,18 @@ object IdeaStemBuilder {
         val derivedDepth = NoiseMapDensityFunctions.derivedDepth(cachedHeight)
 
         val useAutoClimate = resolvedBiomes.size > 1
+        val scale = blueprint.biomeScale
         val temperature = blueprint.channels[NoiseChannel.TEMPERATURE]
-            ?.let { NoiseMapDensityFunctions.cached2D(it, NoiseChannel.TEMPERATURE) }
-            ?: if (useAutoClimate) NoiseMapDensityFunctions.defaultClimate2D(NoiseChannel.TEMPERATURE, heightMap.seed)
+            ?.let { NoiseMapDensityFunctions.cached2D(it, NoiseChannel.TEMPERATURE, blueprint.climateWavelengthScaleFor(it)) }
+            ?: if (useAutoClimate) NoiseMapDensityFunctions.defaultClimate2D(NoiseChannel.TEMPERATURE, heightMap.seed, scale)
             else if (resolvedBiomes.isNotEmpty()) zero else fallback.temperature()
         val vegetation = blueprint.channels[NoiseChannel.HUMIDITY]
-            ?.let { NoiseMapDensityFunctions.cached2D(it, NoiseChannel.HUMIDITY) }
-            ?: if (useAutoClimate) NoiseMapDensityFunctions.defaultClimate2D(NoiseChannel.HUMIDITY, heightMap.seed)
+            ?.let { NoiseMapDensityFunctions.cached2D(it, NoiseChannel.HUMIDITY, blueprint.climateWavelengthScaleFor(it)) }
+            ?: if (useAutoClimate) NoiseMapDensityFunctions.defaultClimate2D(NoiseChannel.HUMIDITY, heightMap.seed, scale)
             else if (resolvedBiomes.isNotEmpty()) zero else fallback.vegetation()
         val continents = blueprint.channels[NoiseChannel.CONTINENTS]
-            ?.let { NoiseMapDensityFunctions.cached2D(it, NoiseChannel.CONTINENTS) }
-            ?: if (useAutoClimate) NoiseMapDensityFunctions.defaultClimate2D(NoiseChannel.CONTINENTS, heightMap.seed)
+            ?.let { NoiseMapDensityFunctions.cached2D(it, NoiseChannel.CONTINENTS, blueprint.climateWavelengthScaleFor(it)) }
+            ?: if (useAutoClimate) NoiseMapDensityFunctions.defaultClimate2D(NoiseChannel.CONTINENTS, heightMap.seed, scale)
             else if (resolvedBiomes.isNotEmpty()) zero else fallback.continents()
         val erosion = blueprint.channels[NoiseChannel.EROSION]
             ?.let { NoiseMapDensityFunctions.cached2D(it, NoiseChannel.EROSION) }

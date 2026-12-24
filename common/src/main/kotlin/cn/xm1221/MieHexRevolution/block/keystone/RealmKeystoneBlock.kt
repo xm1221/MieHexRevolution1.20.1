@@ -212,11 +212,7 @@ class RealmKeystoneBlock : Block(
                 if (result.accepted) {
                     val req = be.currentRequirement()
                     if (result.instantReady) {
-                        player.displayClientMessage(
-                            Component.translatable("miehex_revolution.keystone.feed.infinite")
-                                .withStyle(ChatFormatting.GOLD),
-                            true,
-                        )
+                        // Visual bloom + level-up sound from offerMaterialStack already communicate instant readiness.
                     } else if (result.mediaAdded > 0L) {
                         val addedDust = (result.mediaAdded / MediaConstants.DUST_UNIT).coerceAtLeast(1L)
                         val haveDust = be.suppliedMedia / MediaConstants.DUST_UNIT
@@ -282,9 +278,7 @@ class RealmKeystoneBlock : Block(
             }
             if (!be.isStructureFormed) {
                 if (level.isClientSide) {
-                    val shown = RealmSanctumStructure.toggleClientVisualize(pos)
-                    val key = if (shown) "miehex_revolution.astrolabe.guide_on" else "miehex_revolution.astrolabe.guide_off"
-                    player.displayClientMessage(Component.translatable(key).withStyle(ChatFormatting.AQUA), true)
+                    RealmSanctumStructure.toggleClientVisualize(pos)
                     level.playSound(player, pos, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 0.7f, 1.2f)
                     return InteractionResult.SUCCESS
                 }
@@ -356,8 +350,8 @@ class RealmKeystoneBlock : Block(
     ) {
         super.appendHoverText(stack, level, tooltip, flag)
         val savedMedia = stack.tag?.getLong(RealmKeystoneBlockEntity.KEY_ITEM_MEDIA) ?: 0L
-        if (savedMedia > 0L) {
-            val dust = savedMedia / MediaConstants.DUST_UNIT
+        val dust = savedMedia / MediaConstants.DUST_UNIT
+        if (dust > 0L) {
             tooltip.add(
                 Component.translatable("miehex_revolution.keystone.item.stored_media", dust)
                     .withStyle(ChatFormatting.LIGHT_PURPLE),
@@ -372,7 +366,7 @@ class RealmKeystoneBlock : Block(
             return mutableListOf()
         }
         val drops = super.getDrops(state, params)
-        if (be != null && be.suppliedMedia > 0L) {
+        if (be != null && be.suppliedMedia >= MediaConstants.DUST_UNIT) {
             val selfItem = asItem()
             for (drop in drops) {
                 if (drop.item == selfItem) {

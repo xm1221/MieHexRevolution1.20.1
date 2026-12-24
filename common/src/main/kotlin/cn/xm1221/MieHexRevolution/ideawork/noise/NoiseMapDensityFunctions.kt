@@ -11,10 +11,11 @@ import net.minecraft.world.level.levelgen.DensityFunctions
 class NoiseMap2DDensityFunction(
     val map: NoiseMap,
     val channel: NoiseChannel,
+    val wavelengthScale: Double = 1.0,
 ) : DensityFunction.SimpleFunction {
 
     override fun compute(ctx: DensityFunction.FunctionContext): Double =
-        map.sampleForChannel(ctx.blockX().toDouble(), ctx.blockZ().toDouble(), channel)
+        map.sampleForChannel(ctx.blockX().toDouble(), ctx.blockZ().toDouble(), channel, wavelengthScale)
 
     override fun minValue(): Double = channel.minPhysical
 
@@ -62,10 +63,11 @@ class HeightDeltaDensityFunction(
 class DefaultClimateDensityFunction(
     val channel: NoiseChannel,
     val seed: Long,
+    val biomeScale: RealmBiomeScale = RealmBiomeScale.NORMAL,
 ) : DensityFunction.SimpleFunction {
 
     override fun compute(ctx: DensityFunction.FunctionContext): Double =
-        RealmBlueprint.defaultClimateNoise(channel, ctx.blockX().toDouble(), ctx.blockZ().toDouble(), seed)
+        RealmBlueprint.defaultClimateNoise(channel, ctx.blockX().toDouble(), ctx.blockZ().toDouble(), seed, biomeScale)
 
     override fun minValue(): Double = -1.0
 
@@ -76,11 +78,15 @@ class DefaultClimateDensityFunction(
 }
 
 object NoiseMapDensityFunctions {
-    fun cached2D(map: NoiseMap, channel: NoiseChannel): DensityFunction =
-        DensityFunctions.flatCache(NoiseMap2DDensityFunction(map, channel))
+    fun cached2D(map: NoiseMap, channel: NoiseChannel, wavelengthScale: Double = 1.0): DensityFunction =
+        DensityFunctions.flatCache(NoiseMap2DDensityFunction(map, channel, wavelengthScale))
 
-    fun defaultClimate2D(channel: NoiseChannel, seed: Long): DensityFunction =
-        DensityFunctions.flatCache(DefaultClimateDensityFunction(channel, seed))
+    fun defaultClimate2D(
+        channel: NoiseChannel,
+        seed: Long,
+        biomeScale: RealmBiomeScale = RealmBiomeScale.NORMAL,
+    ): DensityFunction =
+        DensityFunctions.flatCache(DefaultClimateDensityFunction(channel, seed, biomeScale))
 
     fun terrainDensity(cachedHeight: DensityFunction): DensityFunction =
         HeightDeltaDensityFunction(cachedHeight, 1.0 / 16.0, -64.0, 64.0)

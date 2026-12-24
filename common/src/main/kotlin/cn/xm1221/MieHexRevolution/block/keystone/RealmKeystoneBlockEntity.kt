@@ -18,6 +18,7 @@ import cn.xm1221.MieHexRevolution.ideawork.keystone.RealmKeystoneCost
 import cn.xm1221.MieHexRevolution.ideawork.noise.FiniteChunkMath
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseMap
+import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBiomeScale
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmSkyPreset
 import cn.xm1221.MieHexRevolution.ideawork.noise.SealedBiomeEntry
@@ -140,6 +141,8 @@ class RealmKeystoneBlockEntity(
     var seaLevelSetting: Int = RealmBlueprint.DEFAULT_SEA_LEVEL
         private set
     var skyPresetSetting: RealmSkyPreset? = null
+        private set
+    var biomeScaleSetting: RealmBiomeScale = RealmBiomeScale.NORMAL
         private set
     var customSkyColorsSetting: List<Int> = emptyList()
         private set
@@ -315,6 +318,7 @@ class RealmKeystoneBlockEntity(
         var bp = RealmBlueprint(
             seaLevel = seaLevelSetting,
             skyPreset = skyPresetSetting,
+            biomeScale = biomeScaleSetting,
         )
         for (slot in SLOT_NOISE_START..SLOT_NOISE_END) {
             val channel = NoiseChannel.fromSlot(slot - SLOT_NOISE_START) ?: continue
@@ -420,6 +424,35 @@ class RealmKeystoneBlockEntity(
         return req.materials.any { (reqId, need) ->
             (suppliedMaterials[reqId] ?: 0) < need && RealmKeystoneCost.matchesRequirement(reqId, offeredId)
         }
+    }
+
+    /**
+     * Predicate for one-click inventory deposit: accepts Infinite Matter, raw amethyst media items,
+     * and required blocks, while intentionally skipping reusable media containers (Phials / Batteries)
+     * so players never lose personal casting reserves by mistake.
+     */
+    fun canAcceptForQuickDeposit(stack: ItemStack): Boolean {
+        if (isReturnGate || stack.isEmpty || phase != KeystonePhase.CONFIGURING) return false
+        val req = currentRequirement()
+        if (req.isEmpty) return false
+        if (stack.item is InfiniteMatterItem) return true
+        if (remainingMedia(req) > 0L && RealmKeystoneCost.mediaValueOfItem(stack.item) > 0L) return true
+        val offeredId = BuiltInRegistries.ITEM.getKey(stack.item)
+        return req.materials.any { (reqId, need) ->
+            (suppliedMaterials[reqId] ?: 0) < need && RealmKeystoneCost.matchesRequirement(reqId, offeredId)
+        }
+    }
+
+    fun canPlaceBiomeSpirit(stack: ItemStack): Boolean {
+        if (isCreated || isReturnGate || stack.isEmpty || stack.item !is BiomeSpiritItem) return false
+        if (blueprint.biomes.size >= RealmBlueprint.MAX_BIOMES) return false
+        val raw = BiomeSpiritItem.readSpec(stack)
+        val normalized = if (raw.mode == BiomeSpiritMode.BLANK) {
+            raw.upgradeToCustom(level?.server?.registryAccess())
+        } else {
+            raw
+        }
+        return !blueprint.hasBiome(normalized)
     }
 
     fun bindNoiseChannel(slot: Int, map: NoiseMap?): Boolean {
@@ -529,20 +562,24 @@ class RealmKeystoneBlockEntity(
         if (req.isEmpty) return
 
         val infiniteStack = player.inventory.items.firstOrNull { !it.isEmpty && it.item is InfiniteMatterItem }
+            ?: player.inventory.offhand.firstOrNull { !it.isEmpty && it.item is InfiniteMatterItem }
             ?: player.containerMenu.carried.takeIf { !it.isEmpty && it.item is InfiniteMatterItem }
         if (infiniteStack != null) {
-            offerMaterialStack(infiniteStack, consumeFromStack = true)
+            offerMaterialStack(infiniteStack, consumeFromStack = false)
             return
         }
 
+        val consume = !player.abilities.instabuild
         var anyAccepted = false
-        for (i in 0 until player.inventory.items.size) {
-            if (phase != KeystonePhase.CONFIGURING) break
-            val stack = player.inventory.items[i]
-            if (stack.isEmpty || !canAcceptItem(stack)) continue
-            val res = offerMaterialStack(stack, consumeFromStack = true)
-            if (res.accepted) {
-                anyAccepted = true
+        for (list in listOf(player.inventory.items, player.inventory.offhand)) {
+            for (i in 0 until list.size) {
+                if (phase != KeystonePhase.CONFIGURING) break
+                val stack = list[i]
+                if (stack.isEmpty || !canAcceptForQuickDeposit(stack)) continue
+                val res = offerMaterialStack(stack, consumeFromStack = consume)
+                if (res.accepted) {
+                    anyAccepted = true
+                }
             }
         }
         if (anyAccepted) {
@@ -564,6 +601,10 @@ class RealmKeystoneBlockEntity(
         if (isCreated && clamped > builtRadius && phase == KeystonePhase.OPEN) {
             phase = KeystonePhase.CONFIGURING
             incubationTicks = 0
+            val req = currentRequirement()
+            if (!req.isEmpty && allRequirementsSatisfied(req)) {
+                maybeStartIncubation(req)
+            }
         } else if (isCreated && clamped == builtRadius) {
             phase = KeystonePhase.OPEN
             incubationTicks = 0
@@ -597,6 +638,20 @@ class RealmKeystoneBlockEntity(
         if (preset == skyPresetSetting) return
         skyPresetSetting = preset
         blueprint = blueprint.withSkyPreset(preset)
+        markDirtyAndSync()
+    }
+
+    fun setBiomeScaleFromGui(scale: RealmBiomeScale) {
+        if (isCreated || isReturnGate) return
+        if (scale == biomeScaleSetting) return
+        biomeScaleSetting = scale
+        blueprint = blueprint.withBiomeScale(scale)
+        cachedReqValue = null
+        resetIncubationIfNeeded()
+        val req = currentRequirement()
+        if (phase == KeystonePhase.CONFIGURING && !req.isEmpty && allRequirementsSatisfied(req)) {
+            maybeStartIncubation(req)
+        }
         markDirtyAndSync()
     }
 
@@ -1393,7 +1448,7 @@ class RealmKeystoneBlockEntity(
     override fun canPlaceItem(index: Int, stack: ItemStack): Boolean = when (index) {
         in SLOT_NOISE_START..SLOT_NOISE_END -> false
         SLOT_SKY_COLOR -> false
-        in SLOT_BIOME_START..SLOT_BIOME_END -> !isCreated && !isReturnGate && stack.item is BiomeSpiritItem
+        in SLOT_BIOME_START..SLOT_BIOME_END -> canPlaceBiomeSpirit(stack)
         SLOT_FEEDER -> canAcceptItem(stack)
         else -> false
     }
@@ -1435,9 +1490,6 @@ class RealmKeystoneBlockEntity(
             consumeFeederSlot()
             setChanged()
             return
-        }
-        if (slot in SLOT_NOISE_START..SLOT_NOISE_END && items[slot].isEmpty) {
-            NoiseChannel.fromSlot(slot - SLOT_NOISE_START)?.let { spellChannels.remove(it) }
         }
         if (!isCreated && !isReturnGate) {
             rebuildBlueprintFromSlots()
@@ -1495,6 +1547,9 @@ class RealmKeystoneBlockEntity(
         tag.putInt(KEY_ABSORB_RGB, lastAbsorbRgb)
         tag.putInt(KEY_SEA_SETTING, seaLevelSetting)
         skyPresetSetting?.let { tag.putString(KEY_SKY_SETTING, it.key) }
+        if (biomeScaleSetting != RealmBiomeScale.NORMAL) {
+            tag.putString(KEY_BIOME_SCALE, biomeScaleSetting.key)
+        }
         if (customSkyColorsSetting.isNotEmpty()) {
             tag.putIntArray(KEY_SKY_COLORS, customSkyColorsSetting.toIntArray())
         }
@@ -1568,6 +1623,11 @@ class RealmKeystoneBlockEntity(
             RealmSkyPreset.fromKey(tag.getString(KEY_SKY_SETTING))
         } else {
             blueprint.skyPreset
+        }
+        biomeScaleSetting = if (tag.contains(KEY_BIOME_SCALE)) {
+            RealmBiomeScale.fromKey(tag.getString(KEY_BIOME_SCALE)) ?: blueprint.biomeScale
+        } else {
+            blueprint.biomeScale
         }
         customSkyColorsSetting = when {
             tag.contains(KEY_SKY_COLORS, Tag.TAG_INT_ARRAY.toInt()) -> tag.getIntArray(KEY_SKY_COLORS).toList()
@@ -1643,6 +1703,7 @@ class RealmKeystoneBlockEntity(
         private const val KEY_ABSORB_RGB = "absorbRgb"
         private const val KEY_SEA_SETTING = "seaSetting"
         private const val KEY_SKY_SETTING = "skySetting"
+        private const val KEY_BIOME_SCALE = "biomeScale"
         private const val KEY_SKY_COLORS = "skyColors"
         private const val KEY_FORMED = "formed"
         private const val KEY_MATCHED_COUNT = "matchedCount"

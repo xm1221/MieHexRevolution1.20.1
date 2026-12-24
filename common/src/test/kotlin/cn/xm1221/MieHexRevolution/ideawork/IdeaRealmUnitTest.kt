@@ -15,6 +15,7 @@ import cn.xm1221.MieHexRevolution.ideawork.noise.FiniteChunkMath
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseMap
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseMapLimitException
+import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBiomeScale
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmSkyPreset
 import cn.xm1221.MieHexRevolution.ideawork.noise.WorldGenSettingsFilter
@@ -349,12 +350,13 @@ class IdeaRealmUnitTest {
         assertEquals(multiBp, multiBp.withAutoAddedBiome(existingDuplicate))
         assertEquals(multiBp, multiBp.withAutoAddedBiome(custom))
 
-        // withAutoAddedBiome promotes first single biome and preserves both distinct spirits
+        // withAutoAddedBiome preserves both distinct spirits with balanced antipodal derived anchors
         val autoBp = RealmBlueprint()
             .withAutoAddedBiome(custom)
             .withAutoAddedBiome(existing)
         assertEquals(2, autoBp.biomes.size)
-        assertTrue(autoBp.biomes.all { it.climateAnchor != null })
+        assertFalse(autoBp.isSingleBiome)
+        assertNotEquals(autoBp.derivedClimateAnchorFor(0), autoBp.derivedClimateAnchorFor(1))
 
         val pixels = NoisePreviewTextureCache.renderBlueprintPixels(multiBp, 64)
         assertEquals(64 * 64, pixels.size)
@@ -867,9 +869,22 @@ class IdeaRealmUnitTest {
             "miehex_revolution.astrolabe.part.crystal_crown",
         )
         val root = resRoot.resolve("assets/miehex_revolution/lang")
+        val extraKeys = listOf(
+            "item.miehex_revolution.infinite_matter",
+            "item.miehex_revolution.infinite_matter.tooltip",
+            "miehex_revolution.keystone.feed.infinite",
+            "miehex_revolution.keystone.item.stored_media",
+            "miehex_revolution.keystone.ui.btn_deposit",
+            "miehex_revolution.keystone.ui.btn_infinite",
+            "miehex_revolution.keystone.tip.locked",
+            "miehex_revolution.keystone.tip.progress_breakdown",
+            "miehex_revolution.keystone.biome_scale.compact",
+            "miehex_revolution.keystone.biome_scale.normal",
+            "miehex_revolution.keystone.biome_scale.large",
+        )
         for (langFile in listOf("en_us.json", "zh_cn.json", "lzh.json")) {
             val obj = JsonParser.parseString(Files.readString(root.resolve(langFile))).asJsonObject
-            for (k in sanctumKeys) {
+            for (k in sanctumKeys + extraKeys) {
                 assertTrue(obj.has(k), "Missing $k in $langFile")
             }
             for (rk in removedKeys) {
@@ -878,5 +893,75 @@ class IdeaRealmUnitTest {
             val radiusFmt = obj.get("miehex_revolution.astrolabe.ui.radius_val").asString
             assertEquals(3, Regex("%s").findAll(radiusFmt).count(), "radius_val must have 3 %s placeholders in $langFile: $radiusFmt")
         }
+    }
+
+    @Test
+    fun `balanced spherical anchors and biome scale produce rich multi-biome distribution without single-biome collapse`() {
+        val spirits = listOf(
+            BiomeSpiritSpec(mode = BiomeSpiritMode.EXISTING, existingBiomeId = ResourceLocation("minecraft", "plains")),
+            BiomeSpiritSpec(mode = BiomeSpiritMode.EXISTING, existingBiomeId = ResourceLocation("minecraft", "desert")),
+            BiomeSpiritSpec(mode = BiomeSpiritMode.EXISTING, existingBiomeId = ResourceLocation("minecraft", "badlands")),
+            BiomeSpiritSpec(mode = BiomeSpiritMode.EXISTING, existingBiomeId = ResourceLocation("minecraft", "snowy_slopes")),
+        )
+        var baseBp = RealmBlueprint().withChannel(NoiseChannel.HEIGHT, NoiseMap.create(1024L, 50.0, 110.0))
+        for (s in spirits) {
+            baseBp = baseBp.withAutoAddedBiome(s)
+        }
+
+        // All auto anchors sit on an equal-radius sphere so no temperate biome at origin swallows corners,
+        // and identical-climate biomes (desert + badlands) stay well separated.
+        val anchors = (0 until spirits.size).map { baseBp.derivedClimateAnchorFor(it) }
+        for (a in anchors) {
+            val norm = kotlin.math.sqrt(a.first * a.first + a.second * a.second + a.third * a.third)
+            assertEquals(0.72, norm, 0.02, "Auto anchor $a should lie on equal-radius sphere")
+        }
+        for (i in anchors.indices) {
+            for (j in (i + 1) until anchors.size) {
+                val dx = anchors[i].first - anchors[j].first
+                val dy = anchors[i].second - anchors[j].second
+                val dz = anchors[i].third - anchors[j].third
+                val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+                assertTrue(dist > 0.85, "Auto anchors $i and $j collided (dist=$dist)")
+            }
+        }
+
+        // BiomeScale round-trips NBT and changes cacheKey
+        val compactBp = baseBp.withBiomeScale(RealmBiomeScale.COMPACT)
+        val largeBp = baseBp.withBiomeScale(RealmBiomeScale.LARGE)
+        assertNotEquals(compactBp.cacheKey(), baseBp.cacheKey())
+        assertNotEquals(largeBp.cacheKey(), baseBp.cacheKey())
+        assertEquals(RealmBiomeScale.COMPACT, RealmBlueprint.fromTag(compactBp.toTag())?.biomeScale)
+        assertEquals(RealmBiomeScale.LARGE, RealmBlueprint.fromTag(largeBp.toTag())?.biomeScale)
+
+        // Even on a small 5x5 chunk (80x80 block) realm, COMPACT & NORMAL surface >= 3 of 4 biomes (no single-biome dominance)
+        val compactBreakdown = NoisePreviewTextureCache.computeBiomeBreakdown(compactBp, builtRadius = -1, targetRadius = 2)
+        assertTrue(
+            compactBreakdown.count { it.second > 0f } >= 3,
+            "Expected >= 3 active biomes in 5x5 compact realm, got $compactBreakdown",
+        )
+        assertTrue(
+            compactBreakdown.first().second < 75f,
+            "No single biome should swallow >75% in compact 4-biome realm: $compactBreakdown",
+        )
+
+        // Smaller biome scale produces strictly more biome transitions than LARGE across the same area
+        fun countTransitions(bp: RealmBlueprint): Int {
+            var transitions = 0
+            for (z in -64..64 step 4) {
+                var prev = bp.sampleBiomeIndexAt(-64.0, z.toDouble())
+                for (x in -60..64 step 4) {
+                    val cur = bp.sampleBiomeIndexAt(x.toDouble(), z.toDouble())
+                    if (cur != prev) transitions++
+                    prev = cur
+                }
+            }
+            return transitions
+        }
+        val compactTransitions = countTransitions(compactBp)
+        val largeTransitions = countTransitions(largeBp)
+        assertTrue(
+            compactTransitions > largeTransitions,
+            "Expected COMPACT transitions ($compactTransitions) > LARGE transitions ($largeTransitions)",
+        )
     }
 }

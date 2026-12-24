@@ -16,6 +16,7 @@ data class MsgKeystoneActionC2S(
         SET_RADIUS,
         SET_SEA_LEVEL,
         SET_SKY_PRESET,
+        SET_BIOME_SCALE,
         TRIGGER_GENESIS,
         DEPOSIT_FROM_INVENTORY,
         IMPRINT_NOISE_CHANNEL,

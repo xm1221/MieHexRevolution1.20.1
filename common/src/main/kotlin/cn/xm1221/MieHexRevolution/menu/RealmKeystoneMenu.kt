@@ -40,8 +40,7 @@ class RealmKeystoneMenu(
         for (i in 0 until 6) {
             addSlot(object : Slot(container, RealmKeystoneBlockEntity.SLOT_BIOME_START + i, 160 + i * 18, 60) {
                 override fun mayPlace(stack: ItemStack): Boolean =
-                    (blockEntity?.let { !it.isCreated && !it.isReturnGate } ?: true) &&
-                        stack.item is BiomeSpiritItem
+                    blockEntity?.canPlaceBiomeSpirit(stack) ?: (stack.item is BiomeSpiritItem)
 
                 override fun mayPickup(player: Player): Boolean =
                     blockEntity?.let { !it.isCreated && !it.isReturnGate } ?: true
@@ -92,7 +91,7 @@ class RealmKeystoneMenu(
             }
         } else {
             val moved = when {
-                stack.item is BiomeSpiritItem && (blockEntity?.let { !it.isCreated && !it.isReturnGate } == true) ->
+                stack.item is BiomeSpiritItem && (blockEntity?.canPlaceBiomeSpirit(stack) == true) ->
                     moveItemStackTo(stack, MENU_BIOME_START, MENU_BIOME_END + 1, false)
                 blockEntity?.canAcceptItem(stack) == true ->
                     moveItemStackTo(stack, MENU_FEEDER_SLOT, MENU_FEEDER_SLOT + 1, false)

@@ -28,11 +28,11 @@ enum class NoiseChannel(
     val maxPhysical: Double,
 ) {
     HEIGHT(0, "height", "H", 128.0, 4, -64.0, 319.0),
-    TEMPERATURE(1, "temperature", "T", 384.0, 3, -2.0, 2.0),
-    HUMIDITY(2, "humidity", "M", 384.0, 3, -2.0, 2.0),
-    CONTINENTS(3, "continents", "C", 512.0, 4, -2.0, 2.0),
-    EROSION(4, "erosion", "E", 256.0, 3, -2.0, 2.0),
-    WEIRDNESS(5, "weirdness", "W", 192.0, 3, -2.0, 2.0),
+    TEMPERATURE(1, "temperature", "T", 72.0, 3, -2.0, 2.0),
+    HUMIDITY(2, "humidity", "M", 72.0, 3, -2.0, 2.0),
+    CONTINENTS(3, "continents", "C", 96.0, 3, -2.0, 2.0),
+    EROSION(4, "erosion", "E", 128.0, 3, -2.0, 2.0),
+    WEIRDNESS(5, "weirdness", "W", 96.0, 3, -2.0, 2.0),
     ;
 
     companion object {
@@ -114,8 +114,9 @@ data class NoiseMap(
         z: Double,
         clampMin: Double? = null,
         clampMax: Double? = null,
+        wavelengthScale: Double = 1.0,
     ): Double {
-        val safeWavelength = wavelength.coerceIn(MIN_WAVELENGTH, MAX_WAVELENGTH)
+        val safeWavelength = (wavelength * wavelengthScale).coerceIn(MIN_WAVELENGTH, MAX_WAVELENGTH)
         var freq = 1.0 / safeWavelength
         var amp = 1.0
         var sum = 0.0
@@ -151,8 +152,12 @@ data class NoiseMap(
         return v
     }
 
-    fun sampleForChannel(x: Double, z: Double, channel: NoiseChannel): Double =
-        sample(x, z, channel.minPhysical, channel.maxPhysical)
+    fun sampleForChannel(
+        x: Double,
+        z: Double,
+        channel: NoiseChannel,
+        wavelengthScale: Double = 1.0,
+    ): Double = sample(x, z, channel.minPhysical, channel.maxPhysical, wavelengthScale)
 
     fun withWavelength(newWavelength: Double): NoiseMap = copy(
         wavelength = sanitizeFinite(newWavelength, wavelength).coerceIn(MIN_WAVELENGTH, MAX_WAVELENGTH),
