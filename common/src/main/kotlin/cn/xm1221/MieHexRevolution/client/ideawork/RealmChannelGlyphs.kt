@@ -56,28 +56,23 @@ object RealmChannelGlyphs {
 
         when (channel) {
             NoiseChannel.HEIGHT -> {
-                // Mountain silhouette peak with snow crest
                 gui.fill(x + 4, y + 1, x + 6, y + 2, light)
                 gui.fill(x + 3, y + 2, x + 7, y + 3, light)
                 gui.fill(x + 2, y + 3, x + 8, y + 5, main)
                 gui.fill(x + 1, y + 5, x + 9, y + 7, main)
                 gui.fill(x + 0, y + 7, x + 10, y + 9, dark)
-                // Secondary shoulder ridge
                 gui.fill(x + 7, y + 4, x + 9, y + 5, light)
             }
             NoiseChannel.TEMPERATURE -> {
-                // Thermometer stem + glowing bulb
                 gui.fill(x + 4, y + 0, x + 6, y + 6, color(0xB8B0D0, active, 0.85f))
                 gui.fill(x + 4, y + 2, x + 6, y + 6, main)
                 gui.fill(x + 3, y + 6, x + 7, y + 9, main)
                 gui.fill(x + 4, y + 7, x + 6, y + 8, light)
-                // Tick marks
                 gui.fill(x + 7, y + 1, x + 9, y + 2, dark)
                 gui.fill(x + 7, y + 3, x + 8, y + 4, dark)
                 gui.fill(x + 7, y + 5, x + 9, y + 6, dark)
             }
             NoiseChannel.HUMIDITY -> {
-                // Raindrop with specular glint
                 gui.fill(x + 4, y + 1, x + 6, y + 2, main)
                 gui.fill(x + 3, y + 2, x + 7, y + 4, main)
                 gui.fill(x + 2, y + 4, x + 8, y + 7, main)
@@ -85,7 +80,6 @@ object RealmChannelGlyphs {
                 gui.fill(x + 3, y + 4, x + 4, y + 6, light)
             }
             NoiseChannel.CONTINENTS -> {
-                // Island continent rising from ocean waves
                 val sea = color(0x4688E2, active, 0.9f)
                 gui.fill(x + 0, y + 6, x + 10, y + 9, sea)
                 gui.fill(x + 1, y + 7, x + 4, y + 8, light)
@@ -95,7 +89,6 @@ object RealmChannelGlyphs {
                 gui.fill(x + 1, y + 5, x + 9, y + 6, dark)
             }
             NoiseChannel.EROSION -> {
-                // Terraced canyon / mesa strata
                 gui.fill(x + 0, y + 2, x + 4, y + 4, light)
                 gui.fill(x + 6, y + 2, x + 10, y + 4, light)
                 gui.fill(x + 0, y + 4, x + 3, y + 7, main)
@@ -104,7 +97,6 @@ object RealmChannelGlyphs {
                 gui.fill(x + 3, y + 6, x + 7, y + 7, main)
             }
             NoiseChannel.WEIRDNESS -> {
-                // Arcane 4-point star & orbital vortex
                 gui.fill(x + 4, y + 1, x + 6, y + 9, main)
                 gui.fill(x + 1, y + 4, x + 9, y + 6, main)
                 gui.fill(x + 3, y + 3, x + 7, y + 7, light)
@@ -116,22 +108,37 @@ object RealmChannelGlyphs {
         }
     }
 
-    /** Draws a soft sky/pigment droplet icon inside an empty Sky Color slot. */
-    fun drawSkySlotIcon(gui: GuiGraphics, x: Int, y: Int) {
-        val rim = 0xFF4B6496.toInt()
-        val fill = 0xFF70A8E8.toInt()
-        val star = 0xFFD8F0FF.toInt()
+    /** Draws a sky/pigment droplet icon inside the Sky Color imprint slot. */
+    fun drawSkySlotIcon(gui: GuiGraphics, x: Int, y: Int, activeRgb: Int? = null) {
+        val base = activeRgb ?: 0x70A8E8
+        val active = activeRgb != null
+        val rim = color(scaleRgb(base, 0.62f), active, 1.0f)
+        val fill = color(base, active, 1.0f)
+        val star = color(mixWhite(base, 0.55f), active, 1.0f)
         gui.fill(x + 3, y + 2, x + 7, y + 3, rim)
         gui.fill(x + 2, y + 3, x + 8, y + 7, fill)
         gui.fill(x + 3, y + 7, x + 7, y + 8, rim)
         gui.fill(x + 4, y + 4, x + 6, y + 6, star)
     }
 
+    /** Draws a crisp 7×8 padlock icon indicating a parameter locked after Genesis. */
+    fun drawLockIcon(gui: GuiGraphics, x: Int, y: Int, dimmed: Boolean = false) {
+        val shackle = if (dimmed) 0xFF6B6380.toInt() else 0xFFB8AEC8.toInt()
+        val body = if (dimmed) 0xFF564F6C.toInt() else 0xFFD9A640.toInt()
+        val bodyDark = if (dimmed) 0xFF3A354A.toInt() else 0xFF8C6622.toInt()
+        val keyhole = 0xFF1A1628.toInt()
+        gui.fill(x + 2, y + 0, x + 5, y + 1, shackle)
+        gui.fill(x + 1, y + 1, x + 2, y + 3, shackle)
+        gui.fill(x + 5, y + 1, x + 6, y + 3, shackle)
+        gui.fill(x + 0, y + 3, x + 7, y + 8, bodyDark)
+        gui.fill(x + 1, y + 4, x + 6, y + 7, body)
+        gui.fill(x + 3, y + 5, x + 4, y + 7, keyhole)
+    }
+
     /** Draws a crisp inward funnel / deposit icon inside an empty Feeder slot. */
     fun drawFeederIcon(gui: GuiGraphics, x: Int, y: Int, highlight: Boolean) {
         val main = if (highlight) 0xFFE2BE62.toInt() else 0xFF7D6E52.toInt()
         val bright = if (highlight) 0xFFFFE699.toInt() else 0xFFA29274.toInt()
-        // Downward crystal arrow into basin
         gui.fill(x + 4, y + 1, x + 6, y + 5, bright)
         gui.fill(x + 2, y + 4, x + 8, y + 5, main)
         gui.fill(x + 3, y + 5, x + 7, y + 6, main)

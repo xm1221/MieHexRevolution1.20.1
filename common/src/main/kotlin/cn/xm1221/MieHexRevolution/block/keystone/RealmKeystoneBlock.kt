@@ -26,6 +26,7 @@ import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.BlockItem
 import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.TooltipFlag
 import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.Level
@@ -54,8 +55,8 @@ import net.minecraft.world.phys.shapes.VoxelShape
  * World Keystone pedestal & Realm Sanctum multiblock centerpiece:
  * - Standalone: feed Biome Spirits, materials, and media directly (or via Hex spells & hoppers),
  *   inspect via Scrying Lens, or crouch-right-click with an empty hand to project the Sanctum guide.
- * - Formed 5×5×4 Realm Sanctum: right-clicking opens the full 14-slot Sanctum Console GUI for
- *   effortless Noise Focus / Sky Dye / Biome Spirit / material configuration and direct Genesis.
+ * - Formed 5×5×4 Realm Sanctum: right-clicking opens the Sanctum Console GUI for click-to-imprint
+ *   noise/sky configuration, biome spirit slotting, material/media deposit, and direct Genesis.
  */
 class RealmKeystoneBlock : Block(
     BlockBehaviour.Properties.of()
@@ -112,6 +113,10 @@ class RealmKeystoneBlock : Block(
         if (!level.isClientSide) {
             val be = level.getBlockEntity(pos) as? RealmKeystoneBlockEntity ?: return
             be.initializeOnPlace(placer?.uuid, level.server?.overworld()?.seed ?: 0L, pos)
+            val savedMedia = stack.tag?.getLong(RealmKeystoneBlockEntity.KEY_ITEM_MEDIA) ?: 0L
+            if (savedMedia > 0L) {
+                be.restoreStoredMediaFromItem(savedMedia)
+            }
         }
     }
 
@@ -199,14 +204,20 @@ class RealmKeystoneBlock : Block(
             return InteractionResult.sidedSuccess(level.isClientSide)
         }
 
-        // 4. Direct-feed needed media (dust/shard/charged/phial/battery) or material block
+        // 4. Direct-feed needed media (dust/shard/charged/phial/battery), material block, or Creative Infinite Matter
         if (!held.isEmpty && be.phase == KeystonePhase.CONFIGURING && be.canAcceptItem(held)) {
             if (!level.isClientSide) {
                 val consume = !player.abilities.instabuild
                 val result = be.offerMaterialStack(held, consumeFromStack = consume)
                 if (result.accepted) {
                     val req = be.currentRequirement()
-                    if (result.mediaAdded > 0L) {
+                    if (result.instantReady) {
+                        player.displayClientMessage(
+                            Component.translatable("miehex_revolution.keystone.feed.infinite")
+                                .withStyle(ChatFormatting.GOLD),
+                            true,
+                        )
+                    } else if (result.mediaAdded > 0L) {
                         val addedDust = (result.mediaAdded / MediaConstants.DUST_UNIT).coerceAtLeast(1L)
                         val haveDust = be.suppliedMedia / MediaConstants.DUST_UNIT
                         val needDust = req.mediaCost / MediaConstants.DUST_UNIT
@@ -281,7 +292,7 @@ class RealmKeystoneBlock : Block(
             }
         }
 
-        // 7. Formed Realm Sanctum multiblock: right-click opens the full 14-slot Sanctum Console GUI!
+        // 7. Formed Realm Sanctum multiblock: right-click opens the Sanctum Console GUI
         if (!be.isReturnGate) {
             if (!level.isClientSide) {
                 val validation = be.revalidateStructure(sync = true)
@@ -337,13 +348,39 @@ class RealmKeystoneBlock : Block(
         return InteractionResult.PASS
     }
 
+    override fun appendHoverText(
+        stack: ItemStack,
+        level: BlockGetter?,
+        tooltip: MutableList<Component>,
+        flag: TooltipFlag,
+    ) {
+        super.appendHoverText(stack, level, tooltip, flag)
+        val savedMedia = stack.tag?.getLong(RealmKeystoneBlockEntity.KEY_ITEM_MEDIA) ?: 0L
+        if (savedMedia > 0L) {
+            val dust = savedMedia / MediaConstants.DUST_UNIT
+            tooltip.add(
+                Component.translatable("miehex_revolution.keystone.item.stored_media", dust)
+                    .withStyle(ChatFormatting.LIGHT_PURPLE),
+            )
+        }
+    }
+
     @Suppress("OVERRIDE_DEPRECATION")
     override fun getDrops(state: BlockState, params: LootParams.Builder): MutableList<ItemStack> {
         val be = params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) as? RealmKeystoneBlockEntity
         if (be != null && be.isReturnGate) {
             return mutableListOf()
         }
-        return super.getDrops(state, params)
+        val drops = super.getDrops(state, params)
+        if (be != null && be.suppliedMedia > 0L) {
+            val selfItem = asItem()
+            for (drop in drops) {
+                if (drop.item == selfItem) {
+                    drop.orCreateTag.putLong(RealmKeystoneBlockEntity.KEY_ITEM_MEDIA, be.suppliedMedia)
+                }
+            }
+        }
+        return drops
     }
 
     @Suppress("OVERRIDE_DEPRECATION")
@@ -357,17 +394,14 @@ class RealmKeystoneBlock : Block(
         if (!state.`is`(newState.block)) {
             val be = level.getBlockEntity(pos) as? RealmKeystoneBlockEntity
             if (be != null && !level.isClientSide) {
-                // Drop all slotted focuses, pigments, unconsumed spirits, and feeder items
                 Containers.dropContents(level, pos, be)
-                // Drop any extra spell-sealed biomes (before genesis)
                 if (!be.isCreated && !be.isReturnGate) {
                     for (spec in be.drainExtraUnSlottedBiomes()) {
                         val stack = BiomeSpiritItem.createStackFromSpec(spec)
                         Containers.dropItemStack(level, pos.x + 0.5, pos.y + 0.7, pos.z + 0.5, stack)
                     }
                 }
-                // Refund any pending materials & media fed into the Keystone
-                be.refundAllPendingSupplies(null)
+                // Stored media is preserved on the dropped Keystone item NBT; stored materials are non-refundable.
             }
         }
         super.onRemove(state, level, pos, newState, movedByPiston)
@@ -380,7 +414,6 @@ class RealmKeystoneBlock : Block(
     override fun animateTick(state: BlockState, level: Level, pos: BlockPos, random: RandomSource) {
         val be = level.getBlockEntity(pos) as? RealmKeystoneBlockEntity ?: return
 
-        // Sanctum corner-spire arcane siphon particles
         if (be.isStructureFormed && random.nextInt(2) == 0) {
             val corner = RealmSanctumStructure.CORNER_CROWN_OFFSETS[random.nextInt(RealmSanctumStructure.CORNER_CROWN_OFFSETS.size)]
             val sx = pos.x + corner.x + 0.5
