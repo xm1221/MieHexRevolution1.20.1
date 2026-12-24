@@ -17,6 +17,11 @@ data class MsgKeystoneActionC2S(
         SET_SEA_LEVEL,
         SET_SKY_PRESET,
         TRIGGER_GENESIS,
+        DEPOSIT_FROM_INVENTORY,
+        IMPRINT_NOISE_CHANNEL,
+        CLEAR_NOISE_CHANNEL,
+        IMPRINT_SKY_COLOR,
+        CLEAR_SKY_COLOR,
     }
 
     companion object : Miehex_revolutionMessageCompanion<MsgKeystoneActionC2S> {
