@@ -140,9 +140,6 @@ object Miehex_revolutionActions : Miehex_revolutionRegistrar<ActionRegistryEntry
     val NOISE_SAMPLE = make("noise/sample", HexDir.EAST, "qdwawwdwqd", OpNoiseMapOps.Sample)
     val NOISE_BLEND = make("noise/blend", HexDir.EAST, "qdwawwdwqe", OpNoiseMapOps.Blend)
     val REALM_KEYSTONE_NOISE = make("realm/keystone_noise", HexDir.EAST, "wqaqqqqeawqwqwqwqwqwwqqeadaeqqeqqeadaeqq", OpRealmKeystoneOps.BindNoise)
-    val REALM_KEYSTONE_CONFIG = make("realm/keystone_config", HexDir.EAST, "wqaqqqqeaqeaeqqqeaeq", OpRealmKeystoneOps.Configure)
-    val REALM_KEYSTONE_BIOME = make("realm/keystone_biome", HexDir.EAST, "wqaqqqqeeqwqqe", OpRealmKeystoneOps.BindBiome)
-    val REALM_KEYSTONE_INFUSE = make("realm/keystone_infuse", HexDir.EAST, "wqaqqqqeqwqqwwwwqqw", OpRealmKeystoneOps.InfuseMedia)
 
     private fun make(name: String, startDir: HexDir, signature: String, action: Action) =
         make(name, startDir, signature) { action }

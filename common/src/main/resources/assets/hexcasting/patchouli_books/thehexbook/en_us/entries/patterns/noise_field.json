@@ -49,30 +49,6 @@
       "input": "vector, num, noise_map | null",
       "output": "",
       "text": "miehex_revolution.page.realm/keystone_noise"
-    },
-    {
-      "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:realm/keystone_config",
-      "anchor": "miehex_revolution:realm/keystone_config",
-      "input": "vector, num | null, num | null, num | null",
-      "output": "",
-      "text": "miehex_revolution.page.realm/keystone_config"
-    },
-    {
-      "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:realm/keystone_biome",
-      "anchor": "miehex_revolution:realm/keystone_biome",
-      "input": "vector, vector | null",
-      "output": "",
-      "text": "miehex_revolution.page.realm/keystone_biome"
-    },
-    {
-      "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:realm/keystone_infuse",
-      "anchor": "miehex_revolution:realm/keystone_infuse",
-      "input": "vector, num",
-      "output": "",
-      "text": "miehex_revolution.page.realm/keystone_infuse"
     }
   ]
 }

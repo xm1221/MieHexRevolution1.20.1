@@ -173,7 +173,7 @@ class IdeaRealmUnitTest {
     }
 
     @Test
-    fun `all 14 ideawork and blueprint action patterns are drawable without self-overlap and have unique signatures`() {
+    fun `all 11 ideawork and blueprint action patterns are drawable without self-overlap and have unique signatures`() {
         val existingSignatures = listOf(
             "qqadad", "aawewewaqweedeewqawewe", "deewqqa", "aqqweed", "daqqqeeeda",
             "wqqqqwqedwwde", "qwawqwaqewdwewd", "wqaqqqqqeawqwqwqwqwqw", "wdwewawqwqw", "qqqqqdeee",
@@ -200,9 +200,6 @@ class IdeaRealmUnitTest {
             "noise/sample" to (HexDir.EAST to "qdwawwdwqd"),
             "noise/blend" to (HexDir.EAST to "qdwawwdwqe"),
             "realm/keystone_noise" to (HexDir.EAST to "wqaqqqqeawqwqwqwqwqwwqqeadaeqqeqqeadaeqq"),
-            "realm/keystone_config" to (HexDir.EAST to "wqaqqqqeaqeaeqqqeaeq"),
-            "realm/keystone_biome" to (HexDir.EAST to "wqaqqqqeeqwqqe"),
-            "realm/keystone_infuse" to (HexDir.EAST to "wqaqqqqeqwqqwwwwqqw"),
         )
 
         val seen = HashSet<String>(existingSignatures)
