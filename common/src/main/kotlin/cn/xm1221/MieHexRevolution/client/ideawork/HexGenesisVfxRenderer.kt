@@ -1,6 +1,5 @@
 package cn.xm1221.MieHexRevolution.client.ideawork
 
-import at.petrak.hexcasting.common.particles.ConjureParticleOptions
 import cn.xm1221.MieHexRevolution.Miehex_revolution
 import cn.xm1221.ideawork.api.vfx.BuiltinVfxPresets
 import cn.xm1221.ideawork.api.vfx.VfxClientContext
@@ -8,15 +7,12 @@ import cn.xm1221.ideawork.api.vfx.VfxRenderer
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /**
- * High-priority client VFX renderer routing IdeaWork's 5 genesis presets directly to
- * [GenesisWorldVfxRenderer] for unrestrained additive 3D world-space geometry, paired with
- * ambient audio cues and minimal accent Conjure wisps.
+ * Client VFX director routing IdeaWork cues directly to directed 3D spatial staging in
+ * [GenesisWorldVfxRenderer] and tactile camera impulses in [RealmCinematicDirector] —
+ * zero particle spam, zero generic glowing ribbon rings.
  */
 object HexGenesisVfxRenderer : VfxRenderer {
     override val id: ResourceLocation = Miehex_revolution.id("hex_genesis_vfx")
@@ -31,14 +27,15 @@ object HexGenesisVfxRenderer : VfxRenderer {
 
     override fun renderTick(context: VfxClientContext) {
         val rgb = if (context.hasCustomColor) context.colorRgb and 0xFFFFFF else FALLBACK_RGB
-        val accentRgb = brightenRgb(rgb, 0.45f)
+        val accentRgb = brightenRgb(rgb, 0.42f)
+        val level = context.level
+        val a = context.anchor
 
-        // Submit to the unrestrained 3D additive world renderer
         GenesisWorldVfxRenderer.submit(
             instanceId = context.instanceId,
             presetId = context.presetId,
-            dimensionId = context.level.dimension().location(),
-            anchor = context.anchor,
+            dimensionId = level.dimension().location(),
+            anchor = a,
             radius = context.radius,
             durationTicks = context.durationTicks,
             seed = context.seed,
@@ -47,47 +44,19 @@ object HexGenesisVfxRenderer : VfxRenderer {
             elapsedTicks = context.elapsedTicks,
         )
 
-        val level = context.level
-        val a = context.anchor
         if (context.elapsedTicks == 0) {
             when (context.presetId) {
-                BuiltinVfxPresets.GENESIS_RIFT ->
-                    level.playLocalSound(a.x, a.y, a.z, SoundEvents.PORTAL_TRIGGER, SoundSource.AMBIENT, 0.75f, 1.0f, false)
+                BuiltinVfxPresets.GENESIS_RIFT -> {
+                    level.playLocalSound(a.x, a.y, a.z, SoundEvents.GLASS_BREAK, SoundSource.AMBIENT, 0.72f, 0.56f, false)
+                    RealmCinematicDirector.triggerCameraTremor(0.80f, 380L, a, maxDist = 18.0)
+                }
                 BuiltinVfxPresets.GENESIS_BLOOM ->
-                    level.playLocalSound(a.x, a.y, a.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.AMBIENT, 0.85f, 1.15f, false)
-                BuiltinVfxPresets.DIMENSIONAL_COLLAPSE ->
-                    level.playLocalSound(a.x, a.y, a.z, SoundEvents.ENDERMAN_TELEPORT, SoundSource.AMBIENT, 0.8f, 0.72f, false)
+                    level.playLocalSound(a.x, a.y, a.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.AMBIENT, 0.75f, 1.22f, false)
+                BuiltinVfxPresets.DIMENSIONAL_COLLAPSE -> {
+                    level.playLocalSound(a.x, a.y, a.z, SoundEvents.RESPAWN_ANCHOR_DEPLETE.value(), SoundSource.AMBIENT, 0.85f, 0.55f, false)
+                    RealmCinematicDirector.triggerCameraTremor(1.10f, 520L, a, maxDist = 24.0)
+                }
                 else -> {}
-            }
-        }
-        if (context.presetId == BuiltinVfxPresets.TERRA_PULSE && context.elapsedTicks % 16 == 0) {
-            level.playLocalSound(a.x, a.y, a.z, SoundEvents.AMETHYST_BLOCK_PLACE, SoundSource.AMBIENT, 0.45f, 1.05f, false)
-        }
-
-        // Light accent wisps strictly as atmospheric complement to the 3D geometry
-        if (context.elapsedTicks % 3 == 0) {
-            val conjure = ConjureParticleOptions((0xFF shl 24) or accentRgb)
-            val ang = context.elapsedTicks * 0.25
-            val r = (context.radius * 0.45).coerceAtLeast(0.8)
-            level.addParticle(
-                conjure,
-                a.x + cos(ang) * r,
-                a.y + 0.6 + (context.elapsedTicks % 12) * 0.14,
-                a.z + sin(ang) * r,
-                0.0,
-                0.04,
-                0.0,
-            )
-            if (context.presetId == BuiltinVfxPresets.GENESIS_RIFT) {
-                level.addParticle(
-                    conjure,
-                    a.x + cos(ang + PI) * r * 0.7,
-                    a.y + 1.2 + (context.elapsedTicks % 15) * 0.22,
-                    a.z + sin(ang + PI) * r * 0.7,
-                    0.0,
-                    0.09,
-                    0.0,
-                )
             }
         }
     }

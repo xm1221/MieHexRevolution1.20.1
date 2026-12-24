@@ -17,10 +17,12 @@ data class MsgKeystoneActionC2S(
         SET_SEA_LEVEL,
         SET_SKY_PRESET,
         SET_BIOME_SCALE,
-        TRIGGER_GENESIS,
+        SET_DAY_CYCLE,
+        IMPRINT_DAY_CYCLE,
         DEPOSIT_FROM_INVENTORY,
         IMPRINT_NOISE_CHANNEL,
         CLEAR_NOISE_CHANNEL,
+        CYCLE_NOISE_WAVELENGTH,
         IMPRINT_SKY_COLOR,
         CLEAR_SKY_COLOR,
     }

@@ -6,6 +6,7 @@ import cn.xm1221.MieHexRevolution.ideawork.noise.RealmSkyPreset
 import cn.xm1221.MieHexRevolution.menu.RealmKeystoneMenu
 import cn.xm1221.MieHexRevolution.networking.msg.Miehex_revolutionMessageC2S
 import cn.xm1221.MieHexRevolution.networking.msg.MsgKeystoneActionC2S
+import cn.xm1221.MieHexRevolution.networking.msg.MsgKeystonePaintC2S
 import dev.architectury.networking.NetworkManager.PacketContext
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.phys.Vec3
@@ -31,13 +32,26 @@ fun Miehex_revolutionMessageC2S.applyOnServer(ctx: PacketContext) = ctx.queue {
                 MsgKeystoneActionC2S.Action.SET_BIOME_SCALE -> {
                     RealmBiomeScale.fromIndex(intArg)?.let { be.setBiomeScaleFromGui(it) }
                 }
-                MsgKeystoneActionC2S.Action.TRIGGER_GENESIS -> be.triggerGenesisFromGui(player)
+                MsgKeystoneActionC2S.Action.SET_DAY_CYCLE -> be.setDayCycleFromGui(intArg.toLong())
+                MsgKeystoneActionC2S.Action.IMPRINT_DAY_CYCLE -> be.imprintDayCycleFromGui(menu.carried)
                 MsgKeystoneActionC2S.Action.DEPOSIT_FROM_INVENTORY -> be.depositFromPlayerInventory(player)
                 MsgKeystoneActionC2S.Action.IMPRINT_NOISE_CHANNEL -> be.imprintNoiseChannelFromGui(intArg, menu.carried, player)
                 MsgKeystoneActionC2S.Action.CLEAR_NOISE_CHANNEL -> be.clearNoiseChannelFromGui(intArg, player)
+                MsgKeystoneActionC2S.Action.CYCLE_NOISE_WAVELENGTH -> be.cycleNoiseWavelengthFromGui(intArg)
                 MsgKeystoneActionC2S.Action.IMPRINT_SKY_COLOR -> be.imprintSkyColorFromGui(menu.carried, player)
                 MsgKeystoneActionC2S.Action.CLEAR_SKY_COLOR -> be.clearSkyColorFromGui(player)
             }
+        }
+        is MsgKeystonePaintC2S -> {
+            val player = ctx.player as? ServerPlayer ?: return@queue
+            val level = player.serverLevel()
+            if (player.distanceToSqr(Vec3.atCenterOf(pos)) > 64.0) return@queue
+            if (!level.isLoaded(pos)) return@queue
+            val be = level.getBlockEntity(pos) as? RealmKeystoneBlockEntity ?: return@queue
+            if (be.isReturnGate || be.isCreated) return@queue
+            val menu = player.containerMenu as? RealmKeystoneMenu ?: return@queue
+            if (menu.blockEntity !== be) return@queue
+            be.paintNoiseChannelFromGui(slot, gridSize, minBlock, spanBlocks, deltas)
         }
     }
 }

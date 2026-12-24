@@ -189,10 +189,10 @@ class IdeaRealmUnitTest {
             "realm/destroy" to (HexDir.EAST to "wqaqqqqeawqwqwqwqw"),
             "realm/contract" to (HexDir.NORTH_EAST to "qaqqwwqaqqqqeawqwqwqwqw"),
             "realm/current" to (HexDir.EAST to "wqaqqqqeawqwqwqwqwqw"),
-            "realm/preview_noise" to (HexDir.EAST to "wqaqqqqeqqqwwwqqeqqwwwqq"),
             "noise/create" to (HexDir.EAST to "qdwawwdwq"),
-            "noise/scale" to (HexDir.EAST to "qwdwwae"),
-            "noise/stamp" to (HexDir.EAST to "qwaawwwddwe"),
+            "noise/world" to (HexDir.EAST to "qdwawwdwqa"),
+            "noise/sample" to (HexDir.EAST to "qdwawwdwqd"),
+            "noise/blend" to (HexDir.EAST to "qdwawwdwqe"),
             "realm/keystone_noise" to (HexDir.EAST to "wqaqqqqeawqwqwqwqwqwwqqeadaeqqeqqeadaeqq"),
             "realm/keystone_config" to (HexDir.EAST to "wqaqqqqeaqeaeqqqeaeq"),
             "realm/keystone_biome" to (HexDir.EAST to "wqaqqqqeeqwqqe"),
@@ -229,6 +229,7 @@ class IdeaRealmUnitTest {
             root.resolve("data/miehex_revolution/dimension_type/idea_night.json"),
             root.resolve("data/miehex_revolution/dimension_type/idea_twilight.json"),
             root.resolve("data/miehex_revolution/dimension_type/idea_day.json"),
+            root.resolve("data/miehex_revolution/dimension_type/idea_cycle.json"),
             root.resolve("data/miehex_revolution/dimension_type/idea_end.json"),
             root.resolve("data/miehex_revolution/dimension_type/idea_nether.json"),
             root.resolve("assets/hexcasting/patchouli_books/thehexbook/en_us/entries/items/biome_spirit.json"),
@@ -252,6 +253,8 @@ class IdeaRealmUnitTest {
             root.resolve("data/miehex_revolution/recipes/biome_spirit/lush_caves.json"),
             root.resolve("data/miehex_revolution/recipes/biome_spirit/deep_dark.json"),
             root.resolve("assets/miehex_revolution/models/item/biome_spirit.json"),
+            root.resolve("assets/miehex_revolution/models/item/chrono_dial.json"),
+            root.resolve("data/miehex_revolution/recipes/chrono_dial.json"),
             root.resolve("assets/miehex_revolution/blockstates/realm_keystone.json"),
             root.resolve("assets/miehex_revolution/models/block/realm_keystone.json"),
             root.resolve("assets/miehex_revolution/models/item/realm_keystone.json"),
@@ -830,8 +833,6 @@ class IdeaRealmUnitTest {
             "miehex_revolution.astrolabe.ui.dry_short",
             "miehex_revolution.astrolabe.ui.btn_guide_on",
             "miehex_revolution.astrolabe.ui.btn_guide_off",
-            "miehex_revolution.astrolabe.ui.btn_genesis",
-            "miehex_revolution.astrolabe.ui.btn_expand",
             "miehex_revolution.astrolabe.ui.btn_open",
             "miehex_revolution.astrolabe.ui.btn_supplying",
             "miehex_revolution.astrolabe.tip.sky_color",
@@ -983,10 +984,10 @@ class IdeaRealmUnitTest {
             )
         }
 
-        // Auto-suggested sea level keeps land dominant (~70-85% land, ~15-35% water) across arbitrary height ranges
+        // Auto-suggested sea level keeps land clearly dominant (<= 30% water) across arbitrary height ranges
         val h0to100 = NoiseMap.create(42L, 0.0, 100.0).boundToChannel(NoiseChannel.HEIGHT)
         val suggestedSea = RealmBlueprint.suggestedSeaLevelFor(h0to100)
-        assertEquals(36, suggestedSea)
+        assertEquals(25, suggestedSea)
         var underwater = 0
         var totalSamples = 0
         for (x in -32..48 step 4) {
@@ -998,6 +999,67 @@ class IdeaRealmUnitTest {
             }
         }
         val oceanRatio = underwater.toDouble() / totalSamples.toDouble()
-        assertTrue(oceanRatio in 0.10..0.45, "Expected balanced ocean ratio in [10%, 45%], got ${oceanRatio * 100}%")
+        assertTrue(oceanRatio in 0.02..0.30, "Expected land-dominant ocean ratio in [2%, 30%], got ${oceanRatio * 100}%")
+
+        // Canonical 1-arg [-1, 1] NoiseMap maps cleanly to Overworld elevation (36..108) with land-dominant sea level
+        val normHeight = NoiseMap.create(12345L).boundToChannel(NoiseChannel.HEIGHT)
+        assertTrue(normHeight.isNormalized)
+        val normSea = RealmBlueprint.suggestedSeaLevelFor(normHeight)
+        assertTrue(normSea in 50..62, "Expected normalized height suggested sea level in [50, 62], got $normSea")
+        val centerY = normHeight.sampleForChannel(0.0, 0.0, NoiseChannel.HEIGHT)
+        assertTrue(centerY in 30.0..115.0, "Expected normalized height sample in Overworld Y band, got $centerY")
+
+        // NoisePaintLayer round-trips NBT, applies O(1) bilinear deltas, and renders on the canvas
+        val g = cn.xm1221.MieHexRevolution.ideawork.noise.NoisePaintLayer.DEFAULT_GRID_SIZE
+        val bytes = ByteArray(g * g)
+        for (gz in 12..19) {
+            for (gx in 12..19) {
+                bytes[gz * g + gx] = 90.toByte()
+            }
+        }
+        val paintLayer = cn.xm1221.MieHexRevolution.ideawork.noise.NoisePaintLayer(g, -32, 80, bytes)
+        val painted = normHeight.withPaintLayer(paintLayer)
+        val decoded = NoiseMap.fromTag(painted.toTag())!!
+        assertEquals(painted, decoded)
+        val liftedY = decoded.sampleForChannel(8.0, 8.0, NoiseChannel.HEIGHT)
+        assertTrue(liftedY > centerY + 25.0, "Expected positive paint delta to lift height ($liftedY vs $centerY)")
+        // Corner/border cells inside [minBlock, minBlock + spanBlocks] must retain full paint delta (no dead edges)
+        val edgeBytes = ByteArray(g * g) { 100.toByte() }
+        val edgeLayer = cn.xm1221.MieHexRevolution.ideawork.noise.NoisePaintLayer(g, 0, 16, edgeBytes)
+        assertTrue(edgeLayer.sampleDelta(0.0, 0.0) > 1.4, "Corner (0,0) inside painted realm must keep full delta")
+        assertTrue(edgeLayer.sampleDelta(16.0, 16.0) > 1.4, "Far corner (16,16) inside painted realm must keep full delta")
+        assertTrue(edgeLayer.sampleDelta(-2.0, 8.0) in 0.4..1.3, "2-block outer feather should smoothly taper")
+        assertEquals(0.0, edgeLayer.sampleDelta(-5.0, 8.0), 1e-9, "Beyond feather margin should return 0.0")
+        val canvasPixels = NoisePreviewTextureCache.renderNoiseCanvasPixels(
+            baseBp.withChannel(NoiseChannel.HEIGHT, decoded),
+            NoiseChannel.HEIGHT,
+            decoded,
+            targetRadius = 2,
+            size = 64,
+        )
+        assertEquals(64 * 64, canvasPixels.size)
+        assertTrue(canvasPixels.toSet().size >= 6)
+
+        // Noise blend round-trips NBT & produces intermediate values
+        val mA = NoiseMap.create(101L)
+        val mB = NoiseMap.create(202L)
+        val blended = mA.withBlend(mB, 0.5)
+        assertEquals(blended, NoiseMap.fromTag(blended.toTag()))
+        val vA = mA.sampleNormalized(12.0, -24.0, NoiseChannel.HEIGHT)
+        val vB = mB.sampleNormalized(12.0, -24.0, NoiseChannel.HEIGHT)
+        val vMix = blended.sampleNormalized(12.0, -24.0, NoiseChannel.HEIGHT)
+        assertEquals((vA + vB) * 0.5, vMix, 1e-6)
+
+        // Day-night cycle ticks round-trip in RealmBlueprint and select idea_cycle vs fixed dimension types
+        val fastBp = baseBp.withDayCycleTicks(6000L)
+        val decodedFast = RealmBlueprint.fromTag(fastBp.toTag())!!
+        assertEquals(6000L, decodedFast.dayCycleTicks)
+        assertTrue(decodedFast.hasActiveDayCycle())
+        assertEquals(cn.xm1221.MieHexRevolution.ideawork.RealmPalette.DIM_TYPE_CYCLE, decodedFast.effectiveDimensionTypeId())
+
+        val frozenBp = baseBp.withDayCycleTicks(0L)
+        assertEquals(0L, RealmBlueprint.fromTag(frozenBp.toTag())!!.dayCycleTicks)
+        assertFalse(frozenBp.hasActiveDayCycle())
+        assertEquals(cn.xm1221.MieHexRevolution.ideawork.RealmPalette.DIM_TYPE_DAY, frozenBp.effectiveDimensionTypeId())
     }
 }

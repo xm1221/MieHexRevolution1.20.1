@@ -2,6 +2,8 @@ package cn.xm1221.MieHexRevolution.networking.handler
 
 import dev.architectury.networking.NetworkManager.PacketContext
 import cn.xm1221.MieHexRevolution.client.MieHexRevolutionSkyTints
+import cn.xm1221.MieHexRevolution.client.ideawork.ClientRealmTimeStore
+import cn.xm1221.MieHexRevolution.client.ideawork.RealmCinematicDirector
 import cn.xm1221.MieHexRevolution.config.Miehex_revolutionServerConfig
 import cn.xm1221.MieHexRevolution.networking.msg.*
 import cn.xm1221.MieHexRevolution.util.ClientImportKeys
@@ -24,6 +26,12 @@ fun Miehex_revolutionMessageS2C.applyOnClient(ctx: PacketContext) = ctx.queue {
             MieHexRevolutionSkyTints.clear(this)
         }
 
-        // add more client-side message handlers here
+        is MsgRealmTimeS2C -> {
+            ClientRealmTimeStore.applySync(this)
+        }
+
+        is MsgRealmTransitionS2C -> {
+            RealmCinematicDirector.triggerTeleportTransition(primaryRgb, secondaryRgb, entering)
+        }
     }
 }

@@ -26,6 +26,7 @@ object Miehex_revolutionCreativeTabs {
             ItemStack(Miehex_revolutionBlocks.IDEA_FULL.get()),
             ItemStack(Miehex_revolutionBlocks.REALM_KEYSTONE.get()),
             ItemStack(Miehex_revolutionBlocks.REALM_PYLON.get()),
+            ItemStack(Miehex_revolutionBlocks.CHRONO_DIAL.get()),
             ItemStack(Miehex_revolutionBlocks.INFINITE_MATTER.get()),
             shard,
             ItemStack(Miehex_revolutionBlocks.CUSTOM_PIGMENT.get()),

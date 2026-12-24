@@ -135,6 +135,7 @@ data class RealmBlueprint(
     val customSkyRgb: Int? = null,
     val customSkyColors: List<Int> = emptyList(),
     val biomeScale: RealmBiomeScale = RealmBiomeScale.NORMAL,
+    val dayCycleTicks: Long = DEFAULT_DAY_CYCLE_TICKS,
 ) {
     val heightMap: NoiseMap? get() = channels[NoiseChannel.HEIGHT]
 
@@ -181,6 +182,36 @@ data class RealmBlueprint(
     fun withSkyPreset(preset: RealmSkyPreset?): RealmBlueprint = copy(skyPreset = preset)
 
     fun withBiomeScale(scale: RealmBiomeScale): RealmBlueprint = copy(biomeScale = scale)
+
+    fun withDayCycleTicks(ticks: Long): RealmBlueprint {
+        val normalized = if (ticks <= 0L) 0L else ticks.coerceIn(MIN_DAY_CYCLE_TICKS, MAX_DAY_CYCLE_TICKS)
+        return copy(dayCycleTicks = normalized)
+    }
+
+    /** True if this realm runs an active day-night cycle (not End/Nether and not frozen). */
+    fun hasActiveDayCycle(): Boolean {
+        val preset = skyPreset
+        if (preset == RealmSkyPreset.END || preset == RealmSkyPreset.NETHER) return false
+        return dayCycleTicks > 0L
+    }
+
+    /** Resolves the Minecraft DimensionType ID for this blueprint (dynamic cycle vs fixed sky). */
+    fun effectiveDimensionTypeId(): ResourceLocation {
+        val preset = skyPreset
+        if (preset == RealmSkyPreset.END) return RealmPalette.DIM_TYPE_END
+        if (preset == RealmSkyPreset.NETHER) return RealmPalette.DIM_TYPE_NETHER
+        if (dayCycleTicks > 0L) return RealmPalette.DIM_TYPE_CYCLE
+        return preset?.dimensionTypeId ?: if (isVoid) RealmPalette.DIM_TYPE_TWILIGHT else RealmPalette.DIM_TYPE_DAY
+    }
+
+    /** Initial dayTime when a cycling realm is first created, matching the chosen sky mood. */
+    fun initialDayTime(): Long = when (skyPreset) {
+        RealmSkyPreset.TWILIGHT -> 12800L
+        RealmSkyPreset.NIGHT -> 18000L
+        RealmSkyPreset.DAY -> 6000L
+        null -> if (isVoid) 12800L else 6000L
+        else -> 6000L
+    }
 
     fun withCustomSkyRgb(rgb: Int?): RealmBlueprint = copy(
         customSkyRgb = rgb?.let { it and 0xFFFFFF },
@@ -348,6 +379,7 @@ data class RealmBlueprint(
             .append(':').append(enableCaves)
             .append(':').append(skyPreset?.key ?: "auto")
             .append(':').append(biomeScale.key)
+            .append(':').append(dayCycleTicks)
             .append(':').append(skyKeyPart)
         for (channel in NoiseChannel.entries) {
             val map = channels[channel]
@@ -368,6 +400,9 @@ data class RealmBlueprint(
         if (biomeScale != RealmBiomeScale.NORMAL) {
             putString(KEY_BIOME_SCALE, biomeScale.key)
         }
+        if (dayCycleTicks != DEFAULT_DAY_CYCLE_TICKS) {
+            putLong(KEY_DAY_CYCLE, dayCycleTicks)
+        }
         customSkyRgb?.let { putInt(KEY_CUSTOM_SKY, it and 0xFFFFFF) }
         val allSky = effectiveSkyColors()
         if (allSky.size > 1) {
@@ -385,16 +420,24 @@ data class RealmBlueprint(
 
     companion object {
         const val DEFAULT_SEA_LEVEL = 63
+        const val DEFAULT_DAY_CYCLE_TICKS = 24000L
+        const val MIN_DAY_CYCLE_TICKS = 200L
+        const val MAX_DAY_CYCLE_TICKS = 240000L
         const val MAX_BIOMES = 16
 
         /**
-         * Suggests a balanced sea level (~20–30% water / ~70–80% land) for a given height [NoiseMap]
-         * instead of letting fixed Y=63 flood maps whose midpoint sits near or below 63.
+         * Suggests a land-dominant sea level (~15–20% water basins / ~80–85% land) for a given
+         * height [NoiseMap] instead of letting fixed Y=63 flood finite realms.
          */
         fun suggestedSeaLevelFor(heightMap: NoiseMap): Int {
+            if (heightMap.isNormalized) {
+                val lowY = NoiseMap.HEIGHT_BASE_Y - NoiseMap.HEIGHT_AMPLITUDE
+                val spanY = NoiseMap.HEIGHT_AMPLITUDE * 2.0
+                return (lowY + spanY * 0.28).roundToInt().coerceIn(-63, 318)
+            }
             val span = (heightMap.maxVal - heightMap.minVal).coerceAtLeast(0.0)
-            if (span < 2.0) return (heightMap.minVal - 1.0).roundToInt().coerceIn(-64, 318)
-            return (heightMap.minVal + span * 0.36).roundToInt().coerceIn(-63, 318)
+            if (span < 2.0) return -64
+            return (heightMap.minVal + span * 0.25).roundToInt().coerceIn(-63, 318)
         }
 
         private const val KEY_VOID = "void"
@@ -402,6 +445,7 @@ data class RealmBlueprint(
         private const val KEY_CAVES = "caves"
         private const val KEY_SKY = "sky"
         private const val KEY_BIOME_SCALE = "biomeScale"
+        private const val KEY_DAY_CYCLE = "dayCycle"
         private const val KEY_CUSTOM_SKY = "customSkyRgb"
         private const val KEY_CUSTOM_SKY_COLORS = "customSkyColors"
         private const val KEY_CHANNELS = "channels"
@@ -499,6 +543,12 @@ data class RealmBlueprint(
             } else {
                 RealmBiomeScale.NORMAL
             }
+            val dayCycleTicks = if (tag.contains(KEY_DAY_CYCLE)) {
+                val raw = tag.getLong(KEY_DAY_CYCLE)
+                if (raw <= 0L) 0L else raw.coerceIn(MIN_DAY_CYCLE_TICKS, MAX_DAY_CYCLE_TICKS)
+            } else {
+                DEFAULT_DAY_CYCLE_TICKS
+            }
             val customSkyRgb = if (tag.contains(KEY_CUSTOM_SKY)) tag.getInt(KEY_CUSTOM_SKY) and 0xFFFFFF else null
             val customSkyColors = if (tag.contains(KEY_CUSTOM_SKY_COLORS, Tag.TAG_INT_ARRAY.toInt())) {
                 tag.getIntArray(KEY_CUSTOM_SKY_COLORS).map { it and 0xFFFFFF }.distinct().take(8)
@@ -541,6 +591,7 @@ data class RealmBlueprint(
                 customSkyRgb = customSkyRgb ?: customSkyColors.firstOrNull(),
                 customSkyColors = customSkyColors,
                 biomeScale = biomeScale,
+                dayCycleTicks = dayCycleTicks,
             )
         }
     }

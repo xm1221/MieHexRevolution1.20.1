@@ -14,25 +14,33 @@
       "type": "hexcasting:pattern",
       "op_id": "miehex_revolution:noise/create",
       "anchor": "miehex_revolution:noise/create",
-      "input": "num, num, num",
+      "input": "num",
       "output": "noise_map",
       "text": "miehex_revolution.page.noise/create"
     },
     {
       "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:noise/scale",
-      "anchor": "miehex_revolution:noise/scale",
-      "input": "noise_map, num",
+      "op_id": "miehex_revolution:noise/world",
+      "anchor": "miehex_revolution:noise/world",
+      "input": "num",
       "output": "noise_map",
-      "text": "miehex_revolution.page.noise/scale"
+      "text": "miehex_revolution.page.noise/world"
     },
     {
       "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:noise/stamp",
-      "anchor": "miehex_revolution:noise/stamp",
-      "input": "noise_map, vector, num, num, bool",
+      "op_id": "miehex_revolution:noise/sample",
+      "anchor": "miehex_revolution:noise/sample",
+      "input": "noise_map, vector",
+      "output": "num",
+      "text": "miehex_revolution.page.noise/sample"
+    },
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:noise/blend",
+      "anchor": "miehex_revolution:noise/blend",
+      "input": "noise_map, noise_map, num",
       "output": "noise_map",
-      "text": "miehex_revolution.page.noise/stamp"
+      "text": "miehex_revolution.page.noise/blend"
     },
     {
       "type": "hexcasting:pattern",

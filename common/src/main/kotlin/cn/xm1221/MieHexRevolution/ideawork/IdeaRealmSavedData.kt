@@ -30,6 +30,9 @@ class IdeaRealmSavedData : SavedData() {
         val ephemeralExpireServerTick: Long,
         val chunkRadius: Int = 0,
         val initialGenesisCompleted: Boolean = true,
+        val skyColors: List<Int> = emptyList(),
+        val dayCycleTicks: Long = cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint.DEFAULT_DAY_CYCLE_TICKS,
+        val currentDayTime: Long = 6000L,
     ) {
         fun toTag(): CompoundTag = CompoundTag().apply {
             putString(KEY_DIM, dimId.toString())
@@ -47,6 +50,11 @@ class IdeaRealmSavedData : SavedData() {
             putLong(KEY_EXPIRE_TICK, ephemeralExpireServerTick)
             putInt(KEY_CHUNK_RADIUS, chunkRadius.coerceAtLeast(0))
             putBoolean(KEY_GENESIS_DONE, initialGenesisCompleted)
+            if (skyColors.isNotEmpty()) {
+                putIntArray(KEY_SKY_COLORS, skyColors.map { it and 0xFFFFFF }.toIntArray())
+            }
+            putLong(KEY_DAY_CYCLE, dayCycleTicks)
+            putLong(KEY_DAY_TIME, currentDayTime)
         }
 
         companion object {
@@ -65,6 +73,9 @@ class IdeaRealmSavedData : SavedData() {
             private const val KEY_EXPIRE_TICK = "expireTick"
             private const val KEY_CHUNK_RADIUS = "chunkRadius"
             private const val KEY_GENESIS_DONE = "genesisDone"
+            private const val KEY_SKY_COLORS = "skyColors"
+            private const val KEY_DAY_CYCLE = "dayCycle"
+            private const val KEY_DAY_TIME = "dayTime"
 
             fun fromTag(tag: CompoundTag): RealmMeta? {
                 val dimId = ResourceLocation.tryParse(tag.getString(KEY_DIM)) ?: return null
@@ -82,6 +93,17 @@ class IdeaRealmSavedData : SavedData() {
                 } else {
                     null
                 }
+                val skyCols = if (tag.contains(KEY_SKY_COLORS, Tag.TAG_INT_ARRAY.toInt())) {
+                    tag.getIntArray(KEY_SKY_COLORS).map { it and 0xFFFFFF }
+                } else {
+                    emptyList()
+                }
+                val cycleTicks = if (tag.contains(KEY_DAY_CYCLE)) {
+                    tag.getLong(KEY_DAY_CYCLE)
+                } else {
+                    cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint.DEFAULT_DAY_CYCLE_TICKS
+                }
+                val dayTime = if (tag.contains(KEY_DAY_TIME)) tag.getLong(KEY_DAY_TIME) else 6000L
                 return RealmMeta(
                     dimId = dimId,
                     ownerUuid = ownerUuid,
@@ -98,6 +120,9 @@ class IdeaRealmSavedData : SavedData() {
                     ephemeralExpireServerTick = tag.getLong(KEY_EXPIRE_TICK),
                     chunkRadius = if (tag.contains(KEY_CHUNK_RADIUS)) tag.getInt(KEY_CHUNK_RADIUS).coerceAtLeast(0) else 0,
                     initialGenesisCompleted = if (tag.contains(KEY_GENESIS_DONE)) tag.getBoolean(KEY_GENESIS_DONE) else true,
+                    skyColors = skyCols,
+                    dayCycleTicks = cycleTicks,
+                    currentDayTime = dayTime,
                 )
             }
         }

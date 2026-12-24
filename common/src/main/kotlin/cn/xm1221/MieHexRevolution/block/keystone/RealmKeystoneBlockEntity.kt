@@ -18,6 +18,7 @@ import cn.xm1221.MieHexRevolution.ideawork.keystone.RealmKeystoneCost
 import cn.xm1221.MieHexRevolution.ideawork.noise.FiniteChunkMath
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseMap
+import cn.xm1221.MieHexRevolution.ideawork.noise.NoisePaintLayer
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBiomeScale
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmSkyPreset
@@ -25,8 +26,10 @@ import cn.xm1221.MieHexRevolution.ideawork.noise.SealedBiomeEntry
 import cn.xm1221.MieHexRevolution.item.BiomeSpiritItem
 import cn.xm1221.MieHexRevolution.item.BiomeSpiritMode
 import cn.xm1221.MieHexRevolution.item.BiomeSpiritSpec
+import cn.xm1221.MieHexRevolution.item.ChronoDialItem
 import cn.xm1221.MieHexRevolution.item.InfiniteMatterItem
 import cn.xm1221.MieHexRevolution.menu.RealmKeystoneMenu
+import cn.xm1221.MieHexRevolution.networking.msg.MsgRealmTransitionS2C
 import cn.xm1221.ideawork.IdeaWork
 import cn.xm1221.ideawork.api.vfx.BuiltinVfxPresets
 import cn.xm1221.ideawork.api.vfx.VfxCue
@@ -145,6 +148,8 @@ class RealmKeystoneBlockEntity(
     var skyPresetSetting: RealmSkyPreset? = null
         private set
     var biomeScaleSetting: RealmBiomeScale = RealmBiomeScale.NORMAL
+        private set
+    var dayCycleSetting: Long = RealmBlueprint.DEFAULT_DAY_CYCLE_TICKS
         private set
     var customSkyColorsSetting: List<Int> = emptyList()
         private set
@@ -321,6 +326,7 @@ class RealmKeystoneBlockEntity(
             seaLevel = seaLevelSetting,
             skyPreset = skyPresetSetting,
             biomeScale = biomeScaleSetting,
+            dayCycleTicks = dayCycleSetting,
         )
         for (slot in SLOT_NOISE_START..SLOT_NOISE_END) {
             val channel = NoiseChannel.fromSlot(slot - SLOT_NOISE_START) ?: continue
@@ -524,6 +530,43 @@ class RealmKeystoneBlockEntity(
         }
     }
 
+    fun paintNoiseChannelFromGui(
+        slot: Int,
+        gridSize: Int,
+        minBlock: Int,
+        spanBlocks: Int,
+        deltas: ByteArray,
+    ) {
+        if (isCreated || isReturnGate) return
+        val channel = NoiseChannel.fromSlot(slot) ?: return
+        val baseMap = spellChannels[channel]
+            ?: RealmItemHelpers.extractNoiseMap(items[SLOT_NOISE_START + slot])
+            ?: blueprint.channels[channel]
+            ?: return
+        val nextLayer = if (deltas.isEmpty()) {
+            null
+        } else {
+            if (gridSize != NoisePaintLayer.DEFAULT_GRID_SIZE) return
+            if (deltas.size != gridSize * gridSize) return
+            if (spanBlocks < 16 || spanBlocks > 512) return
+            NoisePaintLayer(gridSize, minBlock, spanBlocks, deltas.copyOf())
+        }
+        spellChannels[channel] = baseMap.boundToChannel(channel).withPaintLayer(nextLayer)
+        rebuildBlueprintFromSlots()
+    }
+
+    fun cycleNoiseWavelengthFromGui(slot: Int) {
+        if (isCreated || isReturnGate) return
+        val channel = NoiseChannel.fromSlot(slot) ?: return
+        val baseMap = spellChannels[channel]
+            ?: RealmItemHelpers.extractNoiseMap(items[SLOT_NOISE_START + slot])
+            ?: blueprint.channels[channel]
+            ?: return
+        spellChannels[channel] = baseMap.boundToChannel(channel).cycleWavelengthFor(channel)
+        level?.playSound(null, worldPosition, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 0.55f, 1.15f)
+        rebuildBlueprintFromSlots()
+    }
+
     fun imprintSkyColorFromGui(carried: ItemStack, player: ServerPlayer) {
         if (isCreated || isReturnGate) return
         val colors = RealmItemHelpers.extractSkyColorsRgb(carried)
@@ -661,6 +704,24 @@ class RealmKeystoneBlockEntity(
         if (phase == KeystonePhase.CONFIGURING && !req.isEmpty && allRequirementsSatisfied(req)) {
             maybeStartIncubation(req)
         }
+        markDirtyAndSync()
+    }
+
+    fun setDayCycleFromGui(rawTicks: Long) {
+        if (isCreated || isReturnGate) return
+        val normalized = ChronoDialItem.normalizeCycleTicks(rawTicks)
+        if (normalized == dayCycleSetting) return
+        dayCycleSetting = normalized
+        blueprint = blueprint.withDayCycleTicks(normalized)
+        markDirtyAndSync()
+    }
+
+    fun imprintDayCycleFromGui(carried: ItemStack) {
+        if (isCreated || isReturnGate || carried.isEmpty || carried.item !is ChronoDialItem) return
+        val ticks = ChronoDialItem.getCycleTicks(carried)
+        dayCycleSetting = ticks
+        blueprint = blueprint.withDayCycleTicks(ticks)
+        level?.playSound(null, worldPosition, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 0.7f, 1.25f)
         markDirtyAndSync()
     }
 
@@ -1006,46 +1067,6 @@ class RealmKeystoneBlockEntity(
         }
     }
 
-    fun triggerGenesisFromGui(player: ServerPlayer): Boolean {
-        val server = player.server ?: return false
-        if (isReturnGate) return false
-        val validation = revalidateStructure(sync = true)
-        if (!validation.isFormed) {
-            val partComp = validation.firstMissingName ?: Component.empty()
-            player.displayClientMessage(
-                Component.translatable(
-                    "miehex_revolution.astrolabe.incomplete",
-                    validation.matchedStructuralCount,
-                    validation.totalStructuralCount,
-                    partComp,
-                ).withStyle(ChatFormatting.RED),
-                true,
-            )
-            return false
-        }
-        if (phase != KeystonePhase.READY) {
-            player.displayClientMessage(
-                Component.translatable("hexcasting.mishap.miehex_revolution.realm.keystone_not_ready", phase.name.lowercase())
-                    .withStyle(ChatFormatting.YELLOW),
-                true,
-            )
-            return false
-        }
-        return try {
-            val palette = RealmPalette.fromColorsAndSeed(primaryAccentRgb(), secondaryAccentRgb(), ItemStack.EMPTY)
-            performGenesis(server, player.uuid, palette)
-            true
-        } catch (m: MishapRealmOperation) {
-            Miehex_revolution.LOGGER.warn("Keystone Sanctum genesis failed at {}: {}", worldPosition, m.detail)
-            player.displayClientMessage(
-                Component.translatable("hexcasting.mishap.miehex_revolution.realm.operation_failed", m.detail)
-                    .withStyle(ChatFormatting.RED),
-                true,
-            )
-            false
-        }
-    }
-
     fun performGenesis(
         server: MinecraftServer,
         casterUuid: UUID,
@@ -1135,6 +1156,20 @@ class RealmKeystoneBlockEntity(
     fun buildRealmIota(server: MinecraftServer): RealmIota? =
         RealmPortalSupport.buildRealmIota(server, linkedDimId, blueprint, ownerUuid, builtRadius)
 
+    fun closeDestroyedRealmGate() {
+        if (!isCreated || isReturnGate) return
+        linkedDimId = null
+        builtRadius = -1
+        returnGatePlaced = false
+        phase = KeystonePhase.CONFIGURING
+        incubationTicks = 0
+        openingTicks = 0
+        openingStartGameTime = 0L
+        cachedReqValue = null
+        level?.playSound(null, worldPosition, SoundEvents.BEACON_DEACTIVATE, SoundSource.BLOCKS, 0.75f, 0.85f)
+        markDirtyAndSync()
+    }
+
     fun teleportPlayerThroughGate(player: ServerPlayer, fromWalkIn: Boolean = false): Boolean {
         if (!hasOpenGate) return false
         val server = player.server ?: return false
@@ -1146,6 +1181,10 @@ class RealmKeystoneBlockEntity(
         }
 
         val dimId = linkedDimId ?: return false
+        if (IdeaWork.isInitialized() && IdeaWork.dimensionService().find(dimId) == null) {
+            closeDestroyedRealmGate()
+            return false
+        }
         return RealmPortalSupport.teleportIntoRealm(
             player = player,
             sourceLevel = level,
@@ -1191,13 +1230,15 @@ class RealmKeystoneBlockEntity(
                 player.yRot,
                 player.xRot,
             )
-            sourceLevel.playSound(null, safe, SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.8f, 1.05f)
+            sourceLevel.playSound(null, safe, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.85f, 1.05f)
+            sourceLevel.playSound(null, safe, SoundEvents.PORTAL_TRIGGER, SoundSource.PLAYERS, 0.40f, 1.25f)
+            MsgRealmTransitionS2C(primaryAccentRgb(), secondaryAccentRgb(), entering = false).sendToPlayer(player)
             IdeaRealmRuntime.applyRealmTintIfInside(player)
             runCatching {
                 IdeaWork.vfxService().play(
                     VfxCue.builder(BuiltinVfxPresets.REALM_SHIMMER, sourceLevel.dimension().location(), Vec3.atCenterOf(safe))
-                        .radius(4.0f)
-                        .durationTicks(45)
+                        .radius(2.2f)
+                        .durationTicks(18)
                         .colorRgb(primaryAccentRgb())
                         .build(),
                 )
@@ -1238,7 +1279,9 @@ class RealmKeystoneBlockEntity(
             player.yRot,
             player.xRot,
         )
-        destLevel.playSound(null, destPos, SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.8f, 0.95f)
+        destLevel.playSound(null, destPos, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.85f, 0.95f)
+        destLevel.playSound(null, destPos, SoundEvents.PORTAL_TRIGGER, SoundSource.PLAYERS, 0.40f, 1.20f)
+        MsgRealmTransitionS2C(primaryAccentRgb(), secondaryAccentRgb(), entering = false).sendToPlayer(player)
         IdeaRealmRuntime.applyRealmTintIfInside(player)
         player.displayClientMessage(
             Component.translatable("miehex_revolution.keystone.return.fallback")
@@ -1248,8 +1291,8 @@ class RealmKeystoneBlockEntity(
         runCatching {
             IdeaWork.vfxService().play(
                 VfxCue.builder(BuiltinVfxPresets.REALM_SHIMMER, destLevel.dimension().location(), Vec3.atCenterOf(destPos))
-                    .radius(4.0f)
-                    .durationTicks(45)
+                    .radius(2.2f)
+                    .durationTicks(18)
                     .colorRgb(primaryAccentRgb())
                     .build(),
             )
@@ -1338,6 +1381,14 @@ class RealmKeystoneBlockEntity(
             revalidateStructure(sync = true)
         }
 
+        if (isCreated && !isReturnGate && serverTickCounter % 40 == 0 && IdeaWork.isInitialized()) {
+            val dimId = linkedDimId
+            if (dimId != null && IdeaWork.dimensionService().find(dimId) == null) {
+                closeDestroyedRealmGate()
+                return
+            }
+        }
+
         if (!items[SLOT_FEEDER].isEmpty && phase == KeystonePhase.CONFIGURING) {
             consumeFeederSlot()
         }
@@ -1380,43 +1431,33 @@ class RealmKeystoneBlockEntity(
                 }
             } else if (phase == KeystonePhase.OPENING) {
                 openingTicks++
-                val riftCenter = Vec3.atCenterOf(pos).add(0.0, if (isStructureFormed) 2.45 else 2.28, 0.0)
                 when (openingTicks) {
-                    6, 13 -> {
-                        val pitch = 0.9f + openingTicks * 0.03f
-                        level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 1.0f, pitch)
+                    1 -> {
+                        level.playSound(null, pos, SoundEvents.BEACON_AMBIENT, SoundSource.BLOCKS, 0.75f, 0.85f)
                     }
-                    20 -> {
-                        level.playSound(null, pos, SoundEvents.END_PORTAL_SPAWN, SoundSource.BLOCKS, 0.85f, 1.15f)
-                        level.playSound(null, pos, SoundEvents.RESPAWN_ANCHOR_DEPLETE.value(), SoundSource.BLOCKS, 0.9f, 0.7f)
-                        runCatching {
-                            IdeaWork.vfxService().play(
-                                VfxCue.builder(BuiltinVfxPresets.GENESIS_RIFT, level.dimension().location(), riftCenter)
-                                    .radius(if (isStructureFormed) 8.5f else 6.5f)
-                                    .durationTicks(70)
-                                    .colorRgb(primaryAccentRgb())
-                                    .build(),
-                            )
-                        }
+                    8, 15 -> {
+                        val pitch = if (openingTicks == 8) 0.88f else 1.16f
+                        level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.BLOCKS, 0.95f, pitch)
                     }
-                    36 -> {
-                        level.playSound(null, pos, SoundEvents.PORTAL_TRIGGER, SoundSource.BLOCKS, 0.7f, 1.1f)
-                        runCatching {
-                            IdeaWork.vfxService().play(
-                                VfxCue.builder(BuiltinVfxPresets.GENESIS_BLOOM, level.dimension().location(), riftCenter)
-                                    .radius(if (isStructureFormed) 7.5f else 5.5f)
-                                    .durationTicks(55)
-                                    .colorRgb(secondaryAccentRgb())
-                                    .build(),
-                            )
-                        }
+                    24 -> {
+                        // Beat 2: crisp spatial glass fracture moment
+                        level.playSound(null, pos, SoundEvents.GLASS_BREAK, SoundSource.BLOCKS, 0.85f, 0.52f)
+                        level.playSound(null, pos, SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.BLOCKS, 0.90f, 0.82f)
+                    }
+                    35 -> {
+                        // Beat 3: nebula curtain tearing apart
+                        level.playSound(null, pos, SoundEvents.RESPAWN_ANCHOR_DEPLETE.value(), SoundSource.BLOCKS, 0.85f, 0.62f)
+                        level.playSound(null, pos, SoundEvents.PORTAL_TRIGGER, SoundSource.BLOCKS, 0.55f, 1.05f)
+                    }
+                    72 -> {
+                        // Beat 4: calm crystalline settle
+                        level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 0.85f, 1.25f)
                     }
                 }
                 if (openingTicks >= OPENING_DURATION_TICKS) {
                     openingTicks = OPENING_DURATION_TICKS
                     phase = KeystonePhase.OPEN
-                    level.playSound(null, pos, SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.BLOCKS, 1.0f, 1.3f)
-                    level.playSound(null, pos, SoundEvents.BEACON_POWER_SELECT, SoundSource.BLOCKS, 0.9f, 1.1f)
+                    level.playSound(null, pos, SoundEvents.BEACON_POWER_SELECT, SoundSource.BLOCKS, 0.75f, 1.15f)
                     markDirtyAndSync()
                 } else if (openingTicks % 8 == 0) {
                     markDirtyAndSync()
@@ -1563,6 +1604,9 @@ class RealmKeystoneBlockEntity(
         if (biomeScaleSetting != RealmBiomeScale.NORMAL) {
             tag.putString(KEY_BIOME_SCALE, biomeScaleSetting.key)
         }
+        if (dayCycleSetting != RealmBlueprint.DEFAULT_DAY_CYCLE_TICKS) {
+            tag.putLong(KEY_DAY_CYCLE, dayCycleSetting)
+        }
         if (customSkyColorsSetting.isNotEmpty()) {
             tag.putIntArray(KEY_SKY_COLORS, customSkyColorsSetting.toIntArray())
         }
@@ -1643,6 +1687,11 @@ class RealmKeystoneBlockEntity(
         } else {
             blueprint.biomeScale
         }
+        dayCycleSetting = if (tag.contains(KEY_DAY_CYCLE)) {
+            ChronoDialItem.normalizeCycleTicks(tag.getLong(KEY_DAY_CYCLE))
+        } else {
+            blueprint.dayCycleTicks
+        }
         customSkyColorsSetting = when {
             tag.contains(KEY_SKY_COLORS, Tag.TAG_INT_ARRAY.toInt()) -> tag.getIntArray(KEY_SKY_COLORS).toList()
             !items[SLOT_SKY_COLOR].isEmpty -> RealmItemHelpers.extractSkyColorsRgb(items[SLOT_SKY_COLOR])
@@ -1719,6 +1768,7 @@ class RealmKeystoneBlockEntity(
         private const val KEY_SEA_CUSTOMIZED = "seaCustomized"
         private const val KEY_SKY_SETTING = "skySetting"
         private const val KEY_BIOME_SCALE = "biomeScale"
+        private const val KEY_DAY_CYCLE = "dayCycleSetting"
         private const val KEY_SKY_COLORS = "skyColors"
         private const val KEY_FORMED = "formed"
         private const val KEY_MATCHED_COUNT = "matchedCount"

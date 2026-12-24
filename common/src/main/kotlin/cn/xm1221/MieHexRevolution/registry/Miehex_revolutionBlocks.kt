@@ -5,6 +5,7 @@ import cn.xm1221.MieHexRevolution.block.astrolabe.RealmPylonBlock
 import cn.xm1221.MieHexRevolution.block.idea.*
 import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlock
 import cn.xm1221.MieHexRevolution.item.BiomeSpiritItem
+import cn.xm1221.MieHexRevolution.item.ChronoDialItem
 import cn.xm1221.MieHexRevolution.item.InfiniteMatterItem
 import cn.xm1221.MieHexRevolution.item.ItemCustomPigment
 import cn.xm1221.MieHexRevolution.item.ItemIdeaShard
@@ -33,6 +34,9 @@ object Miehex_revolutionBlocks {
     }
     val INFINITE_MATTER: RegistrySupplier<InfiniteMatterItem> = ITEMS.register("infinite_matter") {
         InfiniteMatterItem(Item.Properties().stacksTo(1).rarity(Rarity.EPIC))
+    }
+    val CHRONO_DIAL: RegistrySupplier<ChronoDialItem> = ITEMS.register("chrono_dial") {
+        ChronoDialItem(Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON))
     }
     val REALM_PYLON: RegistrySupplier<RealmPylonBlock> = registerBlockItem("realm_pylon", ::RealmPylonBlock)
 

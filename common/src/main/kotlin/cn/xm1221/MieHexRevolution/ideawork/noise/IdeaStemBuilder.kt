@@ -13,6 +13,7 @@ import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
+import net.minecraft.tags.BiomeTags
 import net.minecraft.world.level.biome.Biome
 import net.minecraft.world.level.biome.BiomeSource
 import net.minecraft.world.level.biome.Biomes
@@ -64,11 +65,11 @@ object IdeaStemBuilder {
         val resolvedBiomes = resolveBlueprintBiomes(server, blueprint)
         val heightMap = blueprint.heightMap
         if (blueprint.isVoid || heightMap == null) {
-            val voidTypeId = blueprint.skyPreset?.dimensionTypeId ?: RealmPalette.DIM_TYPE_TWILIGHT
+            val voidTypeId = blueprint.effectiveDimensionTypeId()
             val voidBiomeKey = resolvedBiomes.firstOrNull()?.biomeKey ?: Biomes.THE_VOID
             return buildFiniteVoidStem(server, voidTypeId, voidBiomeKey)
         }
-        val effectiveDimTypeId = blueprint.skyPreset?.dimensionTypeId ?: RealmPalette.DIM_TYPE_DAY
+        val effectiveDimTypeId = blueprint.effectiveDimensionTypeId()
 
         val registries = server.registryAccess()
         val overworldSettings = registries
@@ -263,12 +264,11 @@ object IdeaStemBuilder {
         return MultiNoiseBiomeSource.createFromList(Climate.ParameterList(pairs))
     }
 
-    private val NON_OVERWORLD_EXISTING_SURFACE_BIOMES: Set<ResourceLocation> = setOf(
-        ResourceLocation("minecraft", "crimson_forest"),
-        ResourceLocation("minecraft", "warped_forest"),
-        ResourceLocation("minecraft", "deep_dark"),
-        ResourceLocation("minecraft", "lush_caves"),
-        ResourceLocation("minecraft", "snowy_slopes"),
+    private val NETHER_BIOME_SURFACES: Map<ResourceLocation, Pair<ResourceLocation, ResourceLocation>> = mapOf(
+        ResourceLocation("minecraft", "crimson_forest") to (ResourceLocation("minecraft", "crimson_nylium") to ResourceLocation("minecraft", "netherrack")),
+        ResourceLocation("minecraft", "warped_forest") to (ResourceLocation("minecraft", "warped_nylium") to ResourceLocation("minecraft", "netherrack")),
+        ResourceLocation("minecraft", "soul_sand_valley") to (ResourceLocation("minecraft", "soul_sand") to ResourceLocation("minecraft", "soul_soil")),
+        ResourceLocation("minecraft", "basalt_deltas") to (ResourceLocation("minecraft", "basalt") to ResourceLocation("minecraft", "blackstone")),
     )
 
     private fun buildCustomSurfaceRule(
@@ -280,8 +280,16 @@ object IdeaStemBuilder {
             val spirit = item.entry.spirit
             val (topBlockId, underBlockId) = if (spirit.mode == BiomeSpiritMode.EXISTING) {
                 val id = spirit.existingBiomeId ?: continue
-                if (id !in NON_OVERWORLD_EXISTING_SURFACE_BIOMES) continue
-                spirit.effectiveTopBlockId() to spirit.effectiveUnderBlockId()
+                when {
+                    // Only supply non-Overworld fallback rules (Nether / End); Overworld biomes
+                    // (including snowy_slopes, badlands, modded Overworld, and cave biomes) stay on
+                    // vanilla's Overworld SurfaceRule so cliffs, snowlines, and modded rules remain intact.
+                    item.holder.`is`(BiomeTags.IS_NETHER) ->
+                        NETHER_BIOME_SURFACES[id] ?: (ResourceLocation("minecraft", "netherrack") to ResourceLocation("minecraft", "netherrack"))
+                    item.holder.`is`(BiomeTags.IS_END) ->
+                        ResourceLocation("minecraft", "end_stone") to ResourceLocation("minecraft", "end_stone")
+                    else -> continue
+                }
             } else {
                 val t = spirit.topBlockId
                 val u = spirit.underBlockId

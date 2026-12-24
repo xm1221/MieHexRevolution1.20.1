@@ -44,22 +44,28 @@ class NoiseMapIota(val map: NoiseMap) : Iota(Type, map) {
             }
 
             val chName = map.channelHint?.key ?: "unbound"
-            val stampText = if (map.stamps.isNotEmpty()) " +${map.stamps.size}✦" else ""
+            val hasEdits = map.stamps.isNotEmpty() || map.paintLayer != null
+            val editMark = if (hasEdits) " ✦" else ""
             val tooltip = Component.literal("")
                 .append(
-                    Component.literal("NoiseMap ($chName) [%.1f..%.1f]".format(map.minVal, map.maxVal))
+                    Component.literal("NoiseMap #$chName (${map.seed})")
                         .withStyle(ChatFormatting.WHITE),
                 )
                 .append("\n")
                 .append(
-                    Component.literal("λ=%.0f oct=%d stamps=%d".format(map.wavelength, map.octaves, map.stamps.size))
+                    Component.literal("λ=%.0f oct=%d".format(map.wavelength, map.octaves))
                         .withStyle(ChatFormatting.GRAY),
                 )
 
             val style = Style.EMPTY
                 .withColor(TextColor.fromRgb(COLOR_RGB))
                 .withHoverEvent(HoverEvent(HoverEvent.Action.SHOW_TEXT, tooltip))
-            return Component.literal("≈ [%.0f..%.0f] λ%.0f$stampText".format(map.minVal, map.maxVal, map.wavelength))
+            val label = if (map.isNormalized) {
+                "≈ #${map.seed}$editMark"
+            } else {
+                "≈ [%.0f..%.0f] λ%.0f$editMark".format(map.minVal, map.maxVal, map.wavelength)
+            }
+            return Component.literal(label)
                 .withStyle(style)
         }
 

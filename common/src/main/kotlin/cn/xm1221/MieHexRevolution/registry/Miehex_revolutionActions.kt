@@ -7,7 +7,6 @@ import at.petrak.hexcasting.api.casting.math.HexPattern
 import at.petrak.hexcasting.common.lib.HexRegistries
 import at.petrak.hexcasting.common.lib.hex.HexActions
 import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpNoiseMapOps
-import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpPreviewNoise
 import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpRealmBanish
 import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpRealmContract
 import cn.xm1221.MieHexRevolution.casting.actions.ideawork.OpRealmCurrent
@@ -134,12 +133,12 @@ object Miehex_revolutionActions : Miehex_revolutionRegistrar<ActionRegistryEntry
     val REALM_DESTROY = make("realm/destroy", HexDir.EAST, "wqaqqqqeawqwqwqwqw", OpRealmDestroy())
     val REALM_CONTRACT = make("realm/contract", HexDir.NORTH_EAST, "qaqqwwqaqqqqeawqwqwqwqw", OpRealmContract())
     val REALM_CURRENT = make("realm/current", HexDir.EAST, "wqaqqqqeawqwqwqwqwqw", OpRealmCurrent())
-    val REALM_PREVIEW_NOISE = make("realm/preview_noise", HexDir.EAST, "wqaqqqqeqqqwwwqqeqqwwwqq", OpPreviewNoise())
 
     // 6-Channel NoiseMap & World Keystone Configuration
     val NOISE_CREATE = make("noise/create", HexDir.EAST, "qdwawwdwq", OpNoiseMapOps.Create)
-    val NOISE_SCALE = make("noise/scale", HexDir.EAST, "qwdwwae", OpNoiseMapOps.Scale)
-    val NOISE_STAMP = make("noise/stamp", HexDir.EAST, "qwaawwwddwe", OpNoiseMapOps.Stamp)
+    val NOISE_WORLD = make("noise/world", HexDir.EAST, "qdwawwdwqa", OpNoiseMapOps.WorldNoise)
+    val NOISE_SAMPLE = make("noise/sample", HexDir.EAST, "qdwawwdwqd", OpNoiseMapOps.Sample)
+    val NOISE_BLEND = make("noise/blend", HexDir.EAST, "qdwawwdwqe", OpNoiseMapOps.Blend)
     val REALM_KEYSTONE_NOISE = make("realm/keystone_noise", HexDir.EAST, "wqaqqqqeawqwqwqwqwqwwqqeadaeqqeqqeadaeqq", OpRealmKeystoneOps.BindNoise)
     val REALM_KEYSTONE_CONFIG = make("realm/keystone_config", HexDir.EAST, "wqaqqqqeaqeaeqqqeaeq", OpRealmKeystoneOps.Configure)
     val REALM_KEYSTONE_BIOME = make("realm/keystone_biome", HexDir.EAST, "wqaqqqqeeqwqqe", OpRealmKeystoneOps.BindBiome)

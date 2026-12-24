@@ -3,6 +3,7 @@ package cn.xm1221.MieHexRevolution.block.keystone
 import at.petrak.hexcasting.api.misc.MediaConstants
 import at.petrak.hexcasting.api.mod.HexTags
 import at.petrak.hexcasting.common.lib.HexItems
+import at.petrak.hexcasting.common.particles.ConjureParticleOptions
 import cn.xm1221.MieHexRevolution.block.astrolabe.RealmSanctumStructure
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
 import cn.xm1221.MieHexRevolution.item.BiomeSpiritItem
@@ -149,18 +150,7 @@ class RealmKeystoneBlock : Block(
             return InteractionResult.PASS
         }
 
-        // 2. Actively holding Scrying Lens opens interactive Cartographic Preview Screen on client
-        if (held.item == HexItems.SCRYING_LENS) {
-            if (level.isClientSide) {
-                openPreviewScreenClient?.invoke(pos)
-            } else {
-                be.revalidateStructure(sync = true)
-                level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.BLOCKS, 0.55f, 1.2f)
-            }
-            return InteractionResult.sidedSuccess(level.isClientSide)
-        }
-
-        // 3. Direct-feed Biome Spirit (only before initial Genesis)
+        // 2. Direct-feed Biome Spirit (only before initial Genesis)
         if (!be.isCreated && !be.isReturnGate && !held.isEmpty && held.item is BiomeSpiritItem) {
             if (!level.isClientSide) {
                 val spec = BiomeSpiritItem.readSpec(held)
@@ -286,55 +276,19 @@ class RealmKeystoneBlock : Block(
             }
         }
 
-        // 7. Formed Realm Sanctum multiblock: right-click opens the Sanctum Console GUI
+        // 6. Any World Keystone (bare or formed Sanctum): right-click opens unified interactive Keystone GUI
         if (!be.isReturnGate) {
-            if (!level.isClientSide) {
-                val validation = be.revalidateStructure(sync = true)
-                if (validation.isFormed && player is ServerPlayer) {
-                    MenuRegistry.openExtendedMenu(player, be)
-                    return InteractionResult.CONSUME
-                }
-            } else if (be.isStructureFormed) {
-                return InteractionResult.SUCCESS
-            }
-        }
-
-        // 8. Standalone empty hand + wearing/offhand Scrying Lens -> open interactive Cartographic Preview Screen
-        if (held.isEmpty && isWearingScryingLens(player)) {
-            if (level.isClientSide) {
-                openPreviewScreenClient?.invoke(pos)
-            } else {
-                level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.BLOCKS, 0.55f, 1.2f)
+            if (!level.isClientSide && player is ServerPlayer) {
+                be.revalidateStructure(sync = true)
+                MenuRegistry.openExtendedMenu(player, be)
             }
             return InteractionResult.sidedSuccess(level.isClientSide)
         }
 
-        // 9. Standalone empty hand (no lens): show compact status actionbar (or partial Sanctum progress hint)
+        // 7. Return gate: show compact target actionbar
         if (held.isEmpty) {
             if (!level.isClientSide) {
-                if (!be.isReturnGate && be.matchedStructureCount > 0 && !be.isStructureFormed) {
-                    val validation = be.revalidateStructure(sync = true)
-                    val partComp = validation.firstMissingName ?: Component.empty()
-                    player.displayClientMessage(
-                        Component.translatable(
-                            "miehex_revolution.astrolabe.incomplete",
-                            validation.matchedStructuralCount,
-                            validation.totalStructuralCount,
-                            partComp,
-                        ).withStyle(ChatFormatting.YELLOW),
-                        true,
-                    )
-                } else {
-                    be.sendCompactStatusActionbar(player)
-                }
-            }
-            return InteractionResult.sidedSuccess(level.isClientSide)
-        }
-
-        // 10. Holding an unneeded BlockItem while standing during configuration: show helpful missing-material hint
-        if (!held.isEmpty && !player.isShiftKeyDown && held.item is BlockItem && be.phase == KeystonePhase.CONFIGURING) {
-            if (!level.isClientSide) {
-                be.sendUnneededItemHint(player)
+                be.sendCompactStatusActionbar(player)
             }
             return InteractionResult.sidedSuccess(level.isClientSide)
         }
@@ -408,7 +362,7 @@ class RealmKeystoneBlock : Block(
     override fun animateTick(state: BlockState, level: Level, pos: BlockPos, random: RandomSource) {
         val be = level.getBlockEntity(pos) as? RealmKeystoneBlockEntity ?: return
 
-        if (be.isStructureFormed && random.nextInt(2) == 0) {
+        if (be.isStructureFormed && random.nextInt(6) == 0) {
             val corner = RealmSanctumStructure.CORNER_CROWN_OFFSETS[random.nextInt(RealmSanctumStructure.CORNER_CROWN_OFFSETS.size)]
             val sx = pos.x + corner.x + 0.5
             val sy = pos.y + corner.y + 0.65
@@ -416,51 +370,49 @@ class RealmKeystoneBlock : Block(
             level.addParticle(
                 ParticleTypes.ENCHANT,
                 pos.x + 0.5,
-                pos.y + 2.35,
+                pos.y + 2.25,
                 pos.z + 0.5,
-                (sx - (pos.x + 0.5)) * 0.45,
-                sy - (pos.y + 2.35),
-                (sz - (pos.z + 0.5)) * 0.45,
+                (sx - (pos.x + 0.5)) * 0.40,
+                sy - (pos.y + 2.25),
+                (sz - (pos.z + 0.5)) * 0.40,
             )
         }
 
         if (!be.hasVisibleRift) return
         val cx = pos.x + 0.5
-        val cy = pos.y + if (be.isStructureFormed) 2.45 else 2.28
+        val cy = pos.y + if (be.isStructureFormed) 2.35 else 2.20
         val cz = pos.z + 0.5
-        val spread = if (be.isStructureFormed) 1.6 else 1.4
-        val ox = (random.nextDouble() - 0.5) * spread
-        val oy = (random.nextDouble() - 0.5) * 1.9
-        val oz = (random.nextDouble() - 0.5) * spread
-        if (random.nextInt(3) == 0) {
+        val ox = (random.nextDouble() - 0.5) * 0.95
+        val oy = (random.nextDouble() - 0.5) * 1.65
+        val oz = (random.nextDouble() - 0.5) * 0.95
+        if (random.nextInt(4) == 0) {
+            val tintRgb = if (be.isReturnGate) 0x5CC8D8 else be.primaryAccentRgb()
             level.addParticle(
-                ParticleTypes.END_ROD,
+                ConjureParticleOptions((0xFF shl 24) or (tintRgb and 0xFFFFFF)),
                 cx + ox,
                 cy + oy,
                 cz + oz,
-                (random.nextDouble() - 0.5) * 0.012,
-                0.015 + random.nextDouble() * 0.015,
-                (random.nextDouble() - 0.5) * 0.012,
+                0.0,
+                0.012 + random.nextDouble() * 0.01,
+                0.0,
             )
         }
-        val secondaryParticle = if (be.isReturnGate) ParticleTypes.SOUL_FIRE_FLAME else ParticleTypes.REVERSE_PORTAL
-        level.addParticle(
-            secondaryParticle,
-            cx + ox * 0.85,
-            cy + oy * 0.85,
-            cz + oz * 0.85,
-            -ox * 0.04,
-            -oy * 0.02 + 0.02,
-            -oz * 0.04,
-        )
+        if (random.nextInt(3) == 0) {
+            level.addParticle(
+                ParticleTypes.REVERSE_PORTAL,
+                cx + ox * 0.75,
+                cy + oy * 0.75,
+                cz + oz * 0.75,
+                -ox * 0.03,
+                -oy * 0.015 + 0.015,
+                -oz * 0.03,
+            )
+        }
     }
 
     companion object {
         val LIGHT: IntegerProperty = IntegerProperty.create("light", 0, 15)
         val FACING: DirectionProperty = HorizontalDirectionalBlock.FACING
-
-        @Volatile
-        var openPreviewScreenClient: ((BlockPos) -> Unit)? = null
 
         private val SHAPE: VoxelShape = Shapes.or(
             box(0.0, 0.0, 0.0, 16.0, 4.0, 16.0),

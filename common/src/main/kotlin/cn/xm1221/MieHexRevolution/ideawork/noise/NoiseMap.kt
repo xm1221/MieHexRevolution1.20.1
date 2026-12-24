@@ -99,18 +99,158 @@ data class NoiseStamp(
 }
 
 /**
- * Immutable 2D fBm Simplex noise map bounded to `[minVal, maxVal]` with optional local [NoiseStamp]s.
+ * Compact bilinear-interpolated paint delta grid (`gridSize × gridSize`) layered on top of a
+ * [NoiseMap]'s procedural fBm field. Each signed byte `b ∈ [-127, 127]` encodes a delta in
+ * `[-MAX_DELTA, +MAX_DELTA]` (`[-2.0, +2.0]`) for O(1) worldgen & preview evaluation.
+ */
+class NoisePaintLayer(
+    val gridSize: Int,
+    val minBlock: Int,
+    val spanBlocks: Int,
+    val deltas: ByteArray,
+) {
+    private val cachedHash: Int = computeHash()
+
+    fun isEmpty(): Boolean = deltas.all { it == 0.toByte() }
+
+    fun sampleDelta(wx: Double, wz: Double): Double {
+        if (gridSize < 2 || spanBlocks <= 0 || deltas.size != gridSize * gridSize) return 0.0
+        val maxBlock = minBlock + spanBlocks.toDouble()
+        val feather = 4.0
+        val outX = when {
+            wx < minBlock -> minBlock - wx
+            wx > maxBlock -> wx - maxBlock
+            else -> 0.0
+        }
+        val outZ = when {
+            wz < minBlock -> minBlock - wz
+            wz > maxBlock -> wz - maxBlock
+            else -> 0.0
+        }
+        val outDist = max(outX, outZ)
+        if (outDist >= feather) return 0.0
+        val u = ((wx - minBlock) / spanBlocks.toDouble()).coerceIn(0.0, 1.0)
+        val v = ((wz - minBlock) / spanBlocks.toDouble()).coerceIn(0.0, 1.0)
+        val gx = u * (gridSize - 1)
+        val gz = v * (gridSize - 1)
+        val x0 = floor(gx).toInt().coerceIn(0, gridSize - 2)
+        val z0 = floor(gz).toInt().coerceIn(0, gridSize - 2)
+        val fx = gx - x0
+        val fz = gz - z0
+        val i00 = z0 * gridSize + x0
+        val v00 = deltas[i00].toDouble()
+        val v10 = deltas[i00 + 1].toDouble()
+        val v01 = deltas[i00 + gridSize].toDouble()
+        val v11 = deltas[i00 + gridSize + 1].toDouble()
+        val top = v00 + (v10 - v00) * fx
+        val bot = v01 + (v11 - v01) * fx
+        val raw = (top + (bot - top) * fz) * (MAX_DELTA / 127.0)
+        if (outDist <= 0.0) return raw
+        val t = 1.0 - (outDist / feather)
+        return raw * (t * t * (3.0 - 2.0 * t))
+    }
+
+    fun cacheKey(): String = "$gridSize:$minBlock:$spanBlocks:${cachedHash.toUInt().toString(16)}"
+
+    fun toTag(): CompoundTag = CompoundTag().apply {
+        putInt(KEY_G, gridSize)
+        putInt(KEY_O, minBlock)
+        putInt(KEY_S, spanBlocks)
+        putByteArray(KEY_D, deltas.copyOf())
+    }
+
+    private fun computeHash(): Int {
+        var h = gridSize
+        h = 31 * h + minBlock
+        h = 31 * h + spanBlocks
+        h = 31 * h + deltas.contentHashCode()
+        return h
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is NoisePaintLayer) return false
+        return gridSize == other.gridSize &&
+            minBlock == other.minBlock &&
+            spanBlocks == other.spanBlocks &&
+            deltas.contentEquals(other.deltas)
+    }
+
+    override fun hashCode(): Int = cachedHash
+
+    companion object {
+        const val DEFAULT_GRID_SIZE = 32
+        const val MAX_DELTA = 2.0
+        private const val KEY_G = "g"
+        private const val KEY_O = "o"
+        private const val KEY_S = "s"
+        private const val KEY_D = "d"
+
+        fun fromTag(tag: CompoundTag): NoisePaintLayer? {
+            val g = tag.getInt(KEY_G)
+            if (g !in 2..64) return null
+            val o = tag.getInt(KEY_O)
+            val s = tag.getInt(KEY_S)
+            if (s < 16 || s > 4096) return null
+            val bytes = tag.getByteArray(KEY_D)
+            if (bytes.size != g * g) return null
+            val layer = NoisePaintLayer(g, o, s, bytes.copyOf())
+            return if (layer.isEmpty()) null else layer
+        }
+    }
+}
+
+/**
+ * Compact secondary fBm term blended into a [NoiseMap] via `noise/blend`.
+ */
+data class NoiseBlendTerm(
+    val seed: Long,
+    val wavelength: Double,
+    val octaves: Int,
+    val weight: Double,
+) {
+    fun toTag(): CompoundTag = CompoundTag().apply {
+        putLong(KEY_SEED, seed)
+        putDouble(KEY_WL, wavelength)
+        putInt(KEY_OCT, octaves)
+        putDouble(KEY_W, weight)
+    }
+
+    companion object {
+        private const val KEY_SEED = "s"
+        private const val KEY_WL = "wl"
+        private const val KEY_OCT = "o"
+        private const val KEY_W = "w"
+
+        fun fromTag(tag: CompoundTag): NoiseBlendTerm = NoiseBlendTerm(
+            seed = tag.getLong(KEY_SEED),
+            wavelength = sanitizeFinite(tag.getDouble(KEY_WL), 72.0).coerceIn(NoiseMap.MIN_WAVELENGTH, NoiseMap.MAX_WAVELENGTH),
+            octaves = tag.getInt(KEY_OCT).coerceIn(NoiseMap.MIN_OCTAVES, NoiseMap.MAX_OCTAVES),
+            weight = sanitizeFinite(tag.getDouble(KEY_W), 0.5).coerceIn(0.0, 1.0),
+        )
+    }
+}
+
+/**
+ * Immutable 2D fBm Simplex noise map (canonically normalized in `[-1, 1]`, with legacy
+ * custom `[minVal, maxVal]` compatibility) plus optional [NoisePaintLayer], [NoiseBlendTerm]s, and [NoiseStamp]s.
  */
 data class NoiseMap(
     val seed: Long,
-    val minVal: Double,
-    val maxVal: Double,
+    val minVal: Double = -1.0,
+    val maxVal: Double = 1.0,
     val wavelength: Double = 128.0,
     val octaves: Int = 4,
     val customWavelength: Boolean = false,
     val channelHint: NoiseChannel? = null,
     val stamps: List<NoiseStamp> = emptyList(),
+    val paintLayer: NoisePaintLayer? = null,
+    val blends: List<NoiseBlendTerm> = emptyList(),
 ) {
+    /** True for canonical `[-1, 1]` (or small signed `[-2, 2]`) noise maps vs legacy block-Y maps. */
+    val isNormalized: Boolean
+        get() = minVal >= -2.0 && maxVal <= 2.0 && (maxVal - minVal) > 1e-6
+
     fun sample(
         x: Double,
         z: Double,
@@ -134,6 +274,14 @@ data class NoiseMap(
         val norm = if (maxAmp > 0.0) ((sum / maxAmp) * 1.65 * 0.5 + 0.5).coerceIn(0.0, 1.0) else 0.5
         var v = minVal + (maxVal - minVal) * norm
 
+        for (term in blends) {
+            val w = term.weight.coerceIn(0.0, 1.0)
+            if (w <= 0.0) continue
+            val bNorm = sampleRawFbmNorm(term.seed, term.wavelength * wavelengthScale, term.octaves, x, z)
+            val bv = minVal + (maxVal - minVal) * bNorm
+            v = v * (1.0 - w) + bv * w
+        }
+
         for (stamp in stamps) {
             if (x < stamp.minX || x > stamp.maxX || z < stamp.minZ || z > stamp.maxZ) continue
             val dx = x - stamp.cx
@@ -148,10 +296,40 @@ data class NoiseMap(
             }
         }
 
+        val paint = paintLayer
+        if (paint != null) {
+            val delta = paint.sampleDelta(x, z)
+            if (delta != 0.0) {
+                val scale = if (isNormalized) 1.0 else max(16.0, (maxVal - minVal) * 0.5)
+                v += delta * scale
+            }
+        }
+
         if (clampMin != null && clampMax != null) {
             v = v.coerceIn(clampMin, clampMax)
         }
         return v
+    }
+
+    /**
+     * Evaluates this noise map as a canonical `[-2, 2]` (base `[-1, 1]`) normalized value for the
+     * in-GUI NoiseMap painting canvas, incorporating base fBm, legacy stamps, and [paintLayer].
+     */
+    fun sampleNormalized(
+        x: Double,
+        z: Double,
+        channel: NoiseChannel,
+        wavelengthScale: Double = 1.0,
+    ): Double {
+        if (channel != NoiseChannel.HEIGHT) {
+            return sampleClimateChannel(x, z, channel, wavelengthScale)
+        }
+        if (isNormalized) {
+            return sample(x, z, -2.0, 2.0, wavelengthScale)
+        }
+        val span = (maxVal - minVal).coerceAtLeast(1e-6)
+        val raw = sample(x, z, channel.minPhysical, channel.maxPhysical, wavelengthScale)
+        return (((raw - minVal) / span) * 2.0 - 1.0).coerceIn(-2.0, 2.0)
     }
 
     fun sampleForChannel(
@@ -159,7 +337,13 @@ data class NoiseMap(
         z: Double,
         channel: NoiseChannel,
         wavelengthScale: Double = 1.0,
-    ): Double = sample(x, z, channel.minPhysical, channel.maxPhysical, wavelengthScale)
+    ): Double {
+        if (channel == NoiseChannel.HEIGHT && isNormalized) {
+            val normVal = sample(x, z, -2.5, 2.5, wavelengthScale)
+            return (HEIGHT_BASE_Y + normVal * HEIGHT_AMPLITUDE).coerceIn(channel.minPhysical, channel.maxPhysical)
+        }
+        return sample(x, z, channel.minPhysical, channel.maxPhysical, wavelengthScale)
+    }
 
     /**
      * Climate-aware sampling for non-HEIGHT channels (Temperature / Humidity / Continents / etc.):
@@ -201,13 +385,21 @@ data class NoiseMap(
             freq *= 2.0
         }
         val stretched = if (maxAmp > 0.0) tanh((sum / maxAmp) * 2.8) else 0.0
+        var blendedStretched = stretched
+        for (term in blends) {
+            val w = term.weight.coerceIn(0.0, 1.0)
+            if (w <= 0.0) continue
+            val termEffSeed = term.seed xor (channelSalt * 0x9E3779B97F4A7C15UL.toLong())
+            val bVal = tanh(sampleRawFbmSigned(termEffSeed, term.wavelength * wavelengthScale, term.octaves, x, z) * 2.8)
+            blendedStretched = blendedStretched * (1.0 - w) + bVal * w
+        }
         val isExplicitSignedClimate = minVal >= -2.0 && maxVal <= 2.0 && minVal < 0.0 && maxVal > 0.0
         var v = if (isExplicitSignedClimate) {
             val mid = 0.5 * (minVal + maxVal)
             val half = 0.5 * span
-            mid + half * stretched
+            mid + half * blendedStretched
         } else {
-            stretched
+            blendedStretched
         }
         for (stamp in stamps) {
             if (x < stamp.minX || x > stamp.maxX || z < stamp.minZ || z > stamp.maxZ) continue
@@ -232,6 +424,10 @@ data class NoiseMap(
                 }
             }
         }
+        val paint = paintLayer
+        if (paint != null) {
+            v += paint.sampleDelta(x, z)
+        }
         return v.coerceIn(channel.minPhysical, channel.maxPhysical)
     }
 
@@ -239,6 +435,51 @@ data class NoiseMap(
         wavelength = sanitizeFinite(newWavelength, wavelength).coerceIn(MIN_WAVELENGTH, MAX_WAVELENGTH),
         customWavelength = true,
     )
+
+    fun withPaintLayer(layer: NoisePaintLayer?): NoiseMap = copy(
+        paintLayer = layer?.takeIf { !it.isEmpty() },
+    )
+
+    fun withBlend(other: NoiseMap, rawWeight: Double): NoiseMap {
+        val w = sanitizeFinite(rawWeight, 0.5).coerceIn(0.0, 1.0)
+        if (w <= 1e-6) return this
+        if (w >= 1.0 - 1e-6) return other
+        val term = NoiseBlendTerm(other.seed, other.wavelength, other.octaves, w)
+        val combined = (blends + term).takeLast(MAX_BLENDS)
+        return copy(blends = combined)
+    }
+
+    private fun sampleRawFbmSigned(s: Long, wl: Double, octs: Int, x: Double, z: Double): Double {
+        val safeWavelength = wl.coerceIn(MIN_WAVELENGTH, MAX_WAVELENGTH)
+        var freq = 1.0 / safeWavelength
+        var amp = 1.0
+        var sum = 0.0
+        var maxAmp = 0.0
+        val count = octs.coerceIn(MIN_OCTAVES, MAX_OCTAVES)
+        for (i in 0 until count) {
+            val octaveSeed = s + i.toLong() * 0x9E3779B97F4A7C15UL.toLong()
+            sum += Simplex2D.noise2D(octaveSeed, x * freq, z * freq) * amp
+            maxAmp += amp
+            amp *= 0.5
+            freq *= 2.0
+        }
+        return if (maxAmp > 0.0) (sum / maxAmp) else 0.0
+    }
+
+    private fun sampleRawFbmNorm(s: Long, wl: Double, octs: Int, x: Double, z: Double): Double =
+        (sampleRawFbmSigned(s, wl, octs, x, z) * 1.65 * 0.5 + 0.5).coerceIn(0.0, 1.0)
+
+    fun cycleWavelengthFor(channel: NoiseChannel): NoiseMap {
+        val base = channel.defaultWavelength
+        val compact = (base * 0.5).coerceAtLeast(MIN_WAVELENGTH)
+        val broad = (base * 2.0).coerceAtMost(MAX_WAVELENGTH)
+        val next = when {
+            wavelength < base * 0.75 -> base
+            wavelength < base * 1.45 -> broad
+            else -> compact
+        }
+        return copy(wavelength = next, customWavelength = true, channelHint = channel)
+    }
 
     fun withStamp(
         cx: Double,
@@ -286,6 +527,10 @@ data class NoiseMap(
             sb.append('|').append(s.cx).append(',').append(s.cz).append(',')
                 .append(s.radius).append(',').append(s.value).append(',').append(s.mode.key)
         }
+        paintLayer?.let { sb.append("#p=").append(it.cacheKey()) }
+        for (b in blends) {
+            sb.append("#b=").append(b.seed).append(',').append(b.wavelength).append(',').append(b.octaves).append(',').append(b.weight)
+        }
         return sb.toString()
     }
 
@@ -304,10 +549,21 @@ data class NoiseMap(
             }
             put(KEY_STAMPS, list)
         }
+        paintLayer?.takeIf { !it.isEmpty() }?.let { put(KEY_PAINT, it.toTag()) }
+        if (blends.isNotEmpty()) {
+            val list = ListTag()
+            for (b in blends) {
+                list.add(b.toTag())
+            }
+            put(KEY_BLENDS, list)
+        }
     }
 
     companion object {
+        const val HEIGHT_BASE_Y = 72.0
+        const val HEIGHT_AMPLITUDE = 36.0
         const val MAX_STAMPS = 32
+        const val MAX_BLENDS = 4
         const val MIN_WAVELENGTH = 4.0
         const val MAX_WAVELENGTH = 4096.0
         const val MIN_STAMP_RADIUS = 2.0
@@ -325,6 +581,8 @@ data class NoiseMap(
         private const val KEY_CUSTOM_WL = "customWl"
         private const val KEY_CHANNEL = "ch"
         private const val KEY_STAMPS = "stamps"
+        private const val KEY_PAINT = "paint"
+        private const val KEY_BLENDS = "blends"
 
         val CODEC: Codec<NoiseMap> = CompoundTag.CODEC.comapFlatMap(
             { tag ->
@@ -332,6 +590,13 @@ data class NoiseMap(
                 if (map != null) DataResult.success(map) else DataResult.error { "Invalid NoiseMap NBT" }
             },
             { map -> map.toTag() },
+        )
+
+        /** Canonical normalized `[-1, 1]` NoiseMap constructor (used by 1-arg `noise/create` Purification). */
+        fun create(seed: Long): NoiseMap = NoiseMap(
+            seed = seed,
+            minVal = -1.0,
+            maxVal = 1.0,
         )
 
         fun create(seed: Long, rawMin: Double, rawMax: Double): NoiseMap {
@@ -373,6 +638,19 @@ data class NoiseMap(
                     NoiseStamp.fromTag(list.getCompound(i))?.let(stamps::add)
                 }
             }
+            val paintLayer = if (tag.contains(KEY_PAINT, Tag.TAG_COMPOUND.toInt())) {
+                NoisePaintLayer.fromTag(tag.getCompound(KEY_PAINT))
+            } else {
+                null
+            }
+            val blends = ArrayList<NoiseBlendTerm>()
+            if (tag.contains(KEY_BLENDS, Tag.TAG_LIST.toInt())) {
+                val list = tag.getList(KEY_BLENDS, Tag.TAG_COMPOUND.toInt())
+                val limit = min(list.size, MAX_BLENDS)
+                for (i in 0 until limit) {
+                    blends.add(NoiseBlendTerm.fromTag(list.getCompound(i)))
+                }
+            }
             return NoiseMap(
                 seed = seed,
                 minVal = min(rawMin, rawMax),
@@ -382,6 +660,8 @@ data class NoiseMap(
                 customWavelength = customWl,
                 channelHint = channel,
                 stamps = stamps,
+                paintLayer = paintLayer,
+                blends = blends,
             )
         }
     }

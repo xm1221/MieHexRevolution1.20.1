@@ -298,7 +298,7 @@ object FiniteRealmExpander {
                 )
                 inFlight = null
                 val realChunk = runCatching { level.getChunk(current.task.cx, current.task.cz) }.getOrNull()
-                if (realChunk != null && (current.task.isFirstEntry || isChunkEmptyAir(realChunk))) {
+                if (realChunk != null && (current.task.isFirstEntry || isChunkUnpopulated(realChunk))) {
                     populateFallbackTerrain(level, realChunk, current.task)
                     decorateQueue.addLast(current.task)
                 }
@@ -343,9 +343,9 @@ object FiniteRealmExpander {
             val level = server.getLevel(key) ?: continue
             val realChunk = runCatching { level.getChunk(task.cx, task.cz) }.getOrNull() ?: continue
 
-            // For ring expansion, skip chunks already generated; for first-entry spawn chunk (0,0)
-            // the 3×3 landing dais & return gate exist so we ALWAYS materialize around them!
-            if (!task.isFirstEntry && !isChunkEmptyAir(realChunk)) {
+            // For ring expansion, skip chunks already containing terrain; allow chunks with only
+            // stray landing-dais/return-gate blocks to still materialize cleanly around them.
+            if (!task.isFirstEntry && !isChunkUnpopulated(realChunk)) {
                 continue
             }
 
@@ -377,8 +377,25 @@ object FiniteRealmExpander {
         }
     }
 
-    private fun isChunkEmptyAir(chunk: LevelChunk): Boolean =
-        chunk.sections.all { it.hasOnlyAir() }
+    private fun isChunkUnpopulated(chunk: LevelChunk): Boolean {
+        if (chunk.sections.all { it.hasOnlyAir() }) return true
+        // If an older landing dais or return gate spilled a few blocks into an adjacent ring-1 chunk,
+        // it still has no generated bottom bedrock/stone layer — allow expansion to populate around it.
+        val minY = chunk.minBuildHeight
+        val startX = chunk.pos.minBlockX
+        val startZ = chunk.pos.minBlockZ
+        val mutPos = BlockPos.MutableBlockPos()
+        var solidFloorSamples = 0
+        for (lx in 0 until 16 step 4) {
+            for (lz in 0 until 16 step 4) {
+                mutPos.set(startX + lx, minY, startZ + lz)
+                if (!chunk.getBlockState(mutPos).isAir) {
+                    solidFloorSamples++
+                }
+            }
+        }
+        return solidFloorSamples == 0
+    }
 
     private fun buildSurfaceOnMainThread(
         level: ServerLevel,

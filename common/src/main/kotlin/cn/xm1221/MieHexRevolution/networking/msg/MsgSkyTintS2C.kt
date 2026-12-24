@@ -12,18 +12,22 @@ data class MsgSkyTintS2C(
     val color: Vec3,
     val durationTicks: Int,
     val strength: Double,
+    val paletteColors: List<Int> = emptyList(),
 ) : Miehex_revolutionMessageS2C {
     companion object : Miehex_revolutionMessageCompanion<MsgSkyTintS2C> {
         override val type = MsgSkyTintS2C::class.java
 
-        override fun decode(buf: FriendlyByteBuf) = MsgSkyTintS2C(
-            dimension = buf.readResourceLocation(),
-            center = Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble()),
-            radius = buf.readDouble(),
-            color = Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble()),
-            durationTicks = buf.readVarInt(),
-            strength = buf.readDouble(),
-        )
+        override fun decode(buf: FriendlyByteBuf): MsgSkyTintS2C {
+            val dimension = buf.readResourceLocation()
+            val center = Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble())
+            val radius = buf.readDouble()
+            val color = Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble())
+            val durationTicks = buf.readVarInt()
+            val strength = buf.readDouble()
+            val count = buf.readVarInt().coerceIn(0, 16)
+            val palette = if (count > 0) List(count) { buf.readInt() and 0xFFFFFF } else emptyList()
+            return MsgSkyTintS2C(dimension, center, radius, color, durationTicks, strength, palette)
+        }
 
         override fun MsgSkyTintS2C.encode(buf: FriendlyByteBuf) {
             buf.writeResourceLocation(dimension)
@@ -36,6 +40,11 @@ data class MsgSkyTintS2C(
             buf.writeDouble(color.z)
             buf.writeVarInt(durationTicks)
             buf.writeDouble(strength)
+            val capped = paletteColors.take(16)
+            buf.writeVarInt(capped.size)
+            for (rgb in capped) {
+                buf.writeInt(rgb and 0xFFFFFF)
+            }
         }
     }
 }

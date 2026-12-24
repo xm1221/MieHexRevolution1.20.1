@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " G ",
+    "ACA",
+    " G "
+  ],
+  "key": {
+    "G": { "item": "minecraft:gold_ingot" },
+    "A": { "item": "minecraft:amethyst_shard" },
+    "C": { "item": "minecraft:clock" }
+  },
+  "result": {
+    "item": "miehex_revolution:chrono_dial"
+  }
+}

@@ -63,20 +63,20 @@ internal object RealmActionSupport {
     }
 
     fun findOrPrepareLanding(level: ServerLevel, padState: BlockState): BlockPos {
-        val candidates = listOf(0 to 0, 8 to 0, -8 to 0, 0 to 8, 0 to -8)
+        val candidates = listOf(8 to 8, 0 to 0, 8 to 0, -8 to 0, 0 to 8, 0 to -8)
         for ((x, z) in candidates) {
             surfaceAt(level, x, z)?.let { return it }
         }
         val baseY = 63
         for (dx in -1..1) {
             for (dz in -1..1) {
-                val floorPos = BlockPos(dx, baseY, dz)
+                val floorPos = BlockPos(8 + dx, baseY, 8 + dz)
                 if (level.getBlockState(floorPos).isAir) {
                     level.setBlockAndUpdate(floorPos, padState)
                 }
             }
         }
-        return BlockPos(0, baseY + 1, 0)
+        return BlockPos(8, baseY + 1, 8)
     }
 
     fun findSafeStandingNear(level: ServerLevel, origin: BlockPos): BlockPos {

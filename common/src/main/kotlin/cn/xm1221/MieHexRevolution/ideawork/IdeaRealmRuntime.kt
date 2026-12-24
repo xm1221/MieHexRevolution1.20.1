@@ -3,6 +3,8 @@ package cn.xm1221.MieHexRevolution.ideawork
 import cn.xm1221.MieHexRevolution.Miehex_revolution
 import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlockEntity
 import cn.xm1221.MieHexRevolution.ideawork.noise.IdeaStemBuilder
+import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
+import cn.xm1221.MieHexRevolution.networking.msg.MsgRealmTimeS2C
 import cn.xm1221.MieHexRevolution.networking.msg.MsgSkyTintS2C
 import cn.xm1221.ideawork.IdeaWork
 import cn.xm1221.ideawork.api.dimension.CustomStemResolver
@@ -13,20 +15,29 @@ import cn.xm1221.ideawork.api.vfx.VfxCue
 import dev.architectury.event.events.common.LifecycleEvent
 import dev.architectury.event.events.common.PlayerEvent
 import dev.architectury.event.events.common.TickEvent
+import net.minecraft.core.registries.Registries
+import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
+import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.level.GameRules
 import net.minecraft.world.phys.Vec3
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.roundToLong
 
 /**
  * Runtime hooks linking IdeaWork dimension lifecycle with MieHexRevolution pigment sky tints,
- * persistent infinite-realm restoration, and ephemeral realm auto-expiration.
+ * independent per-realm day-night cycles, persistent realm restoration, and ephemeral expiry.
  */
 object IdeaRealmRuntime {
-    private const val TINT_REFRESH_INTERVAL = 160
+    private const val TINT_REFRESH_INTERVAL = 120
+    private const val TIME_SYNC_INTERVAL = 40
+    private const val TIME_SAVE_INTERVAL = 200
     private const val TINT_DURATION_TICKS = 400
     private const val EXPIRY_CHECK_INTERVAL = 20
 
+    private val realmDayTimes = ConcurrentHashMap<ResourceLocation, Double>()
     private var initialized = false
 
     fun init() {
@@ -40,10 +51,12 @@ object IdeaRealmRuntime {
 
         PlayerEvent.PLAYER_JOIN.register { player ->
             applyRealmTintIfInside(player)
+            syncRealmTimeIfInside(player)
         }
 
         PlayerEvent.CHANGE_DIMENSION.register { player, _, _ ->
             applyRealmTintIfInside(player)
+            syncRealmTimeIfInside(player)
             val srv = player.server
             if (srv != null) {
                 maybeTriggerFirstEntryGenesis(srv, player.serverLevel(), player, player.blockPosition())
@@ -57,19 +70,55 @@ object IdeaRealmRuntime {
         LifecycleEvent.SERVER_STOPPING.register { server ->
             FiniteRealmExpander.clear()
             RealmKeystoneBlockEntity.clearTeleportCooldowns()
-            // Ephemeral dimensions are cleaned up by IdeaWork; prune their saved metadata too.
             val data = IdeaRealmSavedData.get(server)
             for (meta in data.all()) {
                 if (meta.ephemeral) {
                     data.remove(meta.dimId)
+                } else {
+                    realmDayTimes[meta.dimId]?.let { t ->
+                        data.put(meta.copy(currentDayTime = t.roundToLong()))
+                    }
                 }
             }
+            realmDayTimes.clear()
         }
+    }
+
+    /** Returns the tracked independent dayTime for a cycling Idea Realm on the server, or null for vanilla/fixed dims. */
+    fun getTrackedServerDayTime(dimId: ResourceLocation): Long? =
+        realmDayTimes[dimId]?.roundToLong()
+
+    /**
+     * Returns the effective day-night cycle period in ticks for [level]:
+     * - Fixed-time dimensions (Nether, End, frozen Idea Realms) return `0L`.
+     * - Cycling Idea Realms return their configured `dayCycleTicks`.
+     * - Vanilla Overworld / other cycling dimensions return `24000L`.
+     */
+    fun getDayCycleTicks(level: ServerLevel): Long {
+        if (level.dimensionType().hasFixedTime()) return 0L
+        val dimId = level.dimension().location()
+        val meta = IdeaRealmSavedData.get(level.server).get(dimId)
+        if (meta != null) {
+            return meta.dayCycleTicks.coerceAtLeast(0L)
+        }
+        return RealmBlueprint.DEFAULT_DAY_CYCLE_TICKS
+    }
+
+    fun initializeRealmClock(dimId: ResourceLocation, initialDayTime: Long, dayCycleTicks: Long) {
+        if (dayCycleTicks > 0L) {
+            realmDayTimes[dimId] = initialDayTime.toDouble()
+        } else {
+            realmDayTimes.remove(dimId)
+        }
+    }
+
+    fun clearRealmClock(dimId: ResourceLocation) {
+        realmDayTimes.remove(dimId)
     }
 
     fun maybeTriggerFirstEntryGenesis(
         server: MinecraftServer,
-        level: net.minecraft.server.level.ServerLevel,
+        level: ServerLevel,
         player: ServerPlayer,
         landingPos: net.minecraft.core.BlockPos,
     ) {
@@ -79,8 +128,8 @@ object IdeaRealmRuntime {
         if (meta.initialGenesisCompleted) return
 
         saved.put(meta.copy(initialGenesisCompleted = true))
-        val bp = meta.blueprintTag?.let { cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint.fromTag(it) }
-            ?: cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint(voidMode = true)
+        val bp = meta.blueprintTag?.let { RealmBlueprint.fromTag(it) }
+            ?: RealmBlueprint(voidMode = true)
         FiniteRealmExpander.startFirstEntryGenesis(
             server = server,
             dimId = dimId,
@@ -100,15 +149,30 @@ object IdeaRealmRuntime {
         sendRealmSkyTint(player, meta)
     }
 
+    fun syncRealmTimeIfInside(player: ServerPlayer) {
+        val server = player.server ?: return
+        val level = player.serverLevel()
+        val dimId = level.dimension().location()
+        val meta = IdeaRealmSavedData.get(server).get(dimId) ?: return
+        if (meta.dayCycleTicks <= 0L || level.dimensionType().hasFixedTime()) return
+        val curTime = realmDayTimes.computeIfAbsent(dimId) { meta.currentDayTime.toDouble() }
+        MsgRealmTimeS2C(dimId, meta.dayCycleTicks, curTime).sendToPlayer(player)
+    }
+
     fun sendRealmSkyTint(player: ServerPlayer, meta: IdeaRealmSavedData.RealmMeta) {
         if (meta.skyTintStrength <= 0.001) return
+        val palette = meta.skyColors.ifEmpty {
+            meta.blueprintTag?.let { RealmBlueprint.fromTag(it)?.effectiveSkyColors() }.orEmpty()
+        }
+        val primaryRgb = palette.firstOrNull() ?: meta.primaryRgb
         MsgSkyTintS2C(
             dimension = meta.dimId,
             center = player.position(),
-            radius = 256.0,
-            color = rgbToVec3(meta.primaryRgb),
+            radius = 1024.0,
+            color = rgbToVec3(primaryRgb),
             durationTicks = TINT_DURATION_TICKS,
             strength = meta.skyTintStrength,
+            paletteColors = palette,
         ).sendToPlayer(player)
     }
 
@@ -121,15 +185,37 @@ object IdeaRealmRuntime {
     private fun onServerTick(server: MinecraftServer) {
         FiniteRealmExpander.tick(server)
         val tick = server.tickCount
+        val saved = IdeaRealmSavedData.get(server)
+        val doDaylight = server.gameRules.getBoolean(GameRules.RULE_DAYLIGHT)
+
+        // Advance independent day-night clocks for live cycling Idea Realms
+        for (meta in saved.all()) {
+            if (meta.dayCycleTicks <= 0L) continue
+            val levelKey = ResourceKey.create(Registries.DIMENSION, meta.dimId)
+            val lvl = server.getLevel(levelKey) ?: continue
+            if (lvl.dimensionType().hasFixedTime()) continue
+            val prev = realmDayTimes.computeIfAbsent(meta.dimId) { meta.currentDayTime.toDouble() }
+            val next = if (doDaylight) prev + (24000.0 / meta.dayCycleTicks.toDouble()) else prev
+            realmDayTimes[meta.dimId] = next
+            if (tick % TIME_SAVE_INTERVAL == 0) {
+                saved.put(meta.copy(currentDayTime = next.roundToLong()))
+            }
+        }
+
+        if (tick % TIME_SYNC_INTERVAL == 0) {
+            for (player in server.playerList.players) {
+                syncRealmTimeIfInside(player)
+            }
+        }
+
         if (tick % TINT_REFRESH_INTERVAL == 0) {
-            val saved = IdeaRealmSavedData.get(server)
             for (player in server.playerList.players) {
                 val meta = saved.get(player.level().dimension().location()) ?: continue
                 sendRealmSkyTint(player, meta)
             }
         }
+
         if (tick % EXPIRY_CHECK_INTERVAL == 0 && IdeaWork.isInitialized()) {
-            val saved = IdeaRealmSavedData.get(server)
             val dimService = IdeaWork.dimensionService()
             val vfxService = IdeaWork.vfxService()
             for (meta in saved.all()) {
@@ -139,7 +225,7 @@ object IdeaRealmRuntime {
                             VfxCue.builder(
                                 BuiltinVfxPresets.DIMENSIONAL_COLLAPSE,
                                 meta.dimId,
-                                Vec3(0.0, cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint.DEFAULT_SEA_LEVEL.toDouble(), 0.0),
+                                Vec3(0.0, RealmBlueprint.DEFAULT_SEA_LEVEL.toDouble(), 0.0),
                             )
                                 .radius(12.0f)
                                 .durationTicks(30)
@@ -150,6 +236,7 @@ object IdeaRealmRuntime {
                     val res = dimService.destroy(meta.dimId, EvacuationPolicy.EVACUATE_TO_OVERWORLD)
                     if (res.isSuccess || !dimService.isMounted(meta.dimId)) {
                         saved.remove(meta.dimId)
+                        realmDayTimes.remove(meta.dimId)
                     }
                 }
             }

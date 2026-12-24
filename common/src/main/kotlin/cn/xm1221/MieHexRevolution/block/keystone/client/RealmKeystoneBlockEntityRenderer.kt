@@ -7,6 +7,7 @@ import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlock
 import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlockEntity
 import cn.xm1221.MieHexRevolution.client.ideawork.BiomeSpiritClientVisuals
 import cn.xm1221.MieHexRevolution.client.ideawork.GenesisWorldVfxRenderer
+import cn.xm1221.MieHexRevolution.client.ideawork.RealmCinematicDirector
 import cn.xm1221.MieHexRevolution.client.ideawork.RealmRiftTextureCache
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
@@ -102,11 +103,11 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
             if (isOpen) 1f else 0f
         }
 
-        val holoY = if (isFormed) 2.15 else 1.70
-        val riftCenterY = if (isFormed) 2.48 else 2.28
-        val riftScale = if (isFormed) 1.18f else 1.0f
-        val holoBob = sin(timeSec * 1.9) * 0.055
-        val holoRotDeg = ((timeSec * 13.0) % 360.0).toFloat()
+        val holoY = if (isFormed) 2.10 else 1.70
+        val riftCenterY = if (isFormed) 2.45 else 2.25
+        val riftScale = if (isFormed) 1.16f else 1.0f
+        val holoBob = sin(timeSec * 1.6) * 0.045
+        val baseHoloRotDeg = ((timeSec * 11.0) % 360.0).toFloat()
 
         poseStack.pushPose()
         poseStack.translate(0.5, 0.0, 0.5)
@@ -116,16 +117,27 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
         val yBase = -0.18f
         val riseScale = (0.36f + progress * 0.64f).coerceIn(0.36f, 1.0f)
 
-        val showHologram = !isOpen && (!isOpening || openProgress < 0.28f)
-        val holoCollapseScale = if (isOpening && openProgress < 0.28f) {
-            (1f - (openProgress / 0.28f)).coerceIn(0.05f, 1f)
-        } else {
-            1f
-        }
+        // Beat 1 (0.00 -> 0.26): Hologram accelerates spin, lifts into rift focal center, and folds flat into a vertical plane
+        val showHologram = !isOpen && (!isOpening || openProgress < 0.26f)
+        val foldU = if (isOpening) (openProgress / 0.26f).coerceIn(0f, 1f) else 0f
+        val foldEase = foldU * foldU * foldU
+        val holoCollapseXZ = if (isOpening) (1f - foldEase * 0.96f).coerceIn(0.03f, 1f) else 1f
+        val holoCollapseY = if (isOpening) (1f + sin(foldU * PI).toFloat() * 0.36f - foldEase * 0.55f).coerceIn(0.35f, 1.4f) else 1f
+        val effectiveHoloY = if (isOpening) holoY + (riftCenterY - holoY) * easeOutCubic(foldU) else holoY
+        val holoRotDeg = if (isOpening) (baseHoloRotDeg + foldU * foldU * 540f) % 360f else baseHoloRotDeg
         val holoData: HoloGridData? = if (showHologram && !bp.isVoid && heightMap != null) {
             sampleHoloGrid(bp, be.targetRadius, grid, yBase, riseScale)
         } else {
             null
+        }
+
+        // Trigger one crisp damped camera micro-tremor right at Beat 2 spatial fracture (t = 0.30)
+        if (isOpening && openProgress >= 0.30f && openProgress < 0.48f) {
+            val tremorKey = be.blockPos.asLong() xor (be.openingStartGameTime * 31L)
+            RealmCinematicDirector.triggerOpeningFractureTremorOnce(
+                tremorKey,
+                net.minecraft.world.phys.Vec3(be.blockPos.x + 0.5, be.blockPos.y + riftCenterY, be.blockPos.z + 0.5),
+            )
         }
 
         // Miniature interior diorama inside the hollow pedestal chamber
@@ -148,97 +160,111 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
             Direction.NORTH
         }
         val facingYawDeg = facingToYawDeg(facingDir)
-        val riftBob = sin(timeSec * 1.6) * 0.045
-        val riftPulse = (1.0 + sin(timeSec * 2.1) * 0.022).toFloat()
+        val riftBob = sin(timeSec * 1.25) * 0.032
+        val riftPulse = (1.0 + sin(timeSec * 1.5) * 0.012).toFloat()
 
-        // Compute rift opening envelope (width & height scale during Stage 3 & Stage 4)
-        val showRiftGeometry = isOpen || (isOpening && openProgress >= 0.42f)
+        // Compute rift opening envelope (width & height scale during Beat 3 & Beat 4)
+        val showRiftGeometry = isOpen || (isOpening && openProgress >= 0.44f)
         val (riftScaleX, riftScaleY, riftAlpha) = if (isOpen) {
             Triple(riftScale, riftScale, 1.0f)
-        } else if (isOpening && openProgress >= 0.42f) {
-            val tearT = ((openProgress - 0.42f) / 0.43f).coerceIn(0f, 1f)
+        } else if (isOpening && openProgress >= 0.44f) {
+            val tearT = ((openProgress - 0.44f) / 0.40f).coerceIn(0f, 1f)
             val easeH = easeOutCubic(tearT)
             val easeW = easeInOutQuart(tearT)
-            val settle = if (openProgress > 0.85f) {
-                val st = ((openProgress - 0.85f) / 0.15f).coerceIn(0f, 1f)
-                1.06f - 0.06f * easeOutCubic(st)
+            val settle = if (openProgress > 0.84f) {
+                val st = ((openProgress - 0.84f) / 0.16f).coerceIn(0f, 1f)
+                1.05f - 0.05f * easeOutCubic(st)
             } else {
-                0.95f + 0.11f * easeOutCubic(tearT)
+                0.96f + 0.09f * easeOutCubic(tearT)
             }
             Triple(
-                riftScale * (0.05f + 0.95f * easeW) * settle,
-                riftScale * (0.20f + 0.80f * easeH) * settle,
-                (0.35f + 0.65f * easeH).coerceIn(0f, 1f),
+                riftScale * (0.04f + 0.96f * easeW) * settle,
+                riftScale * (0.24f + 0.76f * easeH) * settle,
+                (0.45f + 0.55f * easeH).coerceIn(0f, 1f),
             )
         } else {
             Triple(0f, 0f, 0f)
         }
 
-        // Camera parallax vector projected into the rift's local plane
-        val (parallaxU, parallaxV) = computeRiftParallax(be, facingYawDeg, riftCenterY + riftBob)
+        val riftContour = if (showRiftGeometry) {
+            buildOrganicRiftContour(timeSec, riftPulse, riftScaleX, riftScaleY)
+        } else {
+            null
+        }
+        val (parallaxU, parallaxV) = if (riftContour != null) {
+            computeRiftParallax(be, facingYawDeg, riftCenterY + riftBob)
+        } else {
+            0f to 0f
+        }
 
-        // === Pass 1: Custom Multi-Layer Parallax Cosmic Nebula Rift (NO endPortal!) ===
-        if (showRiftGeometry) {
+        // === Pass 1: Multi-Layer Parallax Cosmic Nebula Spatial Rift (depth-write OFF, zero Z-fighting) ===
+        if (riftContour != null) {
             val riftTex = RealmRiftTextureCache.getOrCreate(primaryRgb, secondaryRgb, be.isReturnGate)
-            val contour = buildOrganicRiftContour(timeSec, riftPulse, riftScaleX, riftScaleY)
-
             poseStack.pushPose()
             poseStack.translate(0.0, riftCenterY + riftBob, 0.0)
             poseStack.mulPose(Axis.YP.rotationDegrees(facingYawDeg))
             val pose = poseStack.last()
 
-            // Layer 1A: Deep Nebula Core (Z = ±0.022f, parallax shift 0.16)
+            // Layer 1A: Deep Nebula Core (Z = ±0.022f)
             val coreVc = bufferSource.getBuffer(RenderType.entityTranslucentEmissive(riftTex.nebulaCoreId, false))
             emitParallaxRiftCore(
-                coreVc, pose, contour, z = 0.022f, flip = false,
+                coreVc, pose, riftContour, z = 0.022f, flip = false,
                 uvOffU = parallaxU * 0.16f + (timeSec * 0.015).toFloat(),
                 uvOffV = parallaxV * 0.16f + (timeSec * 0.010).toFloat(),
                 uvScale = 0.42f, alpha = 0.96f * riftAlpha, overlay = packedOverlay,
             )
             emitParallaxRiftCore(
-                coreVc, pose, contour, z = -0.022f, flip = true,
+                coreVc, pose, riftContour, z = -0.022f, flip = true,
                 uvOffU = -parallaxU * 0.16f + (timeSec * 0.015).toFloat(),
                 uvOffV = parallaxV * 0.16f + (timeSec * 0.010).toFloat(),
                 uvScale = 0.42f, alpha = 0.96f * riftAlpha, overlay = packedOverlay,
             )
 
-            // Layer 1B: Counter-rotating Lensing Swirl Veil (Z = ±0.044f, parallax shift 0.28)
+            // Layer 1B: Counter-rotating Lensing Swirl Veil (Z = ±0.044f)
             val veilVc = bufferSource.getBuffer(RenderType.entityTranslucentEmissive(riftTex.swirlVeilId, false))
-            val rotRad = (timeSec * 0.55).toFloat()
+            val rotRad = (timeSec * 0.50).toFloat()
             emitSwirlVeilLayer(
-                veilVc, pose, contour, z = 0.044f, flip = false,
-                rotRad = rotRad, parU = parallaxU * 0.26f, parV = parallaxV * 0.26f,
-                alpha = 0.72f * riftAlpha, overlay = packedOverlay,
+                veilVc, pose, riftContour, z = 0.044f, flip = false,
+                rotRad = rotRad, parU = parallaxU * 0.24f, parV = parallaxV * 0.24f,
+                alpha = 0.68f * riftAlpha, overlay = packedOverlay,
             )
             emitSwirlVeilLayer(
-                veilVc, pose, contour, z = -0.044f, flip = true,
-                rotRad = -rotRad, parU = -parallaxU * 0.26f, parV = parallaxV * 0.26f,
-                alpha = 0.72f * riftAlpha, overlay = packedOverlay,
+                veilVc, pose, riftContour, z = -0.044f, flip = true,
+                rotRad = -rotRad, parU = -parallaxU * 0.24f, parV = parallaxV * 0.24f,
+                alpha = 0.68f * riftAlpha, overlay = packedOverlay,
             )
             poseStack.popPose()
         }
 
-        // === Pass 2: Depth-Write-OFF Translucent Interior Mini-World, Hologram Diorama & Rift Distortion Rim ===
+        // === Pass 2: Depth-Write-OFF Translucent Interior Mini-World, Soft Rift Horizon Rim & Hologram Diorama ===
         val solidVc = bufferSource.getBuffer(RenderType.entityTranslucentEmissive(getWhiteTexture(), false))
         renderInteriorMiniWorldTranslucent(
             be, bp, poseStack, solidVc, miniData, miniHalfSpan, miniBaseBottom,
             miniBob, miniRotDeg, primaryRgb, packedOverlay,
         )
 
-        if (showRiftGeometry) {
-            val contour = buildOrganicRiftContour(timeSec, riftPulse, riftScaleX, riftScaleY)
+        if (riftContour != null) {
             renderRiftFeatheredRim(
-                poseStack, solidVc, contour, facingYawDeg, riftCenterY + riftBob,
+                poseStack, solidVc, riftContour, facingYawDeg, riftCenterY + riftBob,
                 primaryRgb, secondaryRgb, riftAlpha, packedOverlay,
+            )
+        }
+
+        // Opening choreography Pass 2: Dark-void hit-stop core, fissure seam, and flat peeling space-glass shards
+        if (isOpening) {
+            renderOpeningSequenceDark(
+                be, poseStack, solidVc,
+                facingYawDeg, riftCenterY + riftBob, riftScale,
+                openProgress, timeSec,
             )
         }
 
         if (showHologram && holoData != null) {
             poseStack.pushPose()
-            poseStack.translate(0.0, holoY + holoBob, 0.0)
+            poseStack.translate(0.0, effectiveHoloY + holoBob * (1f - foldU), 0.0)
             poseStack.mulPose(Axis.YP.rotationDegrees(holoRotDeg))
-            if (holoCollapseScale < 0.999f) {
-                poseStack.scale(holoCollapseScale, holoCollapseScale, holoCollapseScale)
+            if (isOpening) {
+                poseStack.scale(holoCollapseXZ, holoCollapseY, holoCollapseXZ)
             }
             val pose = poseStack.last()
             renderBiomeShadedHologramMesh(pose, solidVc, holoData, halfSpan, progress, packedOverlay)
@@ -262,7 +288,7 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
             poseStack.popPose()
         }
 
-        // === Pass 3: Additive Celestial Rings, Sanctum Conduits, Opening Sequence & Rift Fractures ===
+        // === Pass 3: Sanctum Conduits, Crystal Accents, Rift Incision & Contour Hairline (Zero Ribbon Rings) ===
         val vc = bufferSource.getBuffer(RenderType.lightning())
         val baseM = poseStack.last().pose()
 
@@ -271,112 +297,64 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
             miniBob, miniRotDeg, primaryRgb, secondaryRgb, timeSec,
         )
 
-        // Elevated Pedestal / Sanctum Celestial Seal (y = 1.045 & 1.055 avoids all floor Z-fighting)
-        poseStack.pushPose()
-        poseStack.translate(0.0, 1.045, 0.0)
-        poseStack.mulPose(Axis.YP.rotationDegrees(((timeSec * if (isOpen) 9.0 else 16.0) % 360.0).toFloat()))
-        GenesisWorldVfxRenderer.drawCelestialRing(
-            poseStack.last().pose(), vc,
-            radius = if (isFormed) 1.52f else if (isOpen) 0.96f else 1.06f,
-            halfWidth = if (isFormed) 0.044f else 0.032f,
-            segments = if (isFormed) 44 else 32,
-            colorA = primaryRgb,
-            colorB = if (isFormed) 0xD9A640 else secondaryRgb,
-            alpha = if (isOpen) 0.46f else 0.68f,
-            notchStep = 4,
-        )
-        poseStack.popPose()
-
         if (isFormed) {
             renderSanctumMultiblockEffects(
                 be, poseStack, vc, baseM,
                 riftCenterY, holoY, holoBob, riftBob,
                 primaryRgb, secondaryRgb, progress, isOpen, isOpening, openProgress, timeSec,
             )
-        } else if (!isOpen && !isOpening) {
-            poseStack.pushPose()
-            poseStack.translate(0.0, 1.095, 0.0)
-            poseStack.mulPose(Axis.YP.rotationDegrees(((-timeSec * 24.0) % 360.0).toFloat()))
-            GenesisWorldVfxRenderer.drawCelestialRing(poseStack.last().pose(), vc, 0.78f, 0.026f, 28, secondaryRgb, 0xFFFFFF, 0.48f, notchStep = 4)
-            poseStack.popPose()
         }
 
-        // Standalone / Unformed hovering rune crystals & orbiting biome spirits during configuration
+        // Subtle orbiting biome spirit pips during configuration (spiral inward during Beat 1 fold)
         if (showHologram) {
-            val coreY = holoY.toFloat()
-            val orbitScale = holoCollapseScale
-            if (!isFormed) {
-                for (i in 0 until 6) {
-                    val ang = timeSec * 0.42 + i * (PI / 3.0)
-                    val px = (cos(ang) * 1.12 * orbitScale).toFloat()
-                    val pz = (sin(ang) * 1.12 * orbitScale).toFloat()
-                    val py = (1.16 + sin(timeSec * 2.1 + i * 1.1) * 0.12).toFloat()
-                    GenesisWorldVfxRenderer.drawOctahedronCrystal(
-                        baseM, vc, px, py, pz,
-                        0.056f, 0.155f,
-                        if (i % 2 == 0) primaryRgb else secondaryRgb,
-                        0.82f,
-                        rotYRad = (timeSec * 0.8 + i).toFloat(),
-                    )
-                    if (be.phase != KeystonePhase.CONFIGURING || progress > 0.15f) {
-                        val threadAlpha = (0.24f + progress * 0.36f).coerceAtMost(0.66f)
-                        GenesisWorldVfxRenderer.drawBeamSegment3D(
-                            baseM, vc, px, py, pz, 0f, coreY, 0f,
-                            0.011f, primaryRgb, threadAlpha,
-                            rollRad = (PI / 4.0).toFloat(),
-                        )
-                    }
-                }
-            }
-
-            // Orbiting Biome Spirit crystals
+            val coreY = effectiveHoloY.toFloat()
+            val orbitScale = holoCollapseXZ
             val biomes = bp.biomes
             if (biomes.isNotEmpty()) {
-                val orbCount = biomes.size.coerceAtMost(10)
-                val orbRad = (if (isFormed) 1.18 else 0.96) * orbitScale
+                val orbCount = biomes.size.coerceAtMost(8)
+                val orbRad = (if (isFormed) 1.08 else 0.90) * orbitScale
                 for (i in 0 until orbCount) {
                     val c = BiomeSpiritClientVisuals.resolveColors(biomes[i].spirit)
-                    val ang = -timeSec * 1.05 + i * (2.0 * PI / orbCount)
+                    val ang = -timeSec * (if (isOpening) 3.8 else 0.75) + i * (2.0 * PI / orbCount)
                     val ox = (cos(ang) * orbRad).toFloat()
                     val oz = (sin(ang) * orbRad).toFloat()
-                    val oy = (coreY + sin(timeSec * 2.3 + i * 0.9) * 0.22).toFloat()
+                    val oy = (coreY + sin(timeSec * 1.8 + i * 0.9) * 0.14 * orbitScale).toFloat()
                     GenesisWorldVfxRenderer.drawOctahedronCrystal(
                         baseM, vc, ox, oy, oz,
-                        0.072f, 0.115f, c.surfaceRgb, 0.90f,
-                        rotYRad = (timeSec * 1.2 + i).toFloat(),
+                        0.044f * (0.4f + 0.6f * orbitScale), 0.072f * (0.4f + 0.6f * orbitScale), c.surfaceRgb, 0.72f,
+                        rotYRad = (timeSec * 0.8 + i).toFloat(),
                     )
                 }
             }
 
             renderHologramBaseAndOrrery(
                 be, poseStack, vc, holoData, halfSpan, yBase, sideChunks,
-                holoY, holoBob, holoRotDeg, holoCollapseScale, isFormed,
+                effectiveHoloY, holoBob * (1f - foldU), holoRotDeg, holoCollapseXZ, holoCollapseY, isFormed,
                 primaryRgb, secondaryRgb, progress, timeSec,
             )
         }
 
-        // Staged Opening Animation Choreography (Convergence -> Singularity Shatter -> Tearing -> Stabilize)
+        // Opening choreography Pass 3: Jagged spatial glass fracture lines & bright shard rims
         if (isOpening) {
             renderOpeningSequenceEffects(
-                poseStack, vc, baseM,
+                be, poseStack, vc, baseM,
                 facingYawDeg, riftCenterY + riftBob, riftScale,
                 openProgress, primaryRgb, secondaryRgb, timeSec,
             )
         }
 
-        // Rift Fracture Rim & Floating Crystal Shards
-        if (showRiftGeometry) {
-            val contour = buildOrganicRiftContour(timeSec, riftPulse, riftScaleX, riftScaleY)
-            renderRiftFractureAndCrystals(
-                be, poseStack, vc, contour, facingYawDeg, riftCenterY + riftBob,
-                riftScaleX, riftScaleY, riftAlpha, primaryRgb, secondaryRgb, progress, timeSec,
+        // Architectural double-hairline frame around the void monolith
+        if (riftContour != null) {
+            renderRiftArchitecturalFrame(
+                be, poseStack, vc, riftContour, facingYawDeg, riftCenterY + riftBob,
+                riftScaleX, riftAlpha, primaryRgb, secondaryRgb, progress, timeSec,
             )
         }
 
         poseStack.popPose()
     }
 
-    // === Sanctum Multiblock Effects (Curved Bézier Conduits & Smooth 3-Axis Celestial Orrery) ===
+    // === Sanctum Multiblock Effects (Restrained Corner Resonance Threads) ===
 
     private fun renderSanctumMultiblockEffects(
         be: RealmKeystoneBlockEntity,
@@ -395,106 +373,111 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
         openProgress: Float,
         timeSec: Double,
     ) {
-        // Inner counter-rotating Sanctum seal ring (y = 1.055f, cleanly above 1.045f outer ring)
-        poseStack.pushPose()
-        poseStack.translate(0.0, 1.055, 0.0)
-        poseStack.mulPose(Axis.YP.rotationDegrees(((-timeSec * 18.0) % 360.0).toFloat()))
-        GenesisWorldVfxRenderer.drawCelestialRing(
-            poseStack.last().pose(), vc,
-            radius = 1.12f,
-            halfWidth = 0.026f,
-            segments = 36,
-            colorA = secondaryRgb,
-            colorB = 0xFFFFFF,
-            alpha = if (isOpen) 0.36f else 0.56f,
-            notchStep = 6,
-        )
-        poseStack.popPose()
-
-        // 4 Curved Quadratic Bézier Energy Conduits from Corner Sconces -> Central Apex
-        val apexY = if (isOpen || isOpening) riftCenterY.toFloat() else (holoY + 0.10).toFloat()
-        val openingSurge = if (isOpening && openProgress < 0.45f) 0.45f else 0f
-        val conduitAlpha = (if (isOpen) 0.42f else (0.36f + progress * 0.40f + openingSurge)).coerceAtMost(0.95f)
+        // Quiet curved energy threads from the 4 corner crowns to the central anchor
+        val apexY = if (isOpen || isOpening) (riftCenterY - 0.95).toFloat() else (holoY - 0.15).toFloat()
+        val openingSurge = if (isOpening && openProgress < 0.45f) 0.34f else 0f
+        val conduitAlpha = when {
+            isOpening && openProgress < 0.45f -> 0.56f
+            be.phase == KeystonePhase.READY -> 0.42f
+            be.phase == KeystonePhase.INCUBATING -> (0.24f + progress * 0.22f).coerceAtMost(0.46f)
+            isOpen -> 0.16f
+            else -> (0.14f + progress * 0.16f + openingSurge).coerceAtMost(0.36f)
+        }
+        val threadWidth = if (isOpening && openProgress < 0.45f) 0.014f else 0.0075f
         for ((idx, crown) in RealmSanctumStructure.CORNER_CROWN_OFFSETS.withIndex()) {
             val sx = crown.x.toFloat()
             val sy = crown.y + 0.42f
             val sz = crown.z.toFloat()
-            val ctrlX = sx * 0.48f
-            val ctrlY = sy + 0.85f
-            val ctrlZ = sz * 0.48f
-            val col = if (idx % 2 == 0) primaryRgb else secondaryRgb
-            val pulseT = ((timeSec * (if (isOpening) 2.2 else 0.65) + idx * 0.25) % 1.0).toFloat()
+            val ctrlX = sx * 0.50f
+            val ctrlY = sy + 0.52f
+            val ctrlZ = sz * 0.50f
+            val col = if (idx % 2 == 0) primaryRgb else 0xC8A458
+            val pulseT = ((timeSec * (if (isOpening) 1.8 else 0.35) + idx * 0.25) % 1.0).toFloat()
 
             GenesisWorldVfxRenderer.drawCurvedArcBeam(
                 baseM, vc,
                 sx, sy, sz,
                 ctrlX, ctrlY, ctrlZ,
                 0f, apexY, 0f,
-                segments = 12,
-                halfW = if (isOpening && openProgress < 0.45f) 0.024f else 0.016f,
+                segments = 10,
+                halfW = threadWidth,
                 rgb = col,
-                pulseRgb = 0xFFFFFF,
+                pulseRgb = secondaryRgb,
                 alpha = conduitAlpha,
                 pulseT = pulseT,
             )
 
-            // Hovering 3D faceted crystal above each corner sconce
-            val bob = sin(timeSec * 2.2 + idx * 1.3).toFloat() * 0.045f
+            // Small calm corner gem above each sconce
+            val bob = sin(timeSec * 1.6 + idx * 1.3).toFloat() * 0.025f
             GenesisWorldVfxRenderer.drawOctahedronCrystal(
-                baseM, vc, sx, sy + 0.14f + bob, sz,
-                0.062f, 0.135f, col, 0.88f,
-                rotYRad = (timeSec * 0.95 + idx).toFloat(),
+                baseM, vc, sx, sy + 0.12f + bob, sz,
+                0.032f, 0.068f, col, if (isOpen) 0.52f else 0.68f,
+                rotYRad = (timeSec * 0.55 + idx).toFloat(),
             )
-        }
-
-        // Grand 3-Axis Smooth Gilded-Amethyst Celestial Orrery
-        val orreryY = if (isOpen || isOpening) riftCenterY + riftBob else holoY + holoBob
-        val speedMult = when {
-            isOpening && openProgress < 0.45f -> 3.6
-            be.phase == KeystonePhase.READY -> 2.1
-            be.phase == KeystonePhase.INCUBATING -> 1.3 + progress * 1.1
-            isOpen -> 0.72
-            else -> 1.0
-        }
-        val radiusScale = if (isOpening && openProgress < 0.25f) {
-            1.0f - (openProgress / 0.25f) * 0.48f
-        } else if (isOpening && openProgress < 0.55f) {
-            0.52f + ((openProgress - 0.25f) / 0.30f) * 0.54f
-        } else {
-            1.0f
-        }
-        val ringRadii = if (isOpen || isOpening) floatArrayOf(1.56f, 1.76f, 1.96f) else floatArrayOf(1.16f, 1.38f, 1.60f)
-        for (ring in 0 until 3) {
-            poseStack.pushPose()
-            poseStack.translate(0.0, orreryY, 0.0)
-            poseStack.mulPose(Axis.XP.rotationDegrees(ring * 48f + (timeSec * 22.0 * speedMult * if (ring == 1) -1.0 else 1.0).toFloat()))
-            poseStack.mulPose(Axis.ZP.rotationDegrees(ring * 36f + 18f))
-            val rCol = when {
-                isOpening && openProgress in 0.20f..0.48f -> 0xFFFFFF
-                be.phase == KeystonePhase.READY -> 0xFFE680
-                ring == 1 -> 0xD9A640
-                else -> primaryRgb
-            }
-            GenesisWorldVfxRenderer.drawCelestialRing(
-                poseStack.last().pose(), vc,
-                radius = ringRadii[ring] * radiusScale,
-                halfWidth = 0.028f,
-                segments = 40,
-                colorA = rCol,
-                colorB = secondaryRgb,
-                alpha = if (isOpen) 0.48f else 0.74f,
-                notchStep = 4,
-            )
-            poseStack.popPose()
         }
     }
 
-    // === 4-Stage Rift Opening Sequence Choreography ===
+    // === Directed 4-Beat Rift Opening Choreography ===
+    // Beat 1 (0.00..0.26): Hologram folds flat into the focal vertical plane (handled above)
+    // Beat 2 (0.26..0.44): Hit-stop obsidian void seed -> jagged vertical glass-space fracture crack
+    // Beat 3 (0.44..0.84): Nebula curtains part while 8 flat space-glass shards peel off the tearing edges
+    // Beat 4 (0.84..1.00): Overshoot settle into calm parallax rift
 
-    private fun renderOpeningSequenceEffects(
+    private fun renderOpeningSequenceDark(
+        be: RealmKeystoneBlockEntity,
         poseStack: PoseStack,
         vc: VertexConsumer,
-        baseM: Matrix4f,
+        facingYawDeg: Float,
+        centerY: Double,
+        riftScale: Float,
+        t: Float,
+        timeSec: Double,
+    ) {
+        val crackSeed = be.blockPos.asLong() xor (be.openingStartGameTime * 131L)
+        poseStack.pushPose()
+        poseStack.translate(0.0, centerY, 0.0)
+        poseStack.mulPose(Axis.YP.rotationDegrees(facingYawDeg))
+        val pose = poseStack.last()
+
+        when {
+            // Beat 2A (0.26 -> 0.31): Dense obsidian hit-stop seed hovering at the focal center
+            t in 0.26f..0.31f -> {
+                val u = ((t - 0.26f) / 0.05f).coerceIn(0f, 1f)
+                val pulse = 1f - u * 0.22f
+                GenesisWorldVfxRenderer.drawSlitDiamondCore(vc, pose, 0.075f * riftScale * pulse, 0.24f * riftScale, z = 0.018f, alpha = 0.94f)
+                GenesisWorldVfxRenderer.drawSlitDiamondCore(vc, pose, 0.075f * riftScale * pulse, 0.24f * riftScale, z = -0.018f, alpha = 0.94f)
+            }
+            // Beat 2B (0.31 -> 0.45): Obsidian void fissure widens along the ripping vertical fault crack
+            t in 0.31f..0.45f -> {
+                val u = ((t - 0.31f) / 0.14f).coerceIn(0f, 1f)
+                val slitH = (0.24f + easeOutCubic(u) * 0.94f) * riftScale
+                val slitW = (0.045f + easeOutCubic(u) * 0.11f) * riftScale
+                GenesisWorldVfxRenderer.drawSlitDiamondCore(vc, pose, slitW, slitH, z = 0.018f, alpha = 0.94f)
+                GenesisWorldVfxRenderer.drawSlitDiamondCore(vc, pose, slitW, slitH, z = -0.018f, alpha = 0.94f)
+            }
+            // Beat 3 (0.44 -> 0.88): 8 flat obsidian space-glass shards peel off left & right tearing borders
+            t in 0.44f..0.90f -> {
+                val shardT = ((t - 0.44f) / 0.46f).coerceIn(0f, 1f)
+                GenesisWorldVfxRenderer.drawPeelingSpaceShardsDark(
+                    poseStack, vc,
+                    count = 8,
+                    seed = crackSeed,
+                    progress = shardT,
+                    spreadX = 0.82f * riftScale,
+                    spreadY = 1.05f * riftScale,
+                    alpha = 0.90f * (1f - shardT * 0.75f),
+                    timeSec = timeSec,
+                )
+            }
+        }
+        poseStack.popPose()
+    }
+
+    private fun renderOpeningSequenceEffects(
+        be: RealmKeystoneBlockEntity,
+        poseStack: PoseStack,
+        vc: VertexConsumer,
+        @Suppress("UNUSED_PARAMETER") baseM: Matrix4f,
         facingYawDeg: Float,
         centerY: Double,
         riftScale: Float,
@@ -503,99 +486,75 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
         secondaryRgb: Int,
         timeSec: Double,
     ) {
+        val crackSeed = be.blockPos.asLong() xor (be.openingStartGameTime * 131L)
         poseStack.pushPose()
         poseStack.translate(0.0, centerY, 0.0)
         poseStack.mulPose(Axis.YP.rotationDegrees(facingYawDeg))
         val m = poseStack.last().pose()
 
         when {
-            // Stage 1: Energy Convergence (0.00 -> 0.25)
-            t < 0.25f -> {
-                val u = (t / 0.25f).coerceIn(0f, 1f)
-                val coreR = (0.08f + u * 0.22f) * riftScale
-                GenesisWorldVfxRenderer.drawOctahedronCrystal(m, vc, 0f, 0f, 0f, coreR, coreR * 1.45f, 0xFFFFFF, 0.65f + u * 0.35f, (timeSec * 6.0).toFloat())
-                // Inward converging light tendrils
-                for (i in 0 until 10) {
-                    val ang = timeSec * 2.6 + i * (2.0 * PI / 10.0)
-                    val dist = (1.65f - u * 1.35f) * riftScale
-                    val ox = (cos(ang) * dist).toFloat()
-                    val oy = (sin(ang) * dist * 1.15f).toFloat()
-                    val oz = (sin(ang * 2.0 + timeSec) * 0.45f * (1f - u)).toFloat()
-                    GenesisWorldVfxRenderer.drawBeamSegment3D(
-                        m, vc, ox, oy, oz, 0f, 0f, 0f,
-                        0.018f * (0.5f + u), if (i % 2 == 0) primaryRgb else 0xFFFFFF, 0.72f,
-                        rollRad = (PI / 4.0).toFloat(),
-                    )
-                }
-            }
-
-            // Stage 2: Spatial Singularity Shatter (0.25 -> 0.45)
-            t < 0.45f -> {
-                val u = ((t - 0.25f) / 0.20f).coerceIn(0f, 1f)
-                val flash = (1f - u * 0.55f).coerceIn(0.25f, 1f)
-                val coreR = (0.34f - u * 0.14f) * riftScale
-                GenesisWorldVfxRenderer.drawOctahedronCrystal(m, vc, 0f, 0f, 0f, coreR, coreR * 1.6f, 0xFFFFFF, flash, (timeSec * 10.0).toFloat())
-
-                // Vertical razor-thin nascent tear seam lighting up
-                val seamH = (0.25f + u * 1.15f) * riftScale
-                GenesisWorldVfxRenderer.drawBeamSegment3D(m, vc, 0f, -seamH, 0.04f, 0f, seamH, 0.04f, 0.045f * flash, 0xFFFFFF, 0.95f, rollRad = (PI / 4.0).toFloat())
-                GenesisWorldVfxRenderer.drawBeamSegment3D(m, vc, 0f, -seamH, -0.04f, 0f, seamH, -0.04f, 0.038f * flash, primaryRgb, 0.90f, rollRad = (PI / 4.0).toFloat())
-
-                // Radial spatial fracture cracks shooting outward
-                for (i in 0 until 8) {
-                    val ang = i * (2.0 * PI / 8.0) + 0.35
-                    val reach = (0.35f + easeOutCubic(u) * 1.55f) * riftScale
-                    GenesisWorldVfxRenderer.drawSpatialBolt(
-                        m, vc, 0f, 0f, 0f,
-                        (cos(ang) * reach).toFloat(), (sin(ang) * reach * 1.2f).toFloat(), ((i % 2) * 2 - 1) * 0.18f,
-                        if (i % 2 == 0) 0xFFFFFF else secondaryRgb,
-                        0.88f * flash,
-                        seed = 9001L + i * 73L + (timeSec * 12.0).toLong(),
-                        baseHalfW = 0.028f,
-                    )
-                }
-
-                // Expanding shockwave ring in rift plane
-                poseStack.pushPose()
-                poseStack.mulPose(Axis.XP.rotationDegrees(90f))
-                GenesisWorldVfxRenderer.drawCelestialRing(
-                    poseStack.last().pose(), vc,
-                    radius = (0.25f + easeOutCubic(u) * 1.85f) * riftScale,
-                    halfWidth = 0.08f * flash,
-                    segments = 36,
-                    colorA = 0xFFFFFF,
-                    colorB = primaryRgb,
-                    alpha = 0.85f * flash,
-                    notchStep = 3,
+            // Beat 2A (0.26 -> 0.31): Razor specular rim framing the hit-stop dark seed
+            t in 0.26f..0.31f -> {
+                val h = 0.24f * riftScale
+                GenesisWorldVfxRenderer.drawBeamSegment3D(
+                    m, vc, 0f, -h, 0.032f, 0f, h, 0.032f,
+                    0.012f, secondaryRgb, 0.92f, rollRad = (PI / 4.0).toFloat(),
                 )
-                poseStack.popPose()
             }
-
-            // Stage 3: Tearing Open & Expanding (0.45 -> 0.88)
-            t < 0.88f -> {
-                val u = ((t - 0.45f) / 0.43f).coerceIn(0f, 1f)
-                val arcIntensity = sin(u * PI).toFloat()
-                // Crackling tearing arcs spanning horizontally across the widening gap
-                val halfGapW = (0.06f + easeInOutQuart(u) * 0.68f) * riftScale
-                for (i in 0 until 5) {
-                    val yOff = (-0.80f + i * 0.40f) * riftScale
-                    GenesisWorldVfxRenderer.drawSpatialBolt(
-                        m, vc,
-                        -halfGapW, yOff, 0.07f,
-                        halfGapW, yOff + sin(timeSec * 8.0 + i).toFloat() * 0.12f, 0.07f,
-                        if (i % 2 == 0) 0xFFFFFF else primaryRgb,
-                        0.72f * arcIntensity,
-                        seed = 4099L + i * 31L + (timeSec * 14.0).toLong(),
-                        baseHalfW = 0.018f,
-                    )
-                }
+            // Beat 2B (0.31 -> 0.46): Jagged 9-segment spatial glass fault crack + 3 branching twigs
+            t in 0.31f..0.46f -> {
+                val u = ((t - 0.31f) / 0.15f).coerceIn(0f, 1f)
+                val faultH = (0.26f + easeOutCubic(u) * 0.96f) * riftScale
+                val pulse = 0.72f + 0.25f * sin(u * PI).toFloat()
+                GenesisWorldVfxRenderer.drawJaggedFaultCrack(
+                    m, vc,
+                    halfHeight = faultH,
+                    jitterX = 0.13f * riftScale,
+                    segments = 9,
+                    seed = crackSeed,
+                    zOffset = 0.038f,
+                    halfW = 0.015f,
+                    primaryRgb = primaryRgb,
+                    accentRgb = secondaryRgb,
+                    alpha = pulse,
+                    branchCount = 3,
+                )
+                GenesisWorldVfxRenderer.drawJaggedFaultCrack(
+                    m, vc,
+                    halfHeight = faultH,
+                    jitterX = 0.13f * riftScale,
+                    segments = 9,
+                    seed = crackSeed,
+                    zOffset = -0.038f,
+                    halfW = 0.013f,
+                    primaryRgb = primaryRgb,
+                    accentRgb = secondaryRgb,
+                    alpha = pulse * 0.90f,
+                    branchCount = 3,
+                )
+            }
+            // Beat 3 (0.44 -> 0.90): Luminous rim edges on the 8 peeling space-glass shards
+            t in 0.44f..0.90f -> {
+                val shardT = ((t - 0.44f) / 0.46f).coerceIn(0f, 1f)
+                GenesisWorldVfxRenderer.drawPeelingSpaceShardsRim(
+                    poseStack, vc,
+                    count = 8,
+                    seed = crackSeed,
+                    progress = shardT,
+                    spreadX = 0.82f * riftScale,
+                    spreadY = 1.05f * riftScale,
+                    primaryRgb = primaryRgb,
+                    accentRgb = secondaryRgb,
+                    alpha = 0.86f * (1f - shardT * 0.80f),
+                    timeSec = timeSec,
+                )
             }
         }
 
         poseStack.popPose()
     }
 
-    // === Custom Parallax Spatial Rift Geometry ===
+    // === Multi-Layer Parallax Spatial Rift Geometry ===
 
     private fun computeRiftParallax(
         be: RealmKeystoneBlockEntity,
@@ -614,7 +573,6 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
         val ny = dy / dist
         val nz = dz / dist
 
-        // Project camera direction onto rift's local right vector
         val yawRad = Math.toRadians(facingYawDeg.toDouble())
         val rightX = cos(yawRad).toFloat()
         val rightZ = -sin(yawRad).toFloat()
@@ -629,20 +587,18 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
         scaleX: Float,
         scaleY: Float,
     ): Array<Pair<Float, Float>> {
-        // 24-vertex smooth organic asymmetrical spatial tear (graceful vertical peaks & rippling waist)
         val n = 24
         return Array(n) { i ->
             val theta = i * (2.0 * PI / n)
-            // Base teardrop/lens silhouette: tall vertical axis, slender tapered tips
             val sinT = sin(theta)
             val cosT = cos(theta)
-            val taper = 0.66 + 0.34 * cos(theta * 2.0 - PI * 0.5) * 0.0 + (1.0 - kotlin.math.abs(cosT) * 0.36)
+            val taper = 1.0 - kotlin.math.abs(cosT) * 0.36
             val asymmetry = 1.0 +
-                0.09 * sin(theta * 3.0 + 0.5) +
-                0.06 * cos(theta * 5.0 - 0.8) +
-                0.032 * sin(timeSec * 2.2 + theta * 4.0)
-            val rx = (sinT * 0.72 * taper * asymmetry).toFloat() * pulse * scaleX
-            val ry = (cosT * 1.24 * (1.0 + 0.04 * sin(theta * 3.0 + timeSec * 1.4))).toFloat() * pulse * scaleY
+                0.08 * sin(theta * 3.0 + 0.5) +
+                0.05 * cos(theta * 5.0 - 0.8) +
+                0.025 * sin(timeSec * 1.8 + theta * 4.0)
+            val rx = (sinT * 0.68 * taper * asymmetry).toFloat() * pulse * scaleX
+            val ry = (cosT * 1.18 * (1.0 + 0.03 * sin(theta * 3.0 + timeSec * 1.2))).toFloat() * pulse * scaleY
             rx to ry
         }
     }
@@ -760,29 +716,16 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
 
         for (zSign in floatArrayOf(1f, -1f)) {
             val zInner = 0.062f * zSign
-            val zOuter = 0.074f * zSign
             for (i in 0 until n) {
                 val (ax, ay) = contour[i]
                 val (bx, by) = contour[(i + 1) % n]
-                // Inner incandescent horizon lip (0.95x -> 1.14x)
                 emitAuraRibbonQuad(
                     vc, m, nMat,
-                    ax * 0.95f, ay * 0.95f, zInner,
-                    bx * 0.95f, by * 0.95f, zInner,
-                    bx * 1.14f, by * 1.14f, zInner,
-                    ax * 1.14f, ay * 1.14f, zInner,
-                    (sr * 0.65f + 0.35f), (sg * 0.65f + 0.35f), (sb * 0.65f + 0.35f), 0.72f * riftAlpha,
-                    pr, pg, pb, 0.16f * riftAlpha,
-                    overlay,
-                )
-                // Outer soft dimensional lensing halo (1.08x -> 1.40x)
-                emitAuraRibbonQuad(
-                    vc, m, nMat,
-                    ax * 1.08f, ay * 1.08f, zOuter,
-                    bx * 1.08f, by * 1.08f, zOuter,
-                    bx * 1.40f, by * 1.40f, zOuter,
-                    ax * 1.40f, ay * 1.40f, zOuter,
-                    pr, pg, pb, 0.28f * riftAlpha,
+                    ax * 0.96f, ay * 0.96f, zInner,
+                    bx * 0.96f, by * 0.96f, zInner,
+                    bx * 1.12f, by * 1.12f, zInner,
+                    ax * 1.12f, ay * 1.12f, zInner,
+                    sr * 0.72f + 0.22f, sg * 0.72f + 0.22f, sb * 0.72f + 0.22f, 0.52f * riftAlpha,
                     pr, pg, pb, 0.0f,
                     overlay,
                 )
@@ -791,7 +734,26 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
         poseStack.popPose()
     }
 
-    private fun renderRiftFractureAndCrystals(
+    private fun emitAuraRibbonQuad(
+        vc: VertexConsumer,
+        m: Matrix4f,
+        n: Matrix3f,
+        x0: Float, y0: Float, z0: Float,
+        x1: Float, y1: Float, z1: Float,
+        x2: Float, y2: Float, z2: Float,
+        x3: Float, y3: Float, z3: Float,
+        rIn: Float, gIn: Float, bIn: Float, aIn: Float,
+        rOut: Float, gOut: Float, bOut: Float, aOut: Float,
+        overlay: Int,
+    ) {
+        val light = LightTexture.FULL_BRIGHT
+        vc.vertex(m, x0, y0, z0).color(rIn, gIn, bIn, aIn).uv(0f, 0f).overlayCoords(overlay).uv2(light).normal(n, 0f, 0f, 1f).endVertex()
+        vc.vertex(m, x1, y1, z1).color(rIn, gIn, bIn, aIn).uv(1f, 0f).overlayCoords(overlay).uv2(light).normal(n, 0f, 0f, 1f).endVertex()
+        vc.vertex(m, x2, y2, z2).color(rOut, gOut, bOut, aOut).uv(1f, 1f).overlayCoords(overlay).uv2(light).normal(n, 0f, 0f, 1f).endVertex()
+        vc.vertex(m, x3, y3, z3).color(rOut, gOut, bOut, aOut).uv(0f, 1f).overlayCoords(overlay).uv2(light).normal(n, 0f, 0f, 1f).endVertex()
+    }
+
+    private fun renderRiftArchitecturalFrame(
         be: RealmKeystoneBlockEntity,
         poseStack: PoseStack,
         vc: VertexConsumer,
@@ -799,7 +761,6 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
         facingYawDeg: Float,
         centerY: Double,
         scaleX: Float,
-        scaleY: Float,
         riftAlpha: Float,
         primaryRgb: Int,
         secondaryRgb: Int,
@@ -812,82 +773,31 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
         poseStack.mulPose(Axis.YP.rotationDegrees(facingYawDeg))
         val m = poseStack.last().pose()
 
-        // Luminous event-horizon edge contour + delicate spatial crack forks (separated Z = ±0.084f)
+        val expanding = !be.isReturnGate && be.targetRadius > be.builtRadius
+        val edgeColA = when {
+            be.isReturnGate -> 0x5CC8D8
+            expanding && be.phase == KeystonePhase.READY -> 0xE6C66A
+            expanding -> 0x62D8E8
+            else -> primaryRgb
+        }
+        val edgeColB = if (be.isReturnGate) 0xA8F0FF else secondaryRgb
+        val rimPulse = if (expanding) 0.60f + 0.22f * sin(timeSec * 3.0).toFloat() else 0.56f
+
+        // Crisp slender event-horizon rim cleanly outside the nebula layers (Z = ±0.078f)
         for (i in 0 until n) {
             val (ax, ay) = contour[i]
             val (bx, by) = contour[(i + 1) % n]
-            val col = if (i % 3 == 0) 0xFFFFFF else if (i % 2 == 0) primaryRgb else secondaryRgb
-            val zEdge = if (i % 2 == 0) 0.084f else -0.084f
+            val zEdge = if (i % 2 == 0) 0.078f else -0.078f
+            val col = if (i % 2 == 0) edgeColA else edgeColB
             GenesisWorldVfxRenderer.drawBeamSegment3D(
                 m, vc,
                 ax * 1.01f, ay * 1.01f, zEdge,
                 bx * 1.01f, by * 1.01f, zEdge,
-                0.017f, col, 0.78f * riftAlpha,
+                if (expanding) 0.013f else 0.011f, col, rimPulse * riftAlpha,
                 rollRad = (PI / 4.0).toFloat(),
-            )
-            if (i % 4 == 1) {
-                val spurScale = 1.22f + 0.07f * sin(timeSec * 2.8 + i).toFloat()
-                val zSpur = if (i % 8 == 1) 0.098f else -0.098f
-                GenesisWorldVfxRenderer.drawBeamSegment3D(
-                    m, vc,
-                    ax * 1.03f, ay * 1.03f, zSpur,
-                    ax * spurScale, ay * spurScale, zSpur * 1.3f,
-                    0.012f, 0xFFFFFF, 0.56f * riftAlpha,
-                    rollRad = (PI / 4.0).toFloat(),
-                )
-            }
-        }
-
-        // Orbiting 3D faceted amethyst crystal clusters framing the spatial tear
-        val crystalClusters = arrayOf(
-            Triple(-0.84f, 0.52f, 0.14f),
-            Triple(0.82f, 0.58f, -0.14f),
-            Triple(-0.92f, -0.12f, -0.15f),
-            Triple(0.94f, -0.22f, 0.15f),
-            Triple(-0.56f, -0.82f, 0.12f),
-            Triple(0.56f, -0.78f, -0.12f),
-            Triple(-0.34f, 1.06f, -0.11f),
-            Triple(0.36f, 1.02f, 0.11f),
-        )
-        for ((idx, cluster) in crystalClusters.withIndex()) {
-            val (cx, cy, cz) = cluster
-            val bob = sin(timeSec * 2.1 + idx * 1.15).toFloat() * 0.045f
-            val col = if (idx % 2 == 0) primaryRgb else secondaryRgb
-            val cScale = if (idx % 3 == 0) 1.16f else 0.88f
-            GenesisWorldVfxRenderer.drawOctahedronCrystal(
-                m, vc,
-                cx * scaleX, cy * scaleY + bob, cz,
-                0.048f * cScale, 0.125f * cScale,
-                col, 0.88f * riftAlpha,
-                rotYRad = (idx * 0.65f + (timeSec * 0.45).toFloat()),
             )
         }
         poseStack.popPose()
-
-        // Concentric celestial expansion halo when expanding an existing realm (targetRadius > builtRadius)
-        if (!be.isReturnGate && be.targetRadius > be.builtRadius) {
-            val speed = when (be.phase) {
-                KeystonePhase.READY -> 72.0
-                KeystonePhase.INCUBATING -> 46.0
-                else -> 20.0
-            }
-            poseStack.pushPose()
-            poseStack.translate(0.0, centerY, 0.0)
-            poseStack.mulPose(Axis.ZP.rotationDegrees(18f))
-            poseStack.mulPose(Axis.YP.rotationDegrees(((timeSec * speed) % 360.0).toFloat()))
-            val ringCol = if (be.phase == KeystonePhase.READY) 0xFFE27A else 0x72F0FF
-            GenesisWorldVfxRenderer.drawCelestialRing(
-                poseStack.last().pose(), vc,
-                radius = 1.62f * scaleX.coerceAtLeast(1.0f),
-                halfWidth = 0.040f,
-                segments = 40,
-                colorA = ringCol,
-                colorB = primaryRgb,
-                alpha = 0.46f + progress * 0.34f,
-                notchStep = 4,
-            )
-            poseStack.popPose()
-        }
     }
 
     // === Refined Biome-Colored 3D Hologram Diorama (No Harsh Raster Contours) ===
@@ -1063,7 +973,8 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
         holoY: Double,
         holoBob: Double,
         holoRotDeg: Float,
-        collapseScale: Float,
+        collapseXZ: Float,
+        collapseY: Float,
         isFormed: Boolean,
         primaryRgb: Int,
         secondaryRgb: Int,
@@ -1073,8 +984,8 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
         poseStack.pushPose()
         poseStack.translate(0.0, holoY + holoBob, 0.0)
         poseStack.mulPose(Axis.YP.rotationDegrees(holoRotDeg))
-        if (collapseScale < 0.999f) {
-            poseStack.scale(collapseScale, collapseScale, collapseScale)
+        if (collapseXZ < 0.999f || collapseY != 1f) {
+            poseStack.scale(collapseXZ, collapseY, collapseXZ)
         }
         val m = poseStack.last().pose()
 
@@ -1105,41 +1016,23 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
             GenesisWorldVfxRenderer.drawOctahedronCrystal(m, vc, 0f, 0.16f, 0f, 0.24f, 0.42f, primaryRgb, 0.86f, rotYRad = (timeSec * 0.6).toFloat())
             GenesisWorldVfxRenderer.drawOctahedronCrystal(m, vc, 0f, 0.16f, 0f, 0.14f, 0.26f, 0xFFFFFF, 0.78f, rotYRad = (-timeSec * 0.9 + PI / 4.0).toFloat())
         }
-        poseStack.popPose()
 
-        // Zenith singularity beam & standalone celestial gimbals during INCUBATING / READY
+        // Calm corner octahedron markers glow gold when READY (no ribbon rings or light cones)
         if (be.phase == KeystonePhase.INCUBATING || be.phase == KeystonePhase.READY) {
-            val beamCol = if (be.phase == KeystonePhase.READY) 0xFFE680 else primaryRgb
-            val beamH = if (be.phase == KeystonePhase.READY) 24f else (4.5f + progress * 10f)
-            GenesisWorldVfxRenderer.drawTaperedColumn(
-                poseStack.last().pose(), vc,
-                radiusBottom = if (isFormed) 0.22f else 0.18f,
-                radiusTop = 0.05f,
-                y0 = 1.05f, y1 = beamH,
-                segments = 16,
-                rgb = beamCol,
-                alpha = 0.30f + progress * 0.22f,
-                rotRad = timeSec * 2.0,
-            )
-            if (!isFormed) {
-                val speedMult = if (be.phase == KeystonePhase.READY) 2.0 else (1.0 + progress * 1.2)
-                for (ring in 0 until 3) {
-                    poseStack.pushPose()
-                    poseStack.translate(0.0, holoY + holoBob, 0.0)
-                    poseStack.mulPose(Axis.XP.rotationDegrees(ring * 52f + (timeSec * 32.0 * speedMult * if (ring == 1) -1.0 else 1.0).toFloat()))
-                    poseStack.mulPose(Axis.ZP.rotationDegrees(ring * 33f))
-                    val r = 0.90f + ring * 0.16f
-                    GenesisWorldVfxRenderer.drawCelestialRing(
-                        poseStack.last().pose(), vc, r, 0.026f, 32,
-                        if (be.phase == KeystonePhase.READY) 0xFFE680 else primaryRgb,
-                        secondaryRgb,
-                        0.72f,
-                        notchStep = 4,
+            val pipCol = if (be.phase == KeystonePhase.READY) 0xE6C66A else primaryRgb
+            val pipAlpha = if (be.phase == KeystonePhase.READY) 0.82f else (0.35f + progress * 0.40f)
+            val cornerOff = halfSpan + 0.04f
+            for (sx in floatArrayOf(-cornerOff, cornerOff)) {
+                for (sz in floatArrayOf(-cornerOff, cornerOff)) {
+                    GenesisWorldVfxRenderer.drawOctahedronCrystal(
+                        m, vc, sx, yBase + 0.04f, sz,
+                        0.026f, 0.052f, pipCol, pipAlpha,
+                        rotYRad = (timeSec * 1.1).toFloat(),
                     )
-                    poseStack.popPose()
                 }
             }
         }
+        poseStack.popPose()
     }
 
     // === Interior Hollow Chamber Miniature Diorama ===
@@ -1245,14 +1138,10 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
             GenesisWorldVfxRenderer.drawBeamSegment3D(m, vc, halfSpan, rimY + 0.002f, -halfSpan, halfSpan, rimY + 0.002f, halfSpan, 0.004f, secondaryRgb, 0.65f, rollRad = (PI / 4.0).toFloat())
         } else {
             GenesisWorldVfxRenderer.drawOctahedronCrystal(
-                m, vc, 0f, 0.036f, 0f, 0.038f, 0.064f,
+                m, vc, 0f, 0.020f, 0f, 0.042f, 0.072f,
                 if (be.isReturnGate) 0x72F0FF else primaryRgb, 0.88f,
                 rotYRad = (timeSec * 1.4).toFloat(),
             )
-            poseStack.pushPose()
-            poseStack.translate(0.0, -0.018, 0.0)
-            GenesisWorldVfxRenderer.drawCelestialRing(poseStack.last().pose(), vc, 0.145f, 0.009f, 24, primaryRgb, secondaryRgb, 0.65f, notchStep = 4)
-            poseStack.popPose()
         }
         poseStack.popPose()
     }
@@ -1275,25 +1164,6 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
         Direction.SOUTH -> 180f
         Direction.WEST -> 90f
         else -> 0f
-    }
-
-    private fun emitAuraRibbonQuad(
-        vc: VertexConsumer,
-        m: Matrix4f,
-        n: Matrix3f,
-        x0: Float, y0: Float, z0: Float,
-        x1: Float, y1: Float, z1: Float,
-        x2: Float, y2: Float, z2: Float,
-        x3: Float, y3: Float, z3: Float,
-        rIn: Float, gIn: Float, bIn: Float, aIn: Float,
-        rOut: Float, gOut: Float, bOut: Float, aOut: Float,
-        overlay: Int,
-    ) {
-        val light = LightTexture.FULL_BRIGHT
-        vc.vertex(m, x0, y0, z0).color(rIn, gIn, bIn, aIn).uv(0f, 0f).overlayCoords(overlay).uv2(light).normal(n, 0f, 0f, 1f).endVertex()
-        vc.vertex(m, x1, y1, z1).color(rIn, gIn, bIn, aIn).uv(1f, 0f).overlayCoords(overlay).uv2(light).normal(n, 0f, 0f, 1f).endVertex()
-        vc.vertex(m, x2, y2, z2).color(rOut, gOut, bOut, aOut).uv(1f, 1f).overlayCoords(overlay).uv2(light).normal(n, 0f, 0f, 1f).endVertex()
-        vc.vertex(m, x3, y3, z3).color(rOut, gOut, bOut, aOut).uv(0f, 1f).overlayCoords(overlay).uv2(light).normal(n, 0f, 0f, 1f).endVertex()
     }
 
     private fun emitTranslucentQuad(

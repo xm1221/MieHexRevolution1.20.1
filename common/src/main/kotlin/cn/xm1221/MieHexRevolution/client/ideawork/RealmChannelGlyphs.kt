@@ -121,6 +121,73 @@ object RealmChannelGlyphs {
         gui.fill(x + 4, y + 4, x + 6, y + 6, star)
     }
 
+    /**
+     * Draws a crisp 10×10 pixel-art dial/clock icon inside the Chrono Cycle imprint slot:
+     * - Fixed sky (End/Nether): dimmed slate dial
+     * - Frozen (`dayCycleTicks <= 0`): cool indigo dial with pause bars
+     * - Active cycling: warm gilded dial with hands indicating speed
+     */
+    fun drawChronoSlotIcon(gui: GuiGraphics, x: Int, y: Int, dayCycleTicks: Long, fixedSky: Boolean) {
+        val cycling = !fixedSky && dayCycleTicks > 0L
+        val rimRgb = when {
+            fixedSky -> 0x625B78
+            !cycling -> 0x8490B8
+            dayCycleTicks == 24000L -> 0xD9A640
+            dayCycleTicks < 24000L -> 0xFFE066
+            else -> 0x76C8E8
+        }
+        val rim = color(rimRgb, !fixedSky, 1.0f)
+        val face = color(if (cycling) 0x26203A else 0x1B182A, true, 1.0f)
+        val hand = color(if (cycling) 0xFFF4C2 else 0xA8B4DC, !fixedSky, 1.0f)
+
+        // Octagonal 10×10 dial bezel
+        gui.fill(x + 3, y + 0, x + 7, y + 1, rim)
+        gui.fill(x + 1, y + 1, x + 9, y + 2, rim)
+        gui.fill(x + 0, y + 3, x + 10, y + 7, rim)
+        gui.fill(x + 1, y + 2, x + 9, y + 8, rim)
+        gui.fill(x + 1, y + 8, x + 9, y + 9, rim)
+        gui.fill(x + 3, y + 9, x + 7, y + 10, rim)
+
+        // Inner dial face
+        gui.fill(x + 3, y + 1, x + 7, y + 9, face)
+        gui.fill(x + 1, y + 3, x + 9, y + 7, face)
+        gui.fill(x + 2, y + 2, x + 8, y + 8, face)
+
+        if (fixedSky || !cycling) {
+            // Pause glyph (||) inside frozen dial
+            gui.fill(x + 3, y + 3, x + 4, y + 7, hand)
+            gui.fill(x + 6, y + 3, x + 7, y + 7, hand)
+        } else {
+            // Pivot + hour/minute hands angled by relative speed
+            gui.fill(x + 4, y + 4, x + 6, y + 6, hand)
+            gui.fill(x + 4, y + 2, x + 5, y + 5, hand)
+            when {
+                dayCycleTicks < 24000L -> {
+                    // Faster cycle: forward tilted hand + glint
+                    gui.fill(x + 5, y + 3, x + 8, y + 4, hand)
+                    gui.fill(x + 7, y + 2, x + 8, y + 3, rim)
+                }
+                dayCycleTicks > 24000L -> {
+                    // Slower cycle: relaxed downward hand
+                    gui.fill(x + 5, y + 5, x + 7, y + 7, hand)
+                }
+                else -> {
+                    // Standard 1× cycle: crisp right hand
+                    gui.fill(x + 5, y + 4, x + 8, y + 5, hand)
+                }
+            }
+        }
+    }
+
+    /** Draws a crisp 7×7 left-arrow icon for returning from Noise Canvas to Cartography Map. */
+    fun drawBackIcon(gui: GuiGraphics, x: Int, y: Int, enabled: Boolean) {
+        val col = color(0xE8DCFF, enabled, 1.0f)
+        gui.fill(x + 1, y + 3, x + 6, y + 4, col)
+        gui.fill(x + 2, y + 2, x + 3, y + 5, col)
+        gui.fill(x + 3, y + 1, x + 4, y + 2, col)
+        gui.fill(x + 3, y + 5, x + 4, y + 6, col)
+    }
+
     /** Draws a crisp 8×8 biome patch density icon (3×3 compact / 2×2 normal / 1×1 large). */
     fun drawBiomeScaleIcon(gui: GuiGraphics, scale: RealmBiomeScale, x: Int, y: Int, active: Boolean, enabled: Boolean) {
         val alphaScale = when {
@@ -192,6 +259,35 @@ object RealmChannelGlyphs {
         gui.fill(x + 0, y + 3, x + 7, y + 8, bodyDark)
         gui.fill(x + 1, y + 4, x + 6, y + 7, body)
         gui.fill(x + 3, y + 5, x + 4, y + 7, keyhole)
+    }
+
+    /** Draws a crisp 7×7 wave icon for cycling noise wavelength. */
+    fun drawWaveIcon(gui: GuiGraphics, x: Int, y: Int, enabled: Boolean) {
+        val col = color(0xB8E6FF, enabled, 1.0f)
+        gui.fill(x + 0, y + 3, x + 1, y + 4, col)
+        gui.fill(x + 1, y + 2, x + 3, y + 3, col)
+        gui.fill(x + 3, y + 3, x + 4, y + 4, col)
+        gui.fill(x + 4, y + 4, x + 6, y + 5, col)
+        gui.fill(x + 6, y + 3, x + 7, y + 4, col)
+    }
+
+    /** Draws a crisp 7×7 undo-arrow icon for the noise canvas. */
+    fun drawUndoIcon(gui: GuiGraphics, x: Int, y: Int, enabled: Boolean) {
+        val col = color(0xFFE699, enabled, 1.0f)
+        gui.fill(x + 1, y + 2, x + 2, y + 3, col)
+        gui.fill(x + 2, y + 1, x + 3, y + 4, col)
+        gui.fill(x + 3, y + 2, x + 6, y + 3, col)
+        gui.fill(x + 5, y + 3, x + 6, y + 5, col)
+        gui.fill(x + 2, y + 5, x + 6, y + 6, col)
+    }
+
+    /** Draws a crisp 7×7 clear-strokes `×` icon for the noise canvas. */
+    fun drawClearCanvasIcon(gui: GuiGraphics, x: Int, y: Int, enabled: Boolean) {
+        val col = color(0xF08A8A, enabled, 1.0f)
+        for (i in 0 until 5) {
+            gui.fill(x + 1 + i, y + 1 + i, x + 2 + i, y + 2 + i, col)
+            gui.fill(x + 5 - i, y + 1 + i, x + 6 - i, y + 2 + i, col)
+        }
     }
 
     /** Draws a crisp inward funnel / deposit icon inside an empty Feeder slot. */

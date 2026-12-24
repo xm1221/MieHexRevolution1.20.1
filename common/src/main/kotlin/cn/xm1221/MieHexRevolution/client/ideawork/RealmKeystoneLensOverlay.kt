@@ -13,6 +13,7 @@ import com.mojang.datafixers.util.Pair
 import net.minecraft.ChatFormatting
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.Style
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
@@ -142,19 +143,18 @@ object RealmKeystoneLensOverlay {
                 )
             }
 
-            // Custom Sky Pigment color(s)
+            // Custom Sky Pigment color(s) — compact colored swatches instead of multi-line hex dump
             val skyCols = be.blueprint.effectiveSkyColors()
             if (skyCols.isNotEmpty()) {
-                val skyText = if (skyCols.size > 1) {
-                    val hexList = skyCols.joinToString(" → ") { String.format("#%06X", it and 0xFFFFFF) }
-                    Component.translatable("miehex_revolution.keystone.tip.sky_multi", hexList)
-                } else {
-                    Component.translatable("miehex_revolution.astrolabe.tip.sky_rgb", String.format("#%06X", skyCols[0] and 0xFFFFFF))
+                val swatches = Component.empty()
+                skyCols.forEachIndexed { idx, rgb ->
+                    if (idx > 0) swatches.append(Component.literal(" "))
+                    swatches.append(Component.literal("■").withStyle(Style.EMPTY.withColor(rgb and 0xFFFFFF)))
                 }
                 lines.add(
                     Pair.of(
                         ItemStack(Items.CYAN_DYE),
-                        skyText.withStyle(ChatFormatting.LIGHT_PURPLE),
+                        swatches,
                     ),
                 )
             }
@@ -206,7 +206,7 @@ object RealmKeystoneLensOverlay {
                     lines.add(
                         Pair.of(
                             ItemStack(Items.NETHER_STAR),
-                            Component.translatable("miehex_revolution.keystone.lens.ready")
+                            Component.translatable("miehex_revolution.keystone.phase.ready")
                                 .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
                         ),
                     )
@@ -222,16 +222,7 @@ object RealmKeystoneLensOverlay {
                         ),
                     )
                 }
-                KeystonePhase.OPEN -> {
-                    lines.add(
-                        Pair.of(
-                            ItemStack(Items.ENDER_PEARL),
-                            Component.translatable("miehex_revolution.keystone.lens.open")
-                                .withStyle(ChatFormatting.AQUA),
-                        ),
-                    )
-                }
-                KeystonePhase.CONFIGURING -> {}
+                KeystonePhase.OPEN, KeystonePhase.CONFIGURING -> {}
             }
         }
     }

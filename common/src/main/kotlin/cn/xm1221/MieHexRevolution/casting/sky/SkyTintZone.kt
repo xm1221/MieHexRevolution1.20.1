@@ -15,13 +15,37 @@ data class SkyTintZone(
     val dimension: ResourceLocation,
     val expireTick: Long,
     val strength: Double = 1.0,
+    val paletteColors: List<Int> = emptyList(),
 ) {
 
     fun isExpired(gameTime: Long): Boolean = gameTime >= expireTick
 
-    /** 纯几何权重：球内 1，球外 [FADE_RATIO] 倍半径内 smoothstep 淡出。 */
+    fun colorAt(gameTime: Long): Vec3 {
+        if (paletteColors.size <= 1) return color
+        val periodPerStop = 80.0
+        val phase = ((gameTime.toDouble() / periodPerStop) % paletteColors.size + paletteColors.size) % paletteColors.size
+        val idx0 = phase.toInt() % paletteColors.size
+        val idx1 = (idx0 + 1) % paletteColors.size
+        val frac = phase - idx0
+        val c0 = paletteColors[idx0]
+        val c1 = paletteColors[idx1]
+        val r0 = ((c0 ushr 16) and 0xFF) / 255.0
+        val g0 = ((c0 ushr 8) and 0xFF) / 255.0
+        val b0 = (c0 and 0xFF) / 255.0
+        val r1 = ((c1 ushr 16) and 0xFF) / 255.0
+        val g1 = ((c1 ushr 8) and 0xFF) / 255.0
+        val b1 = (c1 and 0xFF) / 255.0
+        return Vec3(
+            r0 + (r1 - r0) * frac,
+            g0 + (g1 - g0) * frac,
+            b0 + (b1 - b0) * frac,
+        )
+    }
+
+    /** 纯几何权重：球内 1，球外 [FADE_RATIO] 倍半径内 smoothstep 淡出；半径 >= 512 视为全维度生效。 */
     fun weightAt(pos: Vec3): Double {
         if (radius <= 0.0) return 0.0
+        if (radius >= 512.0) return 1.0
         val dist = center.distanceTo(pos)
         if (dist <= radius) return 1.0
         val fade = radius * FADE_RATIO

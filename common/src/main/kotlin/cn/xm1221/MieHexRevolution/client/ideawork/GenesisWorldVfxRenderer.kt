@@ -1,29 +1,41 @@
 package cn.xm1221.MieHexRevolution.client.ideawork
 
+import cn.xm1221.MieHexRevolution.Miehex_revolution
 import cn.xm1221.ideawork.api.vfx.BuiltinVfxPresets
+import com.mojang.blaze3d.platform.NativeImage
 import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.blaze3d.vertex.VertexConsumer
 import com.mojang.math.Axis
 import net.minecraft.client.Camera
 import net.minecraft.client.Minecraft
+import net.minecraft.client.renderer.LightTexture
 import net.minecraft.client.renderer.RenderType
+import net.minecraft.client.renderer.texture.DynamicTexture
+import net.minecraft.client.renderer.texture.OverlayTexture
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.phys.Vec3
+import org.joml.Matrix3f
 import org.joml.Matrix4f
 import java.util.Random
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * High-craft world-space 3D additive geometry renderer for IdeaWork genesis/teleport/collapse VFX.
+ * Directed world-space spatial choreography renderer for IdeaWork VFX.
  *
- * Uses smooth high-segment celestial rings, curved Bézier conduits, faceted 3D octahedron crystals,
- * and volumetric tapered light columns (eliminating coarse 6-sided ribbons & flat raster grids)
- * while strictly honoring Z-fighting offsets (`y >= +0.05f` above terrain).
+ * Uses a cohesive **spatial fracture & dark-core rift** visual language (dark-obsidian depth-write-OFF
+ * cores paired with crisp event-horizon hairlines and tumbling space-glass shards — zero generic
+ * glowing ribbon rings, zero cones, zero particle clouds):
+ * - `REALM_SHIMMER`: Tall vertical spatial slit opening behind a teleporting traveler & zipping shut.
+ * - `GENESIS_RIFT`: Jagged vertical spatial fault crack + peeling dark-glass shards.
+ * - `GENESIS_BLOOM`: Crisp 4-point crystalline lens-star glint.
+ * - `TERRA_PULSE`: Rising translucent phase-in boundary curtain along a newly materialized chunk edge.
+ * - `DIMENSIONAL_COLLAPSE`: Asymmetrical dark-void fracture lines imploding into a black singularity snap.
  */
 object GenesisWorldVfxRenderer {
     private data class ActiveEffect(
@@ -40,6 +52,17 @@ object GenesisWorldVfxRenderer {
     )
 
     private val active = ConcurrentHashMap<UUID, ActiveEffect>()
+    private var whiteTexId: ResourceLocation? = null
+
+    private fun getWhiteTexture(): ResourceLocation {
+        whiteTexId?.let { return it }
+        val img = NativeImage(1, 1, false)
+        img.setPixelRGBA(0, 0, -1)
+        val tex = DynamicTexture(img)
+        val id = Minecraft.getInstance().textureManager.register("${Miehex_revolution.MODID}_vfx_white", tex)
+        whiteTexId = id
+        return id
+    }
 
     fun submit(
         instanceId: UUID,
@@ -74,7 +97,7 @@ object GenesisWorldVfxRenderer {
         active.clear()
     }
 
-    fun renderWorld(poseStack: PoseStack, camera: Camera, partialTick: Float) {
+    fun renderWorld(poseStack: PoseStack, camera: Camera, @Suppress("UNUSED_PARAMETER") partialTick: Float) {
         if (active.isEmpty()) return
         val mc = Minecraft.getInstance()
         val level = mc.level ?: run {
@@ -85,9 +108,9 @@ object GenesisWorldVfxRenderer {
         val now = System.currentTimeMillis()
         val camPos = camera.position
         val buffers = mc.renderBuffers().bufferSource()
-        val vc = buffers.getBuffer(RenderType.lightning())
-        var drewAny = false
+        val darkRenderType = RenderType.entityTranslucentEmissive(getWhiteTexture(), false)
 
+        val live = ArrayList<Triple<ActiveEffect, Float, Double>>()
         val it = active.entries.iterator()
         while (it.hasNext()) {
             val effect = it.next().value
@@ -97,340 +120,580 @@ object GenesisWorldVfxRenderer {
                 if (ageMs >= totalMs) it.remove()
                 continue
             }
+            if (effect.anchor.distanceToSqr(camPos) > 256.0 * 256.0) continue
             val progress = (ageMs.toDouble() / totalMs.toDouble()).coerceIn(0.0, 1.0).toFloat()
-            val ageSec = ageMs / 1000.0
-            val distSq = effect.anchor.distanceToSqr(camPos)
-            if (distSq > 256.0 * 256.0) continue
+            live.add(Triple(effect, progress, ageMs / 1000.0))
+        }
+        if (live.isEmpty()) return
 
+        // Pass 1: Depth-write-OFF translucent dark-obsidian cores, flat space-glass shards, and phase-in veils
+        val darkVc = buffers.getBuffer(darkRenderType)
+        for ((fx, progress, ageSec) in live) {
             poseStack.pushPose()
-            poseStack.translate(
-                effect.anchor.x - camPos.x,
-                effect.anchor.y - camPos.y,
-                effect.anchor.z - camPos.z,
-            )
-
-            when (effect.presetId) {
-                BuiltinVfxPresets.GENESIS_RIFT -> renderGenesisRift(poseStack, vc, effect, progress, ageSec)
-                BuiltinVfxPresets.GENESIS_BLOOM -> renderGenesisBloom(poseStack, vc, effect, progress, ageSec)
-                BuiltinVfxPresets.TERRA_PULSE -> renderTerraPulse(poseStack, vc, effect, progress, ageSec)
-                BuiltinVfxPresets.REALM_SHIMMER -> renderRealmShimmer(poseStack, vc, effect, progress, ageSec)
-                BuiltinVfxPresets.DIMENSIONAL_COLLAPSE -> renderCollapse(poseStack, vc, effect, progress, ageSec)
+            poseStack.translate(fx.anchor.x - camPos.x, fx.anchor.y - camPos.y, fx.anchor.z - camPos.z)
+            when (fx.presetId) {
+                BuiltinVfxPresets.REALM_SHIMMER -> renderTeleportSlitDark(poseStack, darkVc, fx, camPos, progress)
+                BuiltinVfxPresets.GENESIS_RIFT -> renderSpatialFractureDark(poseStack, darkVc, fx, camPos, progress, ageSec)
+                BuiltinVfxPresets.TERRA_PULSE -> renderPhaseVeilDark(poseStack, darkVc, fx, progress)
+                BuiltinVfxPresets.DIMENSIONAL_COLLAPSE -> renderCollapseDark(poseStack, darkVc, fx, camPos, progress, ageSec)
+                else -> {}
             }
-
             poseStack.popPose()
-            drewAny = true
         }
+        buffers.endBatch(darkRenderType)
 
-        if (drewAny) {
-            buffers.endBatch(RenderType.lightning())
+        // Pass 2: Crisp additive event-horizon hairlines, fracture edges, and crystalline glints
+        val addVc = buffers.getBuffer(RenderType.lightning())
+        for ((fx, progress, ageSec) in live) {
+            poseStack.pushPose()
+            poseStack.translate(fx.anchor.x - camPos.x, fx.anchor.y - camPos.y, fx.anchor.z - camPos.z)
+            when (fx.presetId) {
+                BuiltinVfxPresets.REALM_SHIMMER -> renderTeleportSlitRim(poseStack, addVc, fx, camPos, progress)
+                BuiltinVfxPresets.GENESIS_RIFT -> renderSpatialFractureRim(poseStack, addVc, fx, camPos, progress, ageSec)
+                BuiltinVfxPresets.GENESIS_BLOOM -> renderCrystallineGlint(poseStack, addVc, fx, camPos, progress, ageSec)
+                BuiltinVfxPresets.TERRA_PULSE -> renderPhaseVeilRim(poseStack, addVc, fx, progress)
+                BuiltinVfxPresets.DIMENSIONAL_COLLAPSE -> renderCollapseRim(poseStack, addVc, fx, camPos, progress, ageSec)
+            }
+            poseStack.popPose()
         }
+        buffers.endBatch(RenderType.lightning())
     }
 
-    private fun renderGenesisRift(
+    // === 1. REALM_SHIMMER: Vertical Spatial Slit Zipping Open & Shut Behind Traveler ===
+
+    private fun billboardYawDeg(anchor: Vec3, camPos: Vec3): Float {
+        val dx = camPos.x - anchor.x
+        val dz = camPos.z - anchor.z
+        return Math.toDegrees(atan2(dx, dz)).toFloat()
+    }
+
+    private fun teleportSlitProfile(progress: Float): Triple<Float, Float, Float> {
+        // Fast slice-open (0..0.18), brief hold (0.18..0.42), smooth zip-shut from top/bottom (0.42..1.0)
+        val openW = when {
+            progress < 0.18f -> easeOutCubic(progress / 0.18f)
+            progress < 0.42f -> 1f
+            else -> 1f - easeInCubic((progress - 0.42f) / 0.58f)
+        }
+        val openH = when {
+            progress < 0.12f -> easeOutCubic(progress / 0.12f)
+            progress < 0.55f -> 1f
+            else -> 1f - easeInCubic((progress - 0.55f) / 0.45f)
+        }
+        val alpha = envelope(progress, 0.08f, 0.78f)
+        return Triple(openW, openH, alpha)
+    }
+
+    private fun renderTeleportSlitDark(
         poseStack: PoseStack,
         vc: VertexConsumer,
         fx: ActiveEffect,
+        camPos: Vec3,
+        progress: Float,
+    ) {
+        val (openW, openH, alpha) = teleportSlitProfile(progress)
+        if (openW <= 0.01f || openH <= 0.01f || alpha <= 0.01f) return
+
+        poseStack.pushPose()
+        poseStack.translate(0.0, 1.05, 0.0)
+        poseStack.mulPose(Axis.YP.rotationDegrees(billboardYawDeg(fx.anchor, camPos)))
+        val pose = poseStack.last()
+
+        val halfW = 0.36f * openW
+        val halfH = 1.08f * openH
+        drawSlitDiamondCore(vc, pose, halfW, halfH, z = 0.015f, alpha = 0.90f * alpha)
+        drawSlitDiamondCore(vc, pose, halfW, halfH, z = -0.015f, alpha = 0.90f * alpha)
+        poseStack.popPose()
+    }
+
+    private fun renderTeleportSlitRim(
+        poseStack: PoseStack,
+        vc: VertexConsumer,
+        fx: ActiveEffect,
+        camPos: Vec3,
+        progress: Float,
+    ) {
+        val (openW, openH, alpha) = teleportSlitProfile(progress)
+        if (openH <= 0.01f || alpha <= 0.01f) return
+
+        poseStack.pushPose()
+        poseStack.translate(0.0, 1.05, 0.0)
+        poseStack.mulPose(Axis.YP.rotationDegrees(billboardYawDeg(fx.anchor, camPos)))
+        val m = poseStack.last().pose()
+
+        val halfW = 0.36f * openW
+        val halfH = 1.08f * openH
+        val segs = 12
+        var prevLx = 0f; var prevRx = 0f; var prevY = -halfH
+        for (i in 1..segs) {
+            val u = i.toFloat() / segs.toFloat()
+            val y = -halfH + u * (halfH * 2f)
+            val pinch = sin(u * PI).toFloat().let { it * it }
+            val w = halfW * pinch
+            val lx = -w
+            val rx = w
+            val col = if (i % 2 == 0) fx.primaryRgb else fx.accentRgb
+            drawBeamSegment3D(m, vc, prevLx, prevY, 0.032f, lx, y, 0.032f, 0.012f, col, 0.85f * alpha, rollRad = (PI / 4.0).toFloat())
+            drawBeamSegment3D(m, vc, prevRx, prevY, -0.032f, rx, y, -0.032f, 0.012f, col, 0.85f * alpha, rollRad = (PI / 4.0).toFloat())
+            prevLx = lx; prevRx = rx; prevY = y
+        }
+        poseStack.popPose()
+    }
+
+    // === 2. GENESIS_RIFT: Jagged Spatial Glass Fracture + Peeling Dark Shards ===
+
+    private fun renderSpatialFractureDark(
+        poseStack: PoseStack,
+        vc: VertexConsumer,
+        fx: ActiveEffect,
+        camPos: Vec3,
         progress: Float,
         ageSec: Double,
     ) {
         val fade = envelope(progress, 0.08f, 0.62f)
-        val easeOut = 1f - (1f - progress) * (1f - progress) * (1f - progress)
-        val m = poseStack.last().pose()
+        val easeOut = easeOutCubic(progress)
+        val scale = (fx.radius / 7.0f).coerceIn(0.75f, 1.25f)
+        val slitH = (0.45f + easeOut * 1.15f) * scale
+        val slitW = (0.04f + sin(progress * PI).toFloat() * 0.24f) * scale
 
-        // 1. Smooth 20-segment tapered celestial singularity column
-        val beamRadius = (0.28f + (1f - progress) * 1.15f) * (fx.radius / 6.0f).coerceIn(0.6f, 2.0f)
-        drawTaperedColumn(m, vc, beamRadius * 1.40f, beamRadius * 0.55f, -3f, 52f, 20, fx.primaryRgb, 0.22f * fade, ageSec * 1.1)
-        drawTaperedColumn(m, vc, beamRadius * 0.68f, beamRadius * 0.22f, -1.5f, 58f, 18, fx.accentRgb, 0.44f * fade, -ageSec * 1.8)
-        drawTaperedColumn(m, vc, beamRadius * 0.24f, beamRadius * 0.06f, -0.5f, 64f, 14, 0xFFFFFF, 0.68f * fade, ageSec * 2.6)
+        poseStack.pushPose()
+        poseStack.mulPose(Axis.YP.rotationDegrees(billboardYawDeg(fx.anchor, camPos)))
+        val pose = poseStack.last()
+        drawSlitDiamondCore(vc, pose, slitW, slitH, z = 0.015f, alpha = 0.88f * fade)
 
-        // 2. Smooth expanding spherical distortion shockwave shells
-        val domeR1 = 0.7f + easeOut * fx.radius * 2.2f
-        drawSmoothShockDome(m, vc, domeR1, fx.primaryRgb, 0.20f * (1f - progress) * fade, ageSec * 0.5)
-        if (progress > 0.14f) {
-            val p2 = ((progress - 0.14f) / 0.86f).coerceIn(0f, 1f)
-            val domeR2 = 0.5f + p2 * fx.radius * 1.65f
-            drawSmoothShockDome(m, vc, domeR2, fx.accentRgb, 0.24f * (1f - p2), -ageSec * 0.9)
-        }
-
-        // 3. Three smooth 36-segment tilted celestial rings with engraved rune notches
-        for (ring in 0 until 3) {
-            poseStack.pushPose()
-            poseStack.translate(0.0, 0.6 + ring * 0.55, 0.0)
-            poseStack.mulPose(Axis.XP.rotationDegrees(ring * 36f - 24f))
-            poseStack.mulPose(Axis.ZP.rotationDegrees(ring * 22f + 14f))
-            poseStack.mulPose(Axis.YP.rotationDegrees(((ageSec * (44.0 + ring * 22.0) * if (ring % 2 == 0) 1.0 else -1.0) % 360.0).toFloat()))
-            val r = fx.radius * (0.48f + ring * 0.24f) * (0.35f + easeOut * 0.85f)
-            drawCelestialRing(
-                poseStack.last().pose(), vc, r, 0.12f + ring * 0.03f, 36,
-                if (ring == 1) fx.accentRgb else fx.primaryRgb,
-                if (ring == 2) 0xFFFFFF else fx.accentRgb,
-                0.72f * fade,
-                notchStep = 3,
-            )
-            poseStack.popPose()
-        }
-
-        // 4. Branching spatial fracture lightning tears radiating outward
-        val rng = Random(fx.seed)
-        for (b in 0 until 8) {
-            val yaw = rng.nextDouble() * 2.0 * PI + ageSec * 0.28
-            val len = fx.radius * (0.70f + rng.nextFloat() * 1.05f) * (0.35f + easeOut * 0.80f)
-            val h = 1.2f + rng.nextFloat() * 8.0f
-            drawSpatialBolt(
-                m, vc,
-                0f, 0.8f, 0f,
-                (cos(yaw) * len).toFloat(), h, (sin(yaw) * len).toFloat(),
-                fx.accentRgb, 0.78f * fade * (0.65f + 0.35f * sin(ageSec * 12.0 + b).toFloat()),
-                fx.seed + b * 97L + (ageSec * 5.0).toLong(),
-            )
-        }
-
-        // 5. Ascending 3D faceted octahedron crystal shards
-        for (i in 0 until 16) {
-            val angle = ageSec * 1.45 + i * (2.0 * PI / 16.0)
-            val r = fx.radius * (0.32f + (i % 4) * 0.20f) * (0.55f + easeOut * 0.65f)
-            val px = (cos(angle) * r).toFloat()
-            val pz = (sin(angle) * r).toFloat()
-            val py = ((ageSec * 2.4 + i * 0.65) % 9.5).toFloat() - 0.4f
-            drawOctahedronCrystal(
-                m, vc, px, py, pz,
-                0.14f, 0.42f,
-                if (i % 3 == 0) 0xFFFFFF else fx.accentRgb,
-                0.80f * fade,
-                rotYRad = (angle * 1.6).toFloat(),
-            )
-        }
+        // 6 flat dark-obsidian space-glass shards peeling outward from the crack
+        drawPeelingSpaceShardsDark(
+            poseStack, vc,
+            count = 6,
+            seed = fx.seed,
+            progress = progress,
+            spreadX = 0.85f * scale,
+            spreadY = 0.95f * scale,
+            alpha = 0.86f * fade,
+            timeSec = ageSec,
+        )
+        poseStack.popPose()
     }
 
-    private fun renderGenesisBloom(
+    private fun renderSpatialFractureRim(
+        poseStack: PoseStack,
+        vc: VertexConsumer,
+        fx: ActiveEffect,
+        camPos: Vec3,
+        progress: Float,
+        ageSec: Double,
+    ) {
+        val fade = envelope(progress, 0.06f, 0.58f)
+        val easeOut = easeOutCubic(progress)
+        val scale = (fx.radius / 7.0f).coerceIn(0.75f, 1.25f)
+        val halfH = (0.45f + easeOut * 1.15f) * scale
+
+        poseStack.pushPose()
+        poseStack.mulPose(Axis.YP.rotationDegrees(billboardYawDeg(fx.anchor, camPos)))
+        val m = poseStack.last().pose()
+
+        drawJaggedFaultCrack(
+            m, vc,
+            halfHeight = halfH,
+            jitterX = 0.14f * scale,
+            segments = 9,
+            seed = fx.seed,
+            zOffset = 0.036f,
+            halfW = 0.015f * (1f - progress * 0.35f),
+            primaryRgb = fx.primaryRgb,
+            accentRgb = fx.accentRgb,
+            alpha = 0.88f * fade,
+            branchCount = 3,
+        )
+        drawPeelingSpaceShardsRim(
+            poseStack, vc,
+            count = 6,
+            seed = fx.seed,
+            progress = progress,
+            spreadX = 0.85f * scale,
+            spreadY = 0.95f * scale,
+            primaryRgb = fx.primaryRgb,
+            accentRgb = fx.accentRgb,
+            alpha = 0.82f * fade,
+            timeSec = ageSec,
+        )
+        poseStack.popPose()
+    }
+
+    // === 3. GENESIS_BLOOM: Crisp 4-Point Crystalline Star-Glint ===
+
+    private fun renderCrystallineGlint(
+        poseStack: PoseStack,
+        vc: VertexConsumer,
+        fx: ActiveEffect,
+        camPos: Vec3,
+        progress: Float,
+        @Suppress("UNUSED_PARAMETER") ageSec: Double,
+    ) {
+        // Fast crisp expansion (0..0.22) then graceful taper (0.22..1.0)
+        val amp = if (progress < 0.22f) {
+            easeOutCubic(progress / 0.22f)
+        } else {
+            1f - easeInCubic((progress - 0.22f) / 0.78f)
+        }
+        if (amp <= 0.01f) return
+
+        poseStack.pushPose()
+        poseStack.mulPose(Axis.YP.rotationDegrees(billboardYawDeg(fx.anchor, camPos)))
+        val m = poseStack.last().pose()
+
+        val hLen = 1.15f * amp
+        val vLen = 0.62f * amp
+        val diagLen = 0.36f * amp
+        val thick = 0.016f * (0.45f + 0.55f * amp)
+
+        // Horizontal primary lens flare needle + vertical secondary needle
+        drawTaperedNeedle(m, vc, -hLen, 0f, 0.02f, hLen, 0f, 0.02f, thick, fx.accentRgb, 0.92f * amp)
+        drawTaperedNeedle(m, vc, 0f, -vLen, 0.028f, 0f, vLen, 0.028f, thick * 0.85f, fx.primaryRgb, 0.84f * amp)
+        // Subtle 45-deg crystalline cross-glint
+        drawTaperedNeedle(m, vc, -diagLen, -diagLen, 0.036f, diagLen, diagLen, 0.036f, thick * 0.55f, fx.primaryRgb, 0.55f * amp)
+        drawTaperedNeedle(m, vc, -diagLen, diagLen, 0.044f, diagLen, -diagLen, 0.044f, thick * 0.55f, fx.primaryRgb, 0.55f * amp)
+        poseStack.popPose()
+    }
+
+    // === 4. TERRA_PULSE: Rising Phase-In Boundary Curtain (Zero Floor Rings!) ===
+
+    private fun renderPhaseVeilDark(
         poseStack: PoseStack,
         vc: VertexConsumer,
         fx: ActiveEffect,
         progress: Float,
-        ageSec: Double,
     ) {
-        val fade = envelope(progress, 0.08f, 0.55f)
-        val easeOut = 1f - (1f - progress) * (1f - progress)
-        val m = poseStack.last().pose()
+        val fade = envelope(progress, 0.10f, 0.55f)
+        val half = (fx.radius * 0.48f).coerceIn(1.2f, 7.8f)
+        val riseY = 0.06f + easeOutCubic(progress) * 2.2f
+        val bandH = 0.55f * (1f - progress * 0.35f)
+        val y0 = (riseY - bandH).coerceAtLeast(0.05f)
+        val y1 = riseY
+        val (r, g, b) = unpackRgb(fx.primaryRgb)
+        val aBot = 0.16f * fade
+        val pose = poseStack.last()
+        val m = pose.pose()
+        val n = pose.normal()
 
-        // Smooth 40-segment expanding ground wavefronts (well above ground at y = +0.05/+0.08)
-        val waveR = 0.55f + easeOut * fx.radius * 1.75f
-        poseStack.pushPose()
-        poseStack.translate(0.0, 0.05, 0.0)
-        drawCelestialRing(poseStack.last().pose(), vc, waveR, 0.24f, 40, fx.primaryRgb, fx.accentRgb, 0.80f * fade, notchStep = 4)
-        poseStack.popPose()
-
-        poseStack.pushPose()
-        poseStack.translate(0.0, 0.08, 0.0)
-        drawCelestialRing(poseStack.last().pose(), vc, waveR * 0.72f, 0.12f, 32, 0xFFFFFF, fx.primaryRgb, 0.55f * fade, notchStep = 0)
-        poseStack.popPose()
-
-        // Soft luminous rising horizon curtain
-        drawTaperedColumn(m, vc, waveR, waveR * 1.06f, 0.05f, 2.8f * (1f - progress * 0.45f), 24, fx.primaryRgb, 0.22f * fade, ageSec * 0.4)
-
-        // Ascending double-helix energy streams
-        drawHelixRibbon(m, vc, 2, 1.2f + easeOut * 2.4f, 7.2f, 0.11f, fx.accentRgb, 0.72f * fade, ageSec * 2.2)
-        drawHelixRibbon(m, vc, 2, 0.7f + easeOut * 1.6f, 8.6f, 0.07f, 0xFFFFFF, 0.55f * fade, -ageSec * 2.9)
-    }
-
-    private fun renderTerraPulse(
-        poseStack: PoseStack,
-        vc: VertexConsumer,
-        fx: ActiveEffect,
-        progress: Float,
-        ageSec: Double,
-    ) {
-        val fade = envelope(progress, 0.08f, 0.50f)
-        val easeOut = 1f - (1f - progress) * (1f - progress)
-        val r = (fx.radius * (0.22f + 0.88f * easeOut)).coerceAtLeast(1.0f)
-        val m = poseStack.last().pose()
-
-        // Concentric smooth 36-segment genesis wavefront rings (replaces old flat raster crossing grid!)
-        poseStack.pushPose()
-        poseStack.translate(0.0, 0.05, 0.0)
-        drawCelestialRing(poseStack.last().pose(), vc, r, 0.18f, 36, fx.accentRgb, fx.primaryRgb, 0.82f * fade, notchStep = 3)
-        poseStack.popPose()
-
-        poseStack.pushPose()
-        poseStack.translate(0.0, 0.08, 0.0)
-        drawCelestialRing(poseStack.last().pose(), vc, r * 0.62f, 0.09f, 28, fx.primaryRgb, 0xFFFFFF, 0.52f * fade, notchStep = 0)
-        poseStack.popPose()
-
-        // Gentle ascending crystalline motes around the newly materialized chunk
-        for (i in 0 until 8) {
-            val a = ageSec * 1.1 + i * (2.0 * PI / 8.0)
-            val rad = r * (0.45f + (i % 2) * 0.35f)
-            val cy = 0.35f + progress * 2.6f + (i % 3) * 0.4f
-            drawOctahedronCrystal(
-                m, vc,
-                (cos(a) * rad).toFloat(), cy, (sin(a) * rad).toFloat(),
-                0.08f, 0.22f,
-                if (i % 2 == 0) fx.accentRgb else fx.primaryRgb,
-                0.74f * fade,
-                rotYRad = a.toFloat(),
-            )
+        fun wall(x0: Float, z0: Float, x1: Float, z1: Float) {
+            emitGradientQuad(vc, m, n, x0, y0, z0, x1, y0, z1, x1, y1, z1, x0, y1, z0, r, g, b, 0f, r, g, b, aBot)
+            emitGradientQuad(vc, m, n, x1, y0, z1, x0, y0, z0, x0, y1, z0, x1, y1, z1, r, g, b, 0f, r, g, b, aBot)
         }
-        drawTaperedColumn(m, vc, r * 0.18f, r * 0.05f, 0.05f, 3.8f * (1f - progress * 0.35f), 14, fx.accentRgb, 0.26f * fade, ageSec * 1.4)
+        wall(-half, -half, half, -half)
+        wall(half, -half, half, half)
+        wall(half, half, -half, half)
+        wall(-half, half, -half, -half)
     }
 
-    private fun renderRealmShimmer(
+    private fun renderPhaseVeilRim(
         poseStack: PoseStack,
         vc: VertexConsumer,
         fx: ActiveEffect,
         progress: Float,
-        ageSec: Double,
     ) {
-        val fade = envelope(progress, 0.12f, 0.60f)
+        val fade = envelope(progress, 0.10f, 0.55f)
+        val half = (fx.radius * 0.48f).coerceIn(1.2f, 7.8f)
+        val y = 0.06f + easeOutCubic(progress) * 2.2f
         val m = poseStack.last().pose()
-
-        drawHelixRibbon(m, vc, 3, (fx.radius * 0.42f).coerceIn(0.85f, 2.6f), 4.4f, 0.10f, fx.primaryRgb, 0.78f * fade, ageSec * 4.0)
-        poseStack.pushPose()
-        poseStack.translate(0.0, 1.35, 0.0)
-        poseStack.mulPose(Axis.YP.rotationDegrees(((ageSec * 65.0) % 360.0).toFloat()))
-        drawCelestialRing(poseStack.last().pose(), vc, 1.55f * (1.2f - progress * 0.5f), 0.13f, 32, fx.accentRgb, 0xFFFFFF, 0.80f * fade, notchStep = 4)
-        poseStack.popPose()
+        val w = 0.012f
+        val a = 0.52f * fade
+        // Rising perimeter hairline (X/Z offset by 0.004 in Y -> zero corner Z-fighting)
+        drawBeamSegment3D(m, vc, -half, y, -half, half, y, -half, w, fx.accentRgb, a, rollRad = (PI / 4.0).toFloat())
+        drawBeamSegment3D(m, vc, -half, y, half, half, y, half, w, fx.accentRgb, a, rollRad = (PI / 4.0).toFloat())
+        drawBeamSegment3D(m, vc, -half, y + 0.004f, -half, -half, y + 0.004f, half, w, fx.primaryRgb, a, rollRad = (PI / 4.0).toFloat())
+        drawBeamSegment3D(m, vc, half, y + 0.004f, -half, half, y + 0.004f, half, w, fx.primaryRgb, a, rollRad = (PI / 4.0).toFloat())
     }
 
-    private fun renderCollapse(
+    // === 5. DIMENSIONAL_COLLAPSE: Asymmetrical Dark-Void Fracture Implosion ===
+
+    private fun renderCollapseDark(
         poseStack: PoseStack,
         vc: VertexConsumer,
         fx: ActiveEffect,
+        camPos: Vec3,
         progress: Float,
-        ageSec: Double,
+        @Suppress("UNUSED_PARAMETER") ageSec: Double,
     ) {
-        val inv = (1f - progress).coerceIn(0.05f, 1f)
+        val inv = (1f - easeInCubic(progress)).coerceIn(0.02f, 1f)
         val fade = envelope(progress, 0.05f, 0.85f)
+        poseStack.pushPose()
+        poseStack.translate(0.0, 0.5, 0.0)
+        poseStack.mulPose(Axis.YP.rotationDegrees(billboardYawDeg(fx.anchor, camPos)))
+        drawSlitDiamondCore(vc, poseStack.last(), 0.48f * inv, 1.45f * inv, z = 0.018f, alpha = 0.94f * fade)
+        poseStack.popPose()
+    }
+
+    private fun renderCollapseRim(
+        poseStack: PoseStack,
+        vc: VertexConsumer,
+        fx: ActiveEffect,
+        camPos: Vec3,
+        progress: Float,
+        @Suppress("UNUSED_PARAMETER") ageSec: Double,
+    ) {
+        val inv = (1f - easeInCubic(progress)).coerceIn(0.02f, 1f)
+        val fade = envelope(progress, 0.05f, 0.82f)
+        poseStack.pushPose()
+        poseStack.translate(0.0, 0.5, 0.0)
+        poseStack.mulPose(Axis.YP.rotationDegrees(billboardYawDeg(fx.anchor, camPos)))
         val m = poseStack.last().pose()
 
-        drawSmoothShockDome(m, vc, fx.radius * inv, fx.primaryRgb, 0.48f * fade, -ageSec * 3.4)
+        // 3 asymmetrical jagged fracture cracks snapping inward
         for (k in 0 until 3) {
             poseStack.pushPose()
-            poseStack.mulPose(Axis.XP.rotationDegrees(k * 55f))
-            poseStack.mulPose(Axis.YP.rotationDegrees(((-ageSec * (105.0 + k * 42.0)) % 360.0).toFloat()))
-            drawCelestialRing(poseStack.last().pose(), vc, fx.radius * inv * (1.12f - k * 0.2f), 0.18f, 32, fx.accentRgb, 0x240836, 0.85f * fade, notchStep = 4)
+            poseStack.mulPose(Axis.ZP.rotationDegrees(k * 58f - 45f))
+            drawJaggedFaultCrack(
+                poseStack.last().pose(), vc,
+                halfHeight = (1.6f + k * 0.25f) * inv,
+                jitterX = 0.18f * inv,
+                segments = 7,
+                seed = fx.seed + k * 997L,
+                zOffset = 0.032f + k * 0.008f,
+                halfW = 0.016f * inv,
+                primaryRgb = fx.primaryRgb,
+                accentRgb = fx.accentRgb,
+                alpha = 0.85f * fade,
+                branchCount = 1,
+            )
             poseStack.popPose()
         }
-        for (i in 0 until 14) {
-            val a = ageSec * 3.2 + i * (2.0 * PI / 14.0)
-            val r = fx.radius * inv * (0.4f + (i % 4) * 0.25f)
-            val py = sin(ageSec * 2.5 + i).toFloat() * fx.radius * inv * 0.5f
-            drawOctahedronCrystal(m, vc, (cos(a) * r).toFloat(), py, (sin(a) * r).toFloat(), 0.13f, 0.38f, fx.accentRgb, 0.82f * fade, rotYRad = a.toFloat())
+
+        // Crisp closing flash needle at the very end of implosion (0.80 -> 1.00)
+        if (progress > 0.78f) {
+            val snapT = ((progress - 0.78f) / 0.22f).coerceIn(0f, 1f)
+            val snapAmp = sin(snapT * PI).toFloat()
+            drawTaperedNeedle(m, vc, -1.25f * snapAmp, 0f, 0.055f, 1.25f * snapAmp, 0f, 0.055f, 0.018f * snapAmp, fx.accentRgb, 0.95f * snapAmp)
         }
+        poseStack.popPose()
     }
 
-    // === Shared High-Craft 3D Geometry Primitives ===
+    // === Shared Spatial Fracture & Space-Glass Primitives (Reused by Keystone BER) ===
 
-    /**
-     * Smooth N-segment celestial ring with feathered gradient edge and optional arcane rune notches.
-     */
-    fun drawCelestialRing(
-        m: Matrix4f,
+    fun drawSlitDiamondCore(
         vc: VertexConsumer,
-        radius: Float,
-        halfWidth: Float,
-        segments: Int = 36,
-        colorA: Int,
-        colorB: Int,
+        pose: PoseStack.Pose,
+        halfW: Float,
+        halfH: Float,
+        z: Float,
         alpha: Float,
-        notchStep: Int = 3,
     ) {
-        val segs = segments.coerceAtLeast(12)
-        val rIn = (radius - halfWidth).coerceAtLeast(0.03f)
-        val rOut = radius + halfWidth
-        val (ar, ag, ab) = unpackRgb(colorA)
-        val (br, bg, bb) = unpackRgb(colorB)
-
+        val m = pose.pose()
+        val n = pose.normal()
+        val light = LightTexture.FULL_BRIGHT
+        val overlay = OverlayTexture.NO_OVERLAY
+        val segs = 10
         for (i in 0 until segs) {
-            val a0 = i * (2.0 * PI / segs)
-            val a1 = (i + 1) * (2.0 * PI / segs)
-            val c0 = cos(a0).toFloat()
-            val s0 = sin(a0).toFloat()
-            val c1 = cos(a1).toFloat()
-            val s1 = sin(a1).toFloat()
-
-            val wave0 = (0.5f + 0.5f * sin(a0 * 3.0).toFloat())
-            val wave1 = (0.5f + 0.5f * sin(a1 * 3.0).toFloat())
-            val r0 = ar + (br - ar) * wave0
-            val g0 = ag + (bg - ag) * wave0
-            val b0 = ab + (bb - ab) * wave0
-            val r1 = ar + (br - ar) * wave1
-            val g1 = ag + (bg - ag) * wave1
-            val b1 = ab + (bb - ab) * wave1
-
-            val segAlpha0 = if (notchStep > 0 && i % notchStep == 0) alpha * 1.15f else alpha * 0.80f
-            val segAlpha1 = if (notchStep > 0 && (i + 1) % notchStep == 0) alpha * 1.15f else alpha * 0.80f
-            val a0Clamped = segAlpha0.coerceIn(0f, 1f)
-            val a1Clamped = segAlpha1.coerceIn(0f, 1f)
-
-            // Main celestial band
-            vc.vertex(m, c0 * rIn, 0f, s0 * rIn).color(r0, g0, b0, a0Clamped * 0.65f).endVertex()
-            vc.vertex(m, c0 * radius, 0f, s0 * radius).color(r0, g0, b0, a0Clamped).endVertex()
-            vc.vertex(m, c1 * radius, 0f, s1 * radius).color(r1, g1, b1, a1Clamped).endVertex()
-            vc.vertex(m, c1 * rIn, 0f, s1 * rIn).color(r1, g1, b1, a1Clamped * 0.65f).endVertex()
-
-            vc.vertex(m, c0 * radius, 0f, s0 * radius).color(r0, g0, b0, a0Clamped).endVertex()
-            vc.vertex(m, c0 * rOut, 0f, s0 * rOut).color(r0, g0, b0, a0Clamped * 0.18f).endVertex()
-            vc.vertex(m, c1 * rOut, 0f, s1 * rOut).color(r1, g1, b1, a1Clamped * 0.18f).endVertex()
-            vc.vertex(m, c1 * radius, 0f, s1 * radius).color(r1, g1, b1, a1Clamped).endVertex()
+            val u0 = i.toFloat() / segs.toFloat()
+            val u1 = (i + 1).toFloat() / segs.toFloat()
+            val y0 = -halfH + u0 * (halfH * 2f)
+            val y1 = -halfH + u1 * (halfH * 2f)
+            val w0 = halfW * sin(u0 * PI).toFloat().let { it * it }
+            val w1 = halfW * sin(u1 * PI).toFloat().let { it * it }
+            // Deep obsidian-void interior (#070512)
+            val r = 0.03f; val g = 0.02f; val b = 0.08f
+            vc.vertex(m, -w0, y0, z).color(r, g, b, alpha).uv(0f, 0f).overlayCoords(overlay).uv2(light).normal(n, 0f, 0f, 1f).endVertex()
+            vc.vertex(m, w0, y0, z).color(r, g, b, alpha).uv(1f, 0f).overlayCoords(overlay).uv2(light).normal(n, 0f, 0f, 1f).endVertex()
+            vc.vertex(m, w1, y1, z).color(r, g, b, alpha).uv(1f, 1f).overlayCoords(overlay).uv2(light).normal(n, 0f, 0f, 1f).endVertex()
+            vc.vertex(m, -w1, y1, z).color(r, g, b, alpha).uv(0f, 1f).overlayCoords(overlay).uv2(light).normal(n, 0f, 0f, 1f).endVertex()
         }
     }
 
-    /** Backwards-compatible delegate upgraded to smooth celestial ring geometry. */
-    fun drawHexArcRing(
+    fun drawJaggedFaultCrack(
         m: Matrix4f,
         vc: VertexConsumer,
-        radius: Float,
-        halfWidth: Float,
-        colorA: Int,
-        colorB: Int,
-        alpha: Float,
-    ) = drawCelestialRing(m, vc, radius, halfWidth, 32, colorA, colorB, alpha, notchStep = 4)
-
-    /**
-     * Smooth tapered volumetric column of light (replaces coarse 6-sided flat prism).
-     */
-    fun drawTaperedColumn(
-        m: Matrix4f,
-        vc: VertexConsumer,
-        radiusBottom: Float,
-        radiusTop: Float,
-        y0: Float,
-        y1: Float,
+        halfHeight: Float,
+        jitterX: Float,
         segments: Int,
-        rgb: Int,
+        seed: Long,
+        zOffset: Float,
+        halfW: Float,
+        primaryRgb: Int,
+        accentRgb: Int,
         alpha: Float,
-        rotRad: Double,
+        branchCount: Int = 3,
     ) {
-        val segs = segments.coerceAtLeast(8)
-        val (r, g, b) = unpackRgb(rgb)
-        for (i in 0 until segs) {
-            val a0 = rotRad + i * (2.0 * PI / segs)
-            val a1 = rotRad + (i + 1) * (2.0 * PI / segs)
-            val c0 = cos(a0).toFloat()
-            val s0 = sin(a0).toFloat()
-            val c1 = cos(a1).toFloat()
-            val s1 = sin(a1).toFloat()
-            vc.vertex(m, c0 * radiusBottom, y0, s0 * radiusBottom).color(r, g, b, alpha).endVertex()
-            vc.vertex(m, c1 * radiusBottom, y0, s1 * radiusBottom).color(r, g, b, alpha).endVertex()
-            vc.vertex(m, c1 * radiusTop, y1, s1 * radiusTop).color(r, g, b, alpha * 0.04f).endVertex()
-            vc.vertex(m, c0 * radiusTop, y1, s0 * radiusTop).color(r, g, b, alpha * 0.04f).endVertex()
+        val rng = Random(seed)
+        val ptsX = FloatArray(segments + 1)
+        val ptsY = FloatArray(segments + 1)
+        for (i in 0..segments) {
+            val u = i.toFloat() / segments.toFloat()
+            ptsY[i] = -halfHeight + u * (halfHeight * 2f)
+            val envelopeX = sin(u * PI).toFloat()
+            ptsX[i] = if (i == 0 || i == segments) 0f else (rng.nextFloat() - 0.5f) * 2f * jitterX * envelopeX
+        }
+        for (i in 0 until segments) {
+            val midU = (i + 0.5f) / segments.toFloat()
+            val taper = 0.35f + 0.65f * sin(midU * PI).toFloat()
+            drawBeamSegment3D(
+                m, vc,
+                ptsX[i], ptsY[i], zOffset,
+                ptsX[i + 1], ptsY[i + 1], zOffset,
+                halfW * taper,
+                if (i % 2 == 0) accentRgb else primaryRgb,
+                alpha,
+                rollRad = (PI / 4.0).toFloat(),
+            )
+            // Short asymmetrical glass-fracture branches
+            if (branchCount > 0 && i in 2 until (segments - 1) && (i % ((segments / branchCount).coerceAtLeast(2)) == 0)) {
+                val side = if (rng.nextBoolean()) 1f else -1f
+                val bx = ptsX[i] + side * (0.12f + rng.nextFloat() * 0.16f) * halfHeight
+                val by = ptsY[i] + (rng.nextFloat() - 0.5f) * 0.24f * halfHeight
+                drawBeamSegment3D(
+                    m, vc,
+                    ptsX[i], ptsY[i], zOffset + 0.006f,
+                    bx, by, zOffset + 0.006f,
+                    halfW * 0.55f,
+                    primaryRgb,
+                    alpha * 0.72f,
+                    rollRad = (PI / 4.0).toFloat(),
+                )
+            }
         }
     }
 
-    fun drawHexBeam(
+    fun drawPeelingSpaceShardsDark(
+        poseStack: PoseStack,
+        vc: VertexConsumer,
+        count: Int,
+        seed: Long,
+        progress: Float,
+        spreadX: Float,
+        spreadY: Float,
+        alpha: Float,
+        timeSec: Double,
+    ) {
+        val rng = Random(seed xor 0x5A3C9E1BL)
+        val easeOut = easeOutCubic(progress)
+        val shrink = (1f - easeInCubic(((progress - 0.55f) / 0.45f).coerceIn(0f, 1f))).coerceIn(0f, 1f)
+        if (shrink <= 0.02f) return
+        val light = LightTexture.FULL_BRIGHT
+        val overlay = OverlayTexture.NO_OVERLAY
+
+        for (i in 0 until count) {
+            val side = if (i % 2 == 0) 1f else -1f
+            val baseY = (rng.nextFloat() - 0.5f) * 1.55f * spreadY
+            val distX = (0.18f + rng.nextFloat() * 0.65f) * spreadX
+            val driftY = (rng.nextFloat() - 0.42f) * 0.40f * spreadY
+            val driftZ = (rng.nextFloat() - 0.5f) * 0.35f
+            val sz = (0.065f + rng.nextFloat() * 0.075f) * shrink
+            val spinYaw = (rng.nextFloat() - 0.5f) * 140f * easeOut + (timeSec * 25.0).toFloat()
+            val spinRoll = (rng.nextFloat() - 0.5f) * 160f * easeOut
+
+            poseStack.pushPose()
+            poseStack.translate(
+                (side * (0.10f + distX * easeOut)).toDouble(),
+                (baseY + driftY * easeOut).toDouble(),
+                (0.05f + driftZ * easeOut).toDouble(),
+            )
+            poseStack.mulPose(Axis.YP.rotationDegrees(spinYaw))
+            poseStack.mulPose(Axis.ZP.rotationDegrees(spinRoll))
+            val pose = poseStack.last()
+            val m = pose.pose()
+            val n = pose.normal()
+            // Flat asymmetrical dark-glass shard quad (both sides emitted cleanly at ±0.003f)
+            val r = 0.05f; val g = 0.03f; val b = 0.13f
+            vc.vertex(m, -sz, -sz * 0.35f, 0.003f).color(r, g, b, alpha).uv(0f, 0f).overlayCoords(overlay).uv2(light).normal(n, 0f, 0f, 1f).endVertex()
+            vc.vertex(m, sz * 0.85f, -sz * 0.55f, 0.003f).color(r, g, b, alpha).uv(1f, 0f).overlayCoords(overlay).uv2(light).normal(n, 0f, 0f, 1f).endVertex()
+            vc.vertex(m, sz * 0.45f, sz * 1.15f, 0.003f).color(r, g, b, alpha).uv(1f, 1f).overlayCoords(overlay).uv2(light).normal(n, 0f, 0f, 1f).endVertex()
+            vc.vertex(m, -sz * 0.55f, sz * 0.75f, 0.003f).color(r, g, b, alpha).uv(0f, 1f).overlayCoords(overlay).uv2(light).normal(n, 0f, 0f, 1f).endVertex()
+            poseStack.popPose()
+        }
+    }
+
+    fun drawPeelingSpaceShardsRim(
+        poseStack: PoseStack,
+        vc: VertexConsumer,
+        count: Int,
+        seed: Long,
+        progress: Float,
+        spreadX: Float,
+        spreadY: Float,
+        primaryRgb: Int,
+        accentRgb: Int,
+        alpha: Float,
+        timeSec: Double,
+    ) {
+        val rng = Random(seed xor 0x5A3C9E1BL)
+        val easeOut = easeOutCubic(progress)
+        val shrink = (1f - easeInCubic(((progress - 0.55f) / 0.45f).coerceIn(0f, 1f))).coerceIn(0f, 1f)
+        if (shrink <= 0.02f) return
+
+        for (i in 0 until count) {
+            val side = if (i % 2 == 0) 1f else -1f
+            val baseY = (rng.nextFloat() - 0.5f) * 1.55f * spreadY
+            val distX = (0.18f + rng.nextFloat() * 0.65f) * spreadX
+            val driftY = (rng.nextFloat() - 0.42f) * 0.40f * spreadY
+            val driftZ = (rng.nextFloat() - 0.5f) * 0.35f
+            val sz = (0.065f + rng.nextFloat() * 0.075f) * shrink
+            val spinYaw = (rng.nextFloat() - 0.5f) * 140f * easeOut + (timeSec * 25.0).toFloat()
+            val spinRoll = (rng.nextFloat() - 0.5f) * 160f * easeOut
+
+            poseStack.pushPose()
+            poseStack.translate(
+                (side * (0.10f + distX * easeOut)).toDouble(),
+                (baseY + driftY * easeOut).toDouble(),
+                (0.05f + driftZ * easeOut).toDouble(),
+            )
+            poseStack.mulPose(Axis.YP.rotationDegrees(spinYaw))
+            poseStack.mulPose(Axis.ZP.rotationDegrees(spinRoll))
+            val m = poseStack.last().pose()
+            val col = if (i % 2 == 0) accentRgb else primaryRgb
+            val w = 0.008f
+            drawBeamSegment3D(m, vc, -sz, -sz * 0.35f, 0.008f, sz * 0.85f, -sz * 0.55f, 0.008f, w, col, alpha, rollRad = (PI / 4.0).toFloat())
+            drawBeamSegment3D(m, vc, sz * 0.85f, -sz * 0.55f, 0.008f, sz * 0.45f, sz * 1.15f, 0.008f, w, col, alpha, rollRad = (PI / 4.0).toFloat())
+            drawBeamSegment3D(m, vc, sz * 0.45f, sz * 1.15f, 0.008f, -sz * 0.55f, sz * 0.75f, 0.008f, w, col, alpha, rollRad = (PI / 4.0).toFloat())
+            drawBeamSegment3D(m, vc, -sz * 0.55f, sz * 0.75f, 0.008f, -sz, -sz * 0.35f, 0.008f, w, col, alpha, rollRad = (PI / 4.0).toFloat())
+            poseStack.popPose()
+        }
+    }
+
+    private fun drawTaperedNeedle(
         m: Matrix4f,
         vc: VertexConsumer,
-        radius: Float,
-        y0: Float,
-        y1: Float,
+        x0: Float, y0: Float, z0: Float,
+        x1: Float, y1: Float, z1: Float,
+        centerHalfW: Float,
         rgb: Int,
         alpha: Float,
-        rotRad: Double,
-    ) = drawTaperedColumn(m, vc, radius, radius * 0.45f, y0, y1, 16, rgb, alpha, rotRad)
+    ) {
+        val mx = (x0 + x1) * 0.5f
+        val my = (y0 + y1) * 0.5f
+        val mz = (z0 + z1) * 0.5f
+        val dx = x1 - x0
+        val dy = y1 - y0
+        val len = sqrt((dx * dx + dy * dy).toDouble()).toFloat().coerceAtLeast(0.001f)
+        val px = (-dy / len) * centerHalfW
+        val py = (dx / len) * centerHalfW
+        val (r, g, b) = unpackRgb(rgb)
 
-    /**
-     * Smooth curved quadratic Bézier energy conduit arc with a traveling luminous pulse bead.
-     */
+        // Two opposing elongated diamond halves tapering to crisp zero-width tips
+        vc.vertex(m, x0, y0, z0).color(r, g, b, 0f).endVertex()
+        vc.vertex(m, mx - px, my - py, mz).color(r, g, b, alpha).endVertex()
+        vc.vertex(m, x1, y1, z1).color(r, g, b, 0f).endVertex()
+        vc.vertex(m, mx + px, my + py, mz).color(r, g, b, alpha).endVertex()
+    }
+
+    private fun emitGradientQuad(
+        vc: VertexConsumer,
+        m: Matrix4f,
+        n: Matrix3f,
+        x0: Float, y0: Float, z0: Float,
+        x1: Float, y1: Float, z1: Float,
+        x2: Float, y2: Float, z2: Float,
+        x3: Float, y3: Float, z3: Float,
+        r0: Float, g0: Float, b0: Float, a0: Float,
+        r1: Float, g1: Float, b1: Float, a1: Float,
+    ) {
+        val light = LightTexture.FULL_BRIGHT
+        val overlay = OverlayTexture.NO_OVERLAY
+        vc.vertex(m, x0, y0, z0).color(r0, g0, b0, a0).uv(0f, 0f).overlayCoords(overlay).uv2(light).normal(n, 0f, 1f, 0f).endVertex()
+        vc.vertex(m, x1, y1, z1).color(r0, g0, b0, a0).uv(1f, 0f).overlayCoords(overlay).uv2(light).normal(n, 0f, 1f, 0f).endVertex()
+        vc.vertex(m, x2, y2, z2).color(r1, g1, b1, a1).uv(1f, 1f).overlayCoords(overlay).uv2(light).normal(n, 0f, 1f, 0f).endVertex()
+        vc.vertex(m, x3, y3, z3).color(r1, g1, b1, a1).uv(0f, 1f).overlayCoords(overlay).uv2(light).normal(n, 0f, 1f, 0f).endVertex()
+    }
+
+    // === Shared Architectural 3D Geometry Primitives ===
+
     fun drawCurvedArcBeam(
         m: Matrix4f,
         vc: VertexConsumer,
@@ -475,9 +738,6 @@ object GenesisWorldVfxRenderer {
         }
     }
 
-    /**
-     * True 3D 8-facet bipyramid / octahedron crystal (replaces flat crossed diamond planes).
-     */
     fun drawOctahedronCrystal(
         m: Matrix4f,
         vc: VertexConsumer,
@@ -505,116 +765,15 @@ object GenesisWorldVfxRenderer {
             val next = (i + 1) % 4
             val shadeUp = if (i % 2 == 0) 1.0f else 0.82f
             val shadeDn = if (i % 2 == 0) 0.72f else 0.56f
-            // Upper facet (degenerate quad -> clean triangle)
             vc.vertex(m, vertsX[i], cy, vertsZ[i]).color(r * shadeUp, g * shadeUp, b * shadeUp, alpha).endVertex()
             vc.vertex(m, vertsX[next], cy, vertsZ[next]).color(r * shadeUp, g * shadeUp, b * shadeUp, alpha).endVertex()
             vc.vertex(m, cx, topY, cz).color(1f, 1f, 1f, alpha).endVertex()
             vc.vertex(m, cx, topY, cz).color(1f, 1f, 1f, alpha).endVertex()
 
-            // Lower facet
             vc.vertex(m, vertsX[next], cy, vertsZ[next]).color(r * shadeDn, g * shadeDn, b * shadeDn, alpha * 0.85f).endVertex()
             vc.vertex(m, vertsX[i], cy, vertsZ[i]).color(r * shadeDn, g * shadeDn, b * shadeDn, alpha * 0.85f).endVertex()
             vc.vertex(m, cx, botY, cz).color(r * 0.45f, g * 0.45f, b * 0.45f, alpha * 0.72f).endVertex()
             vc.vertex(m, cx, botY, cz).color(r * 0.45f, g * 0.45f, b * 0.45f, alpha * 0.72f).endVertex()
-        }
-    }
-
-    private fun drawSmoothShockDome(
-        m: Matrix4f,
-        vc: VertexConsumer,
-        radius: Float,
-        rgb: Int,
-        alpha: Float,
-        rotRad: Double,
-    ) {
-        val (r, g, b) = unpackRgb(rgb)
-        val latBands = 8
-        val lonSegs = 20
-        for (lat in 0 until latBands) {
-            val t0 = -0.30 * PI + (lat.toDouble() / latBands) * (0.80 * PI)
-            val t1 = -0.30 * PI + ((lat + 1).toDouble() / latBands) * (0.80 * PI)
-            val y0 = (sin(t0) * radius).toFloat()
-            val y1 = (sin(t1) * radius).toFloat()
-            val r0 = (cos(t0) * radius).toFloat()
-            val r1 = (cos(t1) * radius).toFloat()
-            val bandAlpha = alpha * sin(((lat + 0.5) / latBands) * PI).toFloat()
-            for (lon in 0 until lonSegs) {
-                val p0 = rotRad + lon * (2.0 * PI / lonSegs)
-                val p1 = rotRad + (lon + 1) * (2.0 * PI / lonSegs)
-                vc.vertex(m, (cos(p0) * r0).toFloat(), y0, (sin(p0) * r0).toFloat()).color(r, g, b, bandAlpha).endVertex()
-                vc.vertex(m, (cos(p1) * r0).toFloat(), y0, (sin(p1) * r0).toFloat()).color(r, g, b, bandAlpha).endVertex()
-                vc.vertex(m, (cos(p1) * r1).toFloat(), y1, (sin(p1) * r1).toFloat()).color(r, g, b, bandAlpha * 0.65f).endVertex()
-                vc.vertex(m, (cos(p0) * r1).toFloat(), y1, (sin(p0) * r1).toFloat()).color(r, g, b, bandAlpha * 0.65f).endVertex()
-            }
-        }
-    }
-
-    private fun drawHelixRibbon(
-        m: Matrix4f,
-        vc: VertexConsumer,
-        strands: Int,
-        radius: Float,
-        height: Float,
-        width: Float,
-        rgb: Int,
-        alpha: Float,
-        phaseRad: Double,
-    ) {
-        val (r, g, b) = unpackRgb(rgb)
-        val segs = 32
-        for (s in 0 until strands) {
-            val baseAng = phaseRad + s * (2.0 * PI / strands)
-            for (i in 0 until segs) {
-                val u0 = i.toFloat() / segs
-                val u1 = (i + 1).toFloat() / segs
-                val a0 = baseAng + u0 * PI * 3.5
-                val a1 = baseAng + u1 * PI * 3.5
-                val x0 = (cos(a0) * radius).toFloat()
-                val z0 = (sin(a0) * radius).toFloat()
-                val x1 = (cos(a1) * radius).toFloat()
-                val z1 = (sin(a1) * radius).toFloat()
-                val y0 = u0 * height
-                val y1 = u1 * height
-                val fade0 = alpha * sin(u0 * PI).toFloat()
-                val fade1 = alpha * sin(u1 * PI).toFloat()
-                vc.vertex(m, x0, y0 - width, z0).color(r, g, b, fade0).endVertex()
-                vc.vertex(m, x0, y0 + width, z0).color(r, g, b, fade0).endVertex()
-                vc.vertex(m, x1, y1 + width, z1).color(r, g, b, fade1).endVertex()
-                vc.vertex(m, x1, y1 - width, z1).color(r, g, b, fade1).endVertex()
-            }
-        }
-    }
-
-    fun drawSpatialBolt(
-        m: Matrix4f,
-        vc: VertexConsumer,
-        x0: Float, y0: Float, z0: Float,
-        x1: Float, y1: Float, z1: Float,
-        rgb: Int,
-        alpha: Float,
-        seed: Long,
-        baseHalfW: Float = 0.065f,
-    ) {
-        val rng = Random(seed)
-        val segs = 6
-        var px = x0
-        var py = y0
-        var pz = z0
-        for (i in 1..segs) {
-            val t = i.toFloat() / segs
-            val jitter = if (i == segs) 0f else 0.42f
-            val nx = x0 + (x1 - x0) * t + (rng.nextFloat() - 0.5f) * jitter * 2f
-            val ny = y0 + (y1 - y0) * t + (rng.nextFloat() - 0.5f) * jitter * 2f
-            val nz = z0 + (z1 - z0) * t + (rng.nextFloat() - 0.5f) * jitter * 2f
-            drawBeamSegment3D(
-                m, vc, px, py, pz, nx, ny, nz,
-                baseHalfW * (1f - t * 0.55f),
-                rgb, alpha,
-                rollRad = (PI / 4.0).toFloat(),
-            )
-            px = nx
-            py = ny
-            pz = nz
         }
     }
 
@@ -701,6 +860,16 @@ object GenesisWorldVfxRenderer {
         alpha: Float,
         rotYRad: Float = 0f,
     ) = drawOctahedronCrystal(m, vc, cx, cy, cz, halfW, halfH, rgb, alpha, rotYRad)
+
+    private fun easeOutCubic(x: Float): Float {
+        val inv = 1f - x.coerceIn(0f, 1f)
+        return 1f - inv * inv * inv
+    }
+
+    private fun easeInCubic(x: Float): Float {
+        val t = x.coerceIn(0f, 1f)
+        return t * t * t
+    }
 
     private fun envelope(progress: Float, fadeIn: Float, fadeOutStart: Float): Float = when {
         progress < fadeIn -> (progress / fadeIn.coerceAtLeast(0.01f)).coerceIn(0f, 1f)

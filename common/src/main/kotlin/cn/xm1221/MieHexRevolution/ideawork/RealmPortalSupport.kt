@@ -7,6 +7,7 @@ import cn.xm1221.MieHexRevolution.casting.actions.ideawork.RealmActionSupport
 import cn.xm1221.MieHexRevolution.config.Miehex_revolutionServerConfig
 import cn.xm1221.MieHexRevolution.ideawork.noise.IdeaStemBuilder
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
+import cn.xm1221.MieHexRevolution.networking.msg.MsgRealmTransitionS2C
 import cn.xm1221.ideawork.IdeaWork
 import cn.xm1221.ideawork.api.dimension.AccessMode
 import cn.xm1221.ideawork.api.dimension.DimensionLifetime
@@ -161,15 +162,17 @@ object RealmPortalSupport {
             throw MishapRealmOperation(MishapRealmOperation.Reason.OPERATION_FAILED, res.message)
         }
 
-        val dimTypeId = blueprint.skyPreset?.dimensionTypeId
-            ?: if (blueprint.isVoid) RealmPalette.DIM_TYPE_TWILIGHT else RealmPalette.DIM_TYPE_DAY
-        val customSky = blueprint.customSkyRgb
+        val dimTypeId = blueprint.effectiveDimensionTypeId()
+        val skyColors = blueprint.effectiveSkyColors()
+        val customSky = skyColors.firstOrNull()
         val effectivePrimaryRgb = customSky ?: palette.primaryRgb
         val effectiveSkyTint = when {
-            customSky != null -> 0.85
+            skyColors.isNotEmpty() -> 0.88
             blueprint.biomes.isNotEmpty() -> 0.0
             else -> 0.78
         }
+        val effectiveCycle = if (blueprint.hasActiveDayCycle()) blueprint.dayCycleTicks else 0L
+        val initialTime = blueprint.initialDayTime()
 
         IdeaRealmSavedData.get(server).put(
             IdeaRealmSavedData.RealmMeta(
@@ -188,8 +191,12 @@ object RealmPortalSupport {
                 ephemeralExpireServerTick = -1L,
                 chunkRadius = finalRadius,
                 initialGenesisCompleted = !deferInitialTerrain,
+                skyColors = skyColors,
+                dayCycleTicks = effectiveCycle,
+                currentDayTime = initialTime,
             ),
         )
+        IdeaRealmRuntime.initializeRealmClock(dimId, initialTime, effectiveCycle)
 
         var returnGatePlaced = false
         val targetLevel = server.getLevel(ResourceKey.create(Registries.DIMENSION, dimId))
@@ -223,16 +230,22 @@ object RealmPortalSupport {
     }
 
     /**
-     * Builds a serene floating 3×3 genesis dais right at the predicted surface elevation at `(0, 0)`
-     * so the caster stands securely in the void while the surrounding land materializes flush beneath them.
+     * Builds a serene floating 3×3 genesis dais centered inside spawn chunk `(0, 0)` at `(8, baseY, 8)`
+     * so the dais and adjacent return gate stay strictly inside chunk `(0, 0)` and never spill into
+     * outer rings `(-1, 0)` / `(0, -1)` / `(-1, -1)`.
      */
     fun prepareGenesisLandingDais(
         level: net.minecraft.server.level.ServerLevel,
         blueprint: RealmBlueprint,
         padState: BlockState,
     ): BlockPos {
-        val sampledH = blueprint.heightMap?.sampleForChannel(0.0, 0.0, cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel.HEIGHT)
-            ?.toInt()
+        val centerX = 8
+        val centerZ = 8
+        val sampledH = blueprint.heightMap?.sampleForChannel(
+            centerX.toDouble(),
+            centerZ.toDouble(),
+            cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel.HEIGHT,
+        )?.toInt()
             ?: RealmBlueprint.DEFAULT_SEA_LEVEL
         val floorBaseline = if (blueprint.seaLevel <= -64) {
             sampledH
@@ -244,12 +257,12 @@ object RealmPortalSupport {
         val trim = Blocks.POLISHED_DEEPSLATE.defaultBlockState()
         for (dx in -1..1) {
             for (dz in -1..1) {
-                val p = BlockPos(dx, baseY, dz)
+                val p = BlockPos(centerX + dx, baseY, centerZ + dz)
                 val block = if (kotlin.math.abs(dx) == 1 && kotlin.math.abs(dz) == 1) trim else safePad
                 level.setBlockAndUpdate(p, block)
             }
         }
-        return BlockPos(0, baseY + 1, 0)
+        return BlockPos(centerX, baseY + 1, centerZ)
     }
 
     fun expandExistingRealm(
@@ -372,7 +385,11 @@ object RealmPortalSupport {
         }
 
         recordTeleportCooldown(player.uuid, now)
-        targetLevel.playSound(null, landing, SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.8f, 1.05f)
+        val primaryRgb = primaryAccentRgb(blueprint)
+        val secondaryRgb = secondaryAccentRgb(blueprint)
+        targetLevel.playSound(null, landing, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.85f, 0.92f)
+        targetLevel.playSound(null, landing, SoundEvents.PORTAL_TRIGGER, SoundSource.PLAYERS, 0.42f, 1.35f)
+        MsgRealmTransitionS2C(primaryRgb, secondaryRgb, entering = true).sendToPlayer(player)
 
         if (!returnGatePlaced) {
             val sourceDimId = sourceLevel?.dimension()?.location()
@@ -395,13 +412,14 @@ object RealmPortalSupport {
         }
 
         IdeaRealmRuntime.applyRealmTintIfInside(player)
+        IdeaRealmRuntime.syncRealmTimeIfInside(player)
         IdeaRealmRuntime.maybeTriggerFirstEntryGenesis(server, targetLevel, player, landing)
         runCatching {
             IdeaWork.vfxService().play(
                 VfxCue.builder(BuiltinVfxPresets.REALM_SHIMMER, dimId, Vec3.atCenterOf(landing))
-                    .radius(4.0f)
-                    .durationTicks(45)
-                    .colorRgb(primaryAccentRgb(blueprint))
+                    .radius(2.2f)
+                    .durationTicks(18)
+                    .colorRgb(primaryRgb)
                     .build(),
             )
         }

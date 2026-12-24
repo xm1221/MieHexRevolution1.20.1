@@ -44,6 +44,7 @@ class OpRealmDestroy : SpellAction {
                         .addCallbackAt(20) { srv ->
                             IdeaWork.dimensionService().destroy(dimId, EvacuationPolicy.EVACUATE_TO_OVERWORLD)
                             IdeaRealmSavedData.get(srv).remove(dimId)
+                            cn.xm1221.MieHexRevolution.ideawork.IdeaRealmRuntime.clearRealmClock(dimId)
                         }
                         .build()
                     IdeaWork.timelineService().launch(timeline)

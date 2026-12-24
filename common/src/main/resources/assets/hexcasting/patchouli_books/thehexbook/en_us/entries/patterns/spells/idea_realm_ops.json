@@ -49,14 +49,6 @@
       "input": "",
       "output": "realm | null",
       "text": "miehex_revolution.page.realm/current"
-    },
-    {
-      "type": "hexcasting:pattern",
-      "op_id": "miehex_revolution:realm/preview_noise",
-      "anchor": "miehex_revolution:realm/preview_noise",
-      "input": "noise_map | vector, vector, num, num",
-      "output": "render",
-      "text": "miehex_revolution.page.realm/preview_noise"
     }
   ]
 }

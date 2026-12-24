@@ -45,6 +45,7 @@ data class RealmPalette(
         val DIM_TYPE_NIGHT = ResourceLocation("miehex_revolution", "idea_night")
         val DIM_TYPE_TWILIGHT = ResourceLocation("miehex_revolution", "idea_twilight")
         val DIM_TYPE_DAY = ResourceLocation("miehex_revolution", "idea_day")
+        val DIM_TYPE_CYCLE = ResourceLocation("miehex_revolution", "idea_cycle")
         val DIM_TYPE_END = ResourceLocation("miehex_revolution", "idea_end")
         val DIM_TYPE_NETHER = ResourceLocation("miehex_revolution", "idea_nether")
 

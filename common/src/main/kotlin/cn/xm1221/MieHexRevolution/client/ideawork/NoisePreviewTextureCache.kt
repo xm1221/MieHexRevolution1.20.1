@@ -2,6 +2,7 @@ package cn.xm1221.MieHexRevolution.client.ideawork
 
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseMap
+import cn.xm1221.MieHexRevolution.ideawork.noise.NoisePaintLayer
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmSkyPreset
 import cn.xm1221.MieHexRevolution.ideawork.noise.SealedBiomeEntry
@@ -120,91 +121,128 @@ object NoisePreviewTextureCache {
     }
 
     /**
-     * Pure-JVM ARGB pixel renderer for a 48x48 [NoiseMap] preview with adaptive contrast stretching
-     * across observed min/max, contour bands, Stamp circles, and bottom gradient legend bar.
+     * Pure-JVM ARGB pixel renderer for the live in-GUI NoiseMap painting canvas across the
+     * target Keystone bounds `(2*targetRadius + 1) × 16` blocks.
+     */
+    fun renderNoiseCanvasPixels(
+        bp: RealmBlueprint,
+        channel: NoiseChannel,
+        map: NoiseMap,
+        targetRadius: Int,
+        size: Int = 128,
+    ): IntArray {
+        val pixels = IntArray(size * size)
+        val safeR = targetRadius.coerceIn(0, 8)
+        val chunksAcross = 2 * safeR + 1
+        val totalBlocks = chunksAcross * 16
+        val minBlock = -safeR * 16
+        val step = totalBlocks.toDouble() / size.toDouble()
+        val wlScale = if (channel == NoiseChannel.HEIGHT) 1.0 else bp.climateWavelengthScaleFor(map)
+        val isHeight = channel == NoiseChannel.HEIGHT
+        val isDry = bp.seaLevel <= -64
+        val seaNorm = if (isHeight && !isDry) {
+            if (map.isNormalized) {
+                (bp.seaLevel - NoiseMap.HEIGHT_BASE_Y) / NoiseMap.HEIGHT_AMPLITUDE
+            } else {
+                val span = (map.maxVal - map.minVal).coerceAtLeast(1e-6)
+                ((bp.seaLevel - map.minVal) / span) * 2.0 - 1.0
+            }
+        } else {
+            Double.NaN
+        }
+
+        for (py in 0 until size) {
+            val wz = minBlock + (py + 0.5) * step
+            val blockZ = floor(wz).toInt()
+            for (px in 0 until size) {
+                val wx = minBlock + (px + 0.5) * step
+                val blockX = floor(wx).toInt()
+                val v = map.sampleNormalized(wx, wz, channel, wlScale)
+                val t = ((v + 1.25) / 2.5).coerceIn(0.0, 1.0)
+                var argb = sampleChannelColor(channel, isHeight, t)
+
+                if (isHeight && !isDry && abs(v - seaNorm) < 0.045) {
+                    argb = blendArgb(argb, 0xFF8BE9FD.toInt(), 0.72)
+                } else {
+                    val mod = (((v + 4.0) % 0.25) + 0.25) % 0.25
+                    if (mod < 0.022) {
+                        argb = darkenArgb(argb, 0.80)
+                    }
+                }
+
+                val onChunkEdgeX = floorMod(blockX, 16) == 0
+                val onChunkEdgeZ = floorMod(blockZ, 16) == 0
+                if (onChunkEdgeX || onChunkEdgeZ) {
+                    val isOrigin = blockX == 0 || blockZ == 0
+                    argb = blendArgb(argb, if (isOrigin) 0xFFEFE6C8.toInt() else 0xFF151824.toInt(), if (isOrigin) 0.38 else 0.20)
+                }
+                pixels[py * size + px] = argb
+            }
+        }
+        drawSpawnChunkOverlay(pixels, size, minBlock, minBlock, totalBlocks, 0xFF62E6B8.toInt())
+        return pixels
+    }
+
+    /** Writes a live noise canvas directly into an existing [NativeImage] without GPU reallocation. */
+    fun writeNoiseCanvasInto(
+        image: NativeImage,
+        bp: RealmBlueprint,
+        channel: NoiseChannel,
+        map: NoiseMap,
+        targetRadius: Int,
+    ) {
+        val size = image.width
+        val pixels = renderNoiseCanvasPixels(bp, channel, map, targetRadius, size)
+        for (y in 0 until size) {
+            val row = y * size
+            for (x in 0 until size) {
+                image.setPixelRGBA(x, y, argbToAbgr(pixels[row + x]))
+            }
+        }
+    }
+
+    /**
+     * Pure-JVM ARGB pixel renderer for a 48x48 [NoiseMap] preview (used by Iota tooltips and
+     * Inline glyphs), unified with [renderNoiseCanvasPixels] so Iota previews and Keystone GUI
+     * noise canvases share identical `[-1.25, 1.25]` color ramps, `0.25` contours, and palettes.
      */
     fun renderNoiseMapPixels(map: NoiseMap, size: Int = 48): IntArray {
         val pixels = IntArray(size * size) { 0xFF141824.toInt() }
         val (centerX, centerZ) = map.previewCenter()
-        val maxStampR = map.stamps.maxOfOrNull { it.radius } ?: 0.0
-        val span = max(map.wavelength * 4.0, maxStampR * 3.0).coerceIn(128.0, 2048.0)
+        val span = max(map.wavelength * 2.5, 80.0).coerceIn(80.0, 512.0)
         val halfSpan = span * 0.5
         val plotSize = size - 4 // 1px border + 3px bottom legend bar
 
-        val isHeightLike = map.channelHint == NoiseChannel.HEIGHT ||
-            (map.channelHint == null && map.maxVal > 4.0)
-        val clampMin = map.channelHint?.minPhysical ?: if (isHeightLike) -64.0 else -2.0
-        val clampMax = map.channelHint?.maxPhysical ?: if (isHeightLike) 319.0 else 2.0
-
-        val values = DoubleArray(plotSize * plotSize)
-        var vMinObserved = Double.POSITIVE_INFINITY
-        var vMaxObserved = Double.NEGATIVE_INFINITY
-        for (py in 0 until plotSize) {
-            val wz = centerZ - halfSpan + (py + 0.5) / plotSize * span
-            for (px in 0 until plotSize) {
-                val wx = centerX - halfSpan + (px + 0.5) / plotSize * span
-                val v = map.sample(wx, wz, clampMin, clampMax)
-                values[py * plotSize + px] = v
-                if (v < vMinObserved) vMinObserved = v
-                if (v > vMaxObserved) vMaxObserved = v
-            }
-        }
-
-        val obsSpan = vMaxObserved - vMinObserved
-        val baseSpan = map.maxVal - map.minVal
-        val hasSeaLine = isHeightLike && 63.0 in vMinObserved..vMaxObserved
-        val contourStep = if (obsSpan > 1e-6) obsSpan / 8.0 else 0.0
+        val effectiveChannel = map.channelHint ?: NoiseChannel.HEIGHT
+        val isHeight = effectiveChannel == NoiseChannel.HEIGHT
+        val step = span / plotSize.toDouble()
 
         for (py in 0 until plotSize) {
+            val wz = centerZ - halfSpan + (py + 0.5) * step
+            val blockZ = floor(wz).toInt()
             for (px in 0 until plotSize) {
-                val v = values[py * plotSize + px]
-                val t = when {
-                    obsSpan > 1e-6 -> ((v - vMinObserved) / obsSpan).coerceIn(0.0, 1.0)
-                    baseSpan > 1e-6 -> ((v - map.minVal) / baseSpan).coerceIn(0.0, 1.0)
-                    else -> 0.5
+                val wx = centerX - halfSpan + (px + 0.5) * step
+                val blockX = floor(wx).toInt()
+                val v = map.sampleNormalized(wx, wz, effectiveChannel)
+                val t = ((v + 1.25) / 2.5).coerceIn(0.0, 1.0)
+                var argb = sampleChannelColor(effectiveChannel, isHeight, t)
+
+                val mod = (((v + 4.0) % 0.25) + 0.25) % 0.25
+                if (mod < 0.025) {
+                    argb = darkenArgb(argb, 0.80)
                 }
-                var argb = sampleChannelColor(map.channelHint, isHeightLike, t)
 
-                if (hasSeaLine && abs(v - 63.0) < max(0.75, obsSpan * 0.015)) {
-                    argb = blendArgb(argb, 0xFF7BE8FF.toInt(), 0.65)
-                } else if (contourStep > 1e-6) {
-                    val mod = (((v - vMinObserved) % contourStep) + contourStep) % contourStep
-                    if (mod < contourStep * 0.08) {
-                        argb = darkenArgb(argb, 0.80)
-                    }
+                if (floorMod(blockX, 16) == 0 || floorMod(blockZ, 16) == 0) {
+                    argb = blendArgb(argb, 0xFF151824.toInt(), 0.16)
                 }
                 pixels[(py + 1) * size + (px + 1)] = argb
             }
         }
 
-        // Overlay NoiseStamp circles and centers
-        for (stamp in map.stamps) {
-            val sx = ((stamp.cx - (centerX - halfSpan)) / span) * plotSize + 1.0
-            val sz = ((stamp.cz - (centerZ - halfSpan)) / span) * plotSize + 1.0
-            val sr = (stamp.radius / span) * plotSize
-            val ringArgb = if (stamp.mode == StampMode.ADD) 0xFFFFB74D.toInt() else 0xFFFFFFFF.toInt()
-            val centerArgb = if (stamp.mode == StampMode.ADD) 0xFFFF5252.toInt() else 0xFF55FFFF.toInt()
-
-            val steps = (sr * 8.0).roundToInt().coerceIn(24, 160)
-            for (i in 0 until steps) {
-                val angle = (2.0 * Math.PI * i) / steps
-                val px = (sx + cos(angle) * sr).roundToInt()
-                val py = (sz + sin(angle) * sr).roundToInt()
-                if (px in 1..plotSize && py in 1..plotSize) {
-                    pixels[py * size + px] = ringArgb
-                }
-            }
-            val cxPx = sx.roundToInt()
-            val czPx = sz.roundToInt()
-            if (cxPx in 1..plotSize && czPx in 1..plotSize) {
-                pixels[czPx * size + cxPx] = centerArgb
-            }
-        }
-
-        // Bottom 2px value ramp legend bar
+        // Bottom 2px value ramp legend bar matching the exact channel palette
         for (px in 1..plotSize) {
             val t = (px - 1).toDouble() / max(1, plotSize - 1)
-            val argb = sampleChannelColor(map.channelHint, isHeightLike, t)
+            val argb = sampleChannelColor(effectiveChannel, isHeight, t)
             pixels[(size - 3) * size + px] = argb
             pixels[(size - 2) * size + px] = argb
         }
