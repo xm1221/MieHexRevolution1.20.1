@@ -1,0 +1,22 @@
+{
+  "name": "miehex_revolution.entry.chrono_dial",
+  "category": "hexcasting:items",
+  "icon": "miehex_revolution:chrono_dial",
+  "sortnum": 12,
+  "advancement": "hexcasting:enlightenment",
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "miehex_revolution.page.chrono_dial.1"
+    },
+    {
+      "type": "patchouli:crafting",
+      "recipe": "miehex_revolution:chrono_dial",
+      "text": "miehex_revolution.page.chrono_dial.2"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "miehex_revolution.page.chrono_dial.3"
+    }
+  ]
+}

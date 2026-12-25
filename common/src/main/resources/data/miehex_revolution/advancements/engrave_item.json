@@ -1,0 +1,30 @@
+{
+  "parent": "hexcasting:root",
+  "display": {
+    "icon": {
+      "item": "hexcasting:staff/oak"
+    },
+    "title": {
+      "translate": "advancements.miehex_revolution.engrave_item.title"
+    },
+    "description": {
+      "translate": "advancements.miehex_revolution.engrave_item.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "has_engraved_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "nbt": "{\"miehex_revolution:engraved_imports\":{}}"
+          }
+        ]
+      }
+    }
+  }
+}

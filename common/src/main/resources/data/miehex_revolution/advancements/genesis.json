@@ -1,0 +1,23 @@
+{
+  "parent": "miehex_revolution:realm_keystone",
+  "display": {
+    "icon": {
+      "item": "miehex_revolution:realm_keystone"
+    },
+    "title": {
+      "translate": "advancements.miehex_revolution.genesis.title"
+    },
+    "description": {
+      "translate": "advancements.miehex_revolution.genesis.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "created_realm": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

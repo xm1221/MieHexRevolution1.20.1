@@ -1,0 +1,23 @@
+{
+  "parent": "miehex_revolution:realm_keystone",
+  "display": {
+    "icon": {
+      "item": "miehex_revolution:realm_pylon"
+    },
+    "title": {
+      "translate": "advancements.miehex_revolution.realm_sanctum.title"
+    },
+    "description": {
+      "translate": "advancements.miehex_revolution.realm_sanctum.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "formed": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

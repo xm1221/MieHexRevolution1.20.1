@@ -12,7 +12,9 @@ import cn.xm1221.MieHexRevolution.block.keystone.KeystonePhase
 import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlockEntity
 import cn.xm1221.MieHexRevolution.casting.actions.spells.sky.draws.AbstractDraw
 import cn.xm1221.MieHexRevolution.ideawork.RealmPalette
+import cn.xm1221.MieHexRevolution.util.MiehexAdvancements
 import net.minecraft.Util
+import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.phys.Vec3
 
 /**
@@ -66,6 +68,7 @@ class OpRealmGenesis : SpellAction {
                         ?: throw MishapRealmOperation(MishapRealmOperation.Reason.NOT_KEYSTONE, "${pos.x},${pos.y},${pos.z}")
                     val casterUuid = env.castingEntity?.uuid ?: Util.NIL_UUID
                     val iota = currentBe.performGenesis(env.world.server, casterUuid, palette)
+                    MiehexAdvancements.grant(env.castingEntity as? ServerPlayer, "genesis")
                     return image.copy(stack = image.stack + iota)
                 }
             },
