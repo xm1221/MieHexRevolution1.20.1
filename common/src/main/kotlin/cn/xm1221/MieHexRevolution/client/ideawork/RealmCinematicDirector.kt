@@ -24,6 +24,9 @@ import kotlin.math.sin
  */
 object RealmCinematicDirector {
 
+    private var virtualClockMs: Long = 10_000L
+    private var lastWallMs: Long = 0L
+
     private var transitionStartMs: Long = 0L
     private var transitionDurationMs: Long = 1550L
     private var transitionPrimaryRgb: Int = 0x7CE8FF
@@ -33,6 +36,8 @@ object RealmCinematicDirector {
     private var dwellPrimaryRgb: Int = 0x7CE8FF
     private var dwellSecondaryRgb: Int = 0xC694FF
     private var dwellBlockedUntilMs: Long = 0L
+    private var fullDwellTicks: Int = 0
+    private var latchedDeniedGatePos: BlockPos? = null
 
     private var tremorStartMs: Long = 0L
     private var tremorDurationMs: Long = 520L
@@ -40,22 +45,40 @@ object RealmCinematicDirector {
 
     private var lastOpeningTremorKey: Long = Long.MIN_VALUE
 
+    /** Pause-aware virtual clock so single-player ESC pause freezes transitions and camera tremors. */
+    private fun currentClockMs(): Long {
+        val wall = System.currentTimeMillis()
+        val prev = lastWallMs
+        lastWallMs = wall
+        val mc = Minecraft.getInstance()
+        if (prev != 0L && (mc == null || !mc.isPaused)) {
+            virtualClockMs += (wall - prev).coerceIn(0L, 100L)
+        }
+        return virtualClockMs
+    }
+
     fun clear() {
         transitionStartMs = 0L
         dwellProgress = 0f
         dwellBlockedUntilMs = 0L
+        fullDwellTicks = 0
+        latchedDeniedGatePos = null
         tremorStartMs = 0L
         tremorAmplitudeDeg = 0f
         lastOpeningTremorKey = Long.MIN_VALUE
+        lastWallMs = 0L
     }
 
     fun triggerTeleportTransition(primaryRgb: Int, secondaryRgb: Int, @Suppress("UNUSED_PARAMETER") entering: Boolean) {
+        val now = currentClockMs()
         transitionPrimaryRgb = primaryRgb and 0xFFFFFF
         transitionSecondaryRgb = secondaryRgb and 0xFFFFFF
         transitionDurationMs = 1550L
-        transitionStartMs = System.currentTimeMillis()
+        transitionStartMs = now
         dwellProgress = 0f
-        dwellBlockedUntilMs = transitionStartMs + 3800L
+        fullDwellTicks = 0
+        latchedDeniedGatePos = null
+        dwellBlockedUntilMs = now + 3800L
         triggerRawTremor(0.50f, 360L)
     }
 
@@ -63,11 +86,14 @@ object RealmCinematicDirector {
     fun onClientLevelTick(level: ClientLevel) {
         val player = Minecraft.getInstance().player ?: run {
             dwellProgress = 0f
+            fullDwellTicks = 0
+            latchedDeniedGatePos = null
             return
         }
-        val now = System.currentTimeMillis()
+        val now = currentClockMs()
         if (now < dwellBlockedUntilMs) {
             dwellProgress = (dwellProgress - 0.14f).coerceAtLeast(0f)
+            fullDwellTicks = 0
             return
         }
 
@@ -95,6 +121,16 @@ object RealmCinematicDirector {
         }
 
         if (foundGate != null) {
+            // If dwell already peaked at 100% without server teleporting (e.g. private ACL denied),
+            // smoothly release the screen squeeze and wait until the player steps out of the gate.
+            if (latchedDeniedGatePos == foundGate.blockPos) {
+                dwellProgress = (dwellProgress - 0.10f).coerceAtLeast(0f)
+                return
+            }
+            if (latchedDeniedGatePos != null && latchedDeniedGatePos != foundGate.blockPos) {
+                latchedDeniedGatePos = null
+                fullDwellTicks = 0
+            }
             val requiredTicks = if (player.abilities.instabuild) {
                 RealmPortalSupport.CREATIVE_DWELL_TICKS
             } else {
@@ -103,7 +139,18 @@ object RealmCinematicDirector {
             dwellPrimaryRgb = if (foundGate.isReturnGate) 0x5CEEFF else foundGate.primaryAccentRgb()
             dwellSecondaryRgb = if (foundGate.isReturnGate) 0xE6F8FF else foundGate.secondaryAccentRgb()
             dwellProgress = (dwellProgress + 1f / requiredTicks.toFloat()).coerceIn(0f, 1f)
+            if (dwellProgress >= 0.999f) {
+                fullDwellTicks++
+                if (fullDwellTicks >= 12) {
+                    latchedDeniedGatePos = foundGate.blockPos
+                    fullDwellTicks = 0
+                }
+            } else {
+                fullDwellTicks = 0
+            }
         } else {
+            latchedDeniedGatePos = null
+            fullDwellTicks = 0
             dwellProgress = (dwellProgress - 0.12f).coerceAtLeast(0f)
         }
     }
@@ -126,7 +173,7 @@ object RealmCinematicDirector {
     }
 
     private fun triggerRawTremor(ampDeg: Float, durationMs: Long) {
-        val now = System.currentTimeMillis()
+        val now = currentClockMs()
         val currentRemaining = currentTremorMagnitude(now)
         if (ampDeg >= currentRemaining * 0.8f) {
             tremorAmplitudeDeg = ampDeg.coerceAtMost(1.35f)
@@ -146,7 +193,7 @@ object RealmCinematicDirector {
     /** Returns `(rollDeg, pitchDeg)` damped micro-tremor for `GameRenderer.bobHurt`, or `null` when idle. */
     @JvmStatic
     fun computeCameraTremor(): FloatArray? {
-        val now = System.currentTimeMillis()
+        val now = currentClockMs()
         val mag = currentTremorMagnitude(now)
         if (mag <= 0.004f) return null
         val sec = (now - tremorStartMs) / 1000.0
@@ -162,8 +209,9 @@ object RealmCinematicDirector {
      */
     @JvmStatic
     fun computeFovMultiplier(): Double {
+        val now = currentClockMs()
         if (transitionStartMs != 0L) {
-            val elapsed = System.currentTimeMillis() - transitionStartMs
+            val elapsed = now - transitionStartMs
             if (elapsed in 0L until 1150L) {
                 val t = (elapsed.toDouble() / 1150.0).coerceIn(0.0, 1.0)
                 val inv = 1.0 - t
@@ -186,7 +234,7 @@ object RealmCinematicDirector {
 
         // 1. Active teleport transition curtain (highest priority)
         if (transitionStartMs != 0L) {
-            val elapsed = System.currentTimeMillis() - transitionStartMs
+            val elapsed = currentClockMs() - transitionStartMs
             if (elapsed in 0L until transitionDurationMs) {
                 renderTeleportCurtain(gui, w, h, elapsed.toFloat() / transitionDurationMs.toFloat())
                 return

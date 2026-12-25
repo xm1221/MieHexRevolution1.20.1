@@ -19,7 +19,7 @@ fun Miehex_revolutionMessageC2S.applyOnServer(ctx: PacketContext) = ctx.queue {
             if (player.distanceToSqr(Vec3.atCenterOf(pos)) > 64.0) return@queue
             if (!level.isLoaded(pos)) return@queue
             val be = level.getBlockEntity(pos) as? RealmKeystoneBlockEntity ?: return@queue
-            if (be.isReturnGate) return@queue
+            if (be.isReturnGate || !be.canPlayerModify(player)) return@queue
             val menu = player.containerMenu as? RealmKeystoneMenu ?: return@queue
             if (menu.blockEntity !== be) return@queue
             when (action) {
@@ -40,6 +40,8 @@ fun Miehex_revolutionMessageC2S.applyOnServer(ctx: PacketContext) = ctx.queue {
                 MsgKeystoneActionC2S.Action.CYCLE_NOISE_WAVELENGTH -> be.cycleNoiseWavelengthFromGui(intArg)
                 MsgKeystoneActionC2S.Action.IMPRINT_SKY_COLOR -> be.imprintSkyColorFromGui(menu.carried, player)
                 MsgKeystoneActionC2S.Action.CLEAR_SKY_COLOR -> be.clearSkyColorFromGui(player)
+                MsgKeystoneActionC2S.Action.GENERATE_NOISE_CHANNEL -> be.generateNoiseChannelFromGui(intArg)
+                MsgKeystoneActionC2S.Action.TOGGLE_GATE_ACCESS -> be.toggleGateAccessFromGui(player)
             }
         }
         is MsgKeystonePaintC2S -> {
@@ -48,7 +50,7 @@ fun Miehex_revolutionMessageC2S.applyOnServer(ctx: PacketContext) = ctx.queue {
             if (player.distanceToSqr(Vec3.atCenterOf(pos)) > 64.0) return@queue
             if (!level.isLoaded(pos)) return@queue
             val be = level.getBlockEntity(pos) as? RealmKeystoneBlockEntity ?: return@queue
-            if (be.isReturnGate || be.isCreated) return@queue
+            if (be.isReturnGate || be.isCreated || !be.canPlayerModify(player)) return@queue
             val menu = player.containerMenu as? RealmKeystoneMenu ?: return@queue
             if (menu.blockEntity !== be) return@queue
             be.paintNoiseChannelFromGui(slot, gridSize, minBlock, spanBlocks, deltas)

@@ -13,7 +13,9 @@ import cn.xm1221.MieHexRevolution.casting.actions.spells.sky.draws.AbstractDraw
 import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmRuntime
 import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmSavedData
 import cn.xm1221.MieHexRevolution.ideawork.RealmPalette
+import cn.xm1221.MieHexRevolution.ideawork.RealmPortalSupport
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
+import cn.xm1221.MieHexRevolution.networking.msg.MsgRealmTransitionS2C
 import cn.xm1221.ideawork.IdeaWork
 import cn.xm1221.ideawork.api.vfx.BuiltinVfxPresets
 import cn.xm1221.ideawork.api.vfx.VfxCue
@@ -69,17 +71,19 @@ class OpRealmTeleport : SpellAction {
                             if (!res.isSuccess) {
                                 throw MishapRealmOperation(MishapRealmOperation.Reason.OPERATION_FAILED, res.message)
                             }
+                            MsgRealmTransitionS2C(palette.primaryRgb, palette.secondaryRgb, entering = false).sendToPlayer(target)
                         } else {
                             val overworld = server.overworld()
-                            val spawn = overworld.sharedSpawnPos
-                            target.teleportTo(
+                            val rawSpawn = overworld.sharedSpawnPos
+                            val safeSpawn = RealmActionSupport.surfaceAt(overworld, rawSpawn.x, rawSpawn.z) ?: rawSpawn
+                            RealmPortalSupport.transferNonPlayerEntity(
+                                target,
                                 overworld,
-                                spawn.x + 0.5,
-                                spawn.y.toDouble(),
-                                spawn.z + 0.5,
-                                emptySet<RelativeMovement>(),
+                                safeSpawn.x + 0.5,
+                                safeSpawn.y.toDouble(),
+                                safeSpawn.z + 0.5,
                                 target.yRot,
-                                target.xRot,
+                                server.tickCount.toLong(),
                             )
                         }
                         return
@@ -97,34 +101,63 @@ class OpRealmTeleport : SpellAction {
                     val targetLevel = server.getLevel(targetKey)
                         ?: throw MishapRealmOperation(MishapRealmOperation.Reason.NOT_FOUND, dimId.toString())
                     val meta = IdeaRealmSavedData.get(server).get(dimId)
+                    val bp = meta?.blueprintTag?.let { RealmBlueprint.fromTag(it) }
                     val padPalette = meta?.let {
                         RealmPalette.fromMeta(it.primaryRgb, it.secondaryRgb, it.seedItemId)
                     } ?: palette
-                    val customPadBlock = meta?.blueprintTag
-                        ?.let { RealmBlueprint.fromTag(it) }
-                        ?.biomes?.firstOrNull()?.spirit?.effectiveTopBlockId()
+                    val customPadBlock = bp?.biomes?.firstOrNull()?.spirit?.effectiveTopBlockId()
                         ?.let { BuiltInRegistries.BLOCK.getOptional(it).orElse(null)?.defaultBlockState() }
                         ?.takeIf { !it.isAir }
-                    val landing = RealmActionSupport.findOrPrepareLanding(
-                        targetLevel,
-                        customPadBlock ?: padPalette.surfaceBlock,
-                    )
+                    val padBlock = customPadBlock ?: padPalette.surfaceBlock
+
+                    val gateInfo = if (bp != null) {
+                        RealmPortalSupport.ensureRealmReturnGate(
+                            server = server,
+                            targetLevel = targetLevel,
+                            dimId = dimId,
+                            blueprint = bp,
+                            padState = padBlock,
+                            sourceDimId = null,
+                            sourcePos = null,
+                            ownerUuid = meta.ownerUuid,
+                            builtRadius = meta.chunkRadius,
+                        )
+                    } else {
+                        null
+                    }
+                    val landing = gateInfo?.let { (gPos, gFacing) -> gPos.relative(gFacing) }
+                        ?: RealmActionSupport.findOrPrepareLanding(targetLevel, padBlock)
+                    val arrivalYaw = gateInfo?.let { (_, gFacing) -> RealmPortalSupport.directionToYaw(gFacing) } ?: target.yRot
 
                     if (target is ServerPlayer) {
-                        val res = dimService.teleportPlayer(dimId, target, checkAcl = true)
-                        if (!res.isSuccess) {
-                            throw MishapRealmOperation(MishapRealmOperation.Reason.OPERATION_FAILED, res.message)
+                        if (!dimService.canEnter(dimId, target.uuid, target.hasPermissions(2))) {
+                            throw MishapRealmOperation(MishapRealmOperation.Reason.ACCESS_DENIED, dimId.toString())
                         }
-                        IdeaRealmRuntime.applyRealmTintIfInside(target)
-                    } else {
+                        RealmPortalSupport.recordTeleportCooldown(target.uuid, server.tickCount.toLong())
                         target.teleportTo(
                             targetLevel,
                             landing.x + 0.5,
                             landing.y.toDouble(),
                             landing.z + 0.5,
                             emptySet<RelativeMovement>(),
-                            target.yRot,
+                            arrivalYaw,
                             target.xRot,
+                        )
+                        val pRgb = bp?.let { RealmPortalSupport.primaryAccentRgb(it) } ?: padPalette.primaryRgb
+                        val sRgb = bp?.let { RealmPortalSupport.secondaryAccentRgb(it) } ?: padPalette.secondaryRgb
+                        MsgRealmTransitionS2C(pRgb, sRgb, entering = true).sendToPlayer(target)
+                        IdeaRealmRuntime.applyRealmTintIfInside(target)
+                        IdeaRealmRuntime.syncRealmTimeIfInside(target)
+                        IdeaRealmRuntime.maybeTriggerFirstEntryGenesis(server, targetLevel, target, landing)
+                    } else {
+                        RealmPortalSupport.transferNonPlayerEntity(
+                            target,
+                            targetLevel,
+                            landing.x + 0.5,
+                            landing.y.toDouble(),
+                            landing.z + 0.5,
+                            arrivalYaw,
+                            server.tickCount.toLong(),
                         )
                     }
 

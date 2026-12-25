@@ -33,6 +33,7 @@ class RealmKeystoneMenu(
     val blockEntity: RealmKeystoneBlockEntity? =
         playerInv.player.level().getBlockEntity(pos) as? RealmKeystoneBlockEntity
 
+    private val viewer: Player = playerInv.player
     private val container: Container = blockEntity ?: SimpleContainer(RealmKeystoneBlockEntity.SLOT_COUNT)
 
     init {
@@ -40,10 +41,10 @@ class RealmKeystoneMenu(
         for (i in 0 until 6) {
             addSlot(object : Slot(container, RealmKeystoneBlockEntity.SLOT_BIOME_START + i, 160 + i * 18, 60) {
                 override fun mayPlace(stack: ItemStack): Boolean =
-                    blockEntity?.canPlaceBiomeSpirit(stack) ?: (stack.item is BiomeSpiritItem)
+                    blockEntity?.let { it.canPlayerModify(viewer) && it.canPlaceBiomeSpirit(stack) } ?: (stack.item is BiomeSpiritItem)
 
                 override fun mayPickup(player: Player): Boolean =
-                    blockEntity?.let { !it.isCreated && !it.isReturnGate } ?: true
+                    blockEntity?.let { !it.isCreated && !it.isReturnGate && it.canPlayerModify(player) } ?: true
 
                 override fun getMaxStackSize(): Int = 1
             })
@@ -52,7 +53,10 @@ class RealmKeystoneMenu(
         // 6: Material / Media / Infinite Matter Feeder slot (backed by container slot 13)
         addSlot(object : Slot(container, RealmKeystoneBlockEntity.SLOT_FEEDER, 161, 86) {
             override fun mayPlace(stack: ItemStack): Boolean =
-                blockEntity?.canAcceptItem(stack) ?: false
+                blockEntity?.let { it.canPlayerModify(viewer) && it.canAcceptItem(stack) } ?: false
+
+            override fun mayPickup(player: Player): Boolean =
+                blockEntity?.canPlayerModify(player) ?: true
         })
 
         // 7..33: Player main inventory (3 rows x 9 cols)
@@ -70,7 +74,7 @@ class RealmKeystoneMenu(
 
     override fun stillValid(player: Player): Boolean {
         val be = blockEntity ?: return false
-        if (be.isRemoved || be.isReturnGate) return false
+        if (be.isRemoved || be.isReturnGate || !be.canPlayerModify(player)) return false
         return player.distanceToSqr(Vec3.atCenterOf(pos)) <= 64.0
     }
 

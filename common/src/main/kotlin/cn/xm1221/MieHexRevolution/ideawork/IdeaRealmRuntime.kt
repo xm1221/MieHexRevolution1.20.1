@@ -33,7 +33,8 @@ import kotlin.math.roundToLong
 object IdeaRealmRuntime {
     private const val TINT_REFRESH_INTERVAL = 120
     private const val TIME_SYNC_INTERVAL = 40
-    private const val TIME_SAVE_INTERVAL = 200
+    private const val ACTIVE_TIME_SAVE_INTERVAL = 1200
+    private const val IDLE_TIME_SAVE_INTERVAL = 6000
     private const val TINT_DURATION_TICKS = 400
     private const val EXPIRY_CHECK_INTERVAL = 20
 
@@ -189,16 +190,24 @@ object IdeaRealmRuntime {
         val doDaylight = server.gameRules.getBoolean(GameRules.RULE_DAYLIGHT)
 
         // Advance independent day-night clocks for live cycling Idea Realms
-        for (meta in saved.all()) {
-            if (meta.dayCycleTicks <= 0L) continue
-            val levelKey = ResourceKey.create(Registries.DIMENSION, meta.dimId)
-            val lvl = server.getLevel(levelKey) ?: continue
-            if (lvl.dimensionType().hasFixedTime()) continue
-            val prev = realmDayTimes.computeIfAbsent(meta.dimId) { meta.currentDayTime.toDouble() }
-            val next = if (doDaylight) prev + (24000.0 / meta.dayCycleTicks.toDouble()) else prev
-            realmDayTimes[meta.dimId] = next
-            if (tick % TIME_SAVE_INTERVAL == 0) {
-                saved.put(meta.copy(currentDayTime = next.roundToLong()))
+        if (doDaylight) {
+            for (meta in saved.all()) {
+                if (meta.dayCycleTicks <= 0L) continue
+                val levelKey = ResourceKey.create(Registries.DIMENSION, meta.dimId)
+                val lvl = server.getLevel(levelKey) ?: continue
+                if (lvl.dimensionType().hasFixedTime()) continue
+                val prev = realmDayTimes.computeIfAbsent(meta.dimId) { meta.currentDayTime.toDouble() }
+                val next = prev + (24000.0 / meta.dayCycleTicks.toDouble())
+                realmDayTimes[meta.dimId] = next
+                val hasPlayers = lvl.players().isNotEmpty()
+                val shouldSave = (hasPlayers && tick % ACTIVE_TIME_SAVE_INTERVAL == 0) ||
+                    (tick % IDLE_TIME_SAVE_INTERVAL == 0)
+                if (shouldSave) {
+                    val rounded = next.roundToLong()
+                    if (rounded != meta.currentDayTime) {
+                        saved.put(meta.copy(currentDayTime = rounded))
+                    }
+                }
             }
         }
 

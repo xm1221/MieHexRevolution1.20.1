@@ -31,6 +31,7 @@ import cn.xm1221.MieHexRevolution.item.InfiniteMatterItem
 import cn.xm1221.MieHexRevolution.menu.RealmKeystoneMenu
 import cn.xm1221.MieHexRevolution.networking.msg.MsgRealmTransitionS2C
 import cn.xm1221.ideawork.IdeaWork
+import cn.xm1221.ideawork.api.dimension.AccessMode
 import cn.xm1221.ideawork.api.vfx.BuiltinVfxPresets
 import cn.xm1221.ideawork.api.vfx.VfxCue
 import dev.architectury.registry.menu.ExtendedMenuProvider
@@ -75,6 +76,7 @@ import java.util.EnumMap
 import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 enum class SealBiomeResult {
     ADDED,
@@ -143,8 +145,6 @@ class RealmKeystoneBlockEntity(
         private set
     var seaLevelSetting: Int = RealmBlueprint.DEFAULT_SEA_LEVEL
         private set
-    var seaLevelCustomized: Boolean = false
-        private set
     var skyPresetSetting: RealmSkyPreset? = null
         private set
     var biomeScaleSetting: RealmBiomeScale = RealmBiomeScale.NORMAL
@@ -165,8 +165,11 @@ class RealmKeystoneBlockEntity(
         private set
     var returnGatePlaced: Boolean = false
         private set
+    var isGatePublic: Boolean = false
+        private set
 
     private var serverTickCounter: Int = 0
+    private var noiseGenCounter: Int = 0
 
     private var cachedReqBlueprint: RealmBlueprint? = null
     private var cachedReqBuiltRadius: Int = Int.MIN_VALUE
@@ -185,6 +188,12 @@ class RealmKeystoneBlockEntity(
     fun effectiveMaxChunkRadius(): Int {
         val base = Miehex_revolutionServerConfig.config.maxKeystoneChunkRadius.coerceIn(0, 8)
         return if (isStructureFormed) (base + SANCTUM_BONUS_RADIUS).coerceAtMost(8) else base
+    }
+
+    fun canPlayerModify(player: Player): Boolean {
+        if (isReturnGate) return false
+        val owner = ownerUuid ?: return true
+        return player.uuid == owner || player.hasPermissions(2)
     }
 
     // === ExtendedMenuProvider ===
@@ -219,9 +228,27 @@ class RealmKeystoneBlockEntity(
                 firstMissingName = null,
             )
         val result = RealmSanctumStructure.validate(lvl, worldPosition)
-        val changed = (result.isFormed != isStructureFormed) || (result.matchedStructuralCount != matchedStructureCount)
+        var changed = (result.isFormed != isStructureFormed) || (result.matchedStructuralCount != matchedStructureCount)
         isStructureFormed = result.isFormed
         matchedStructureCount = result.matchedStructuralCount
+        if (!isStructureFormed && phase != KeystonePhase.OPENING) {
+            val maxAllowed = if (isCreated) {
+                max(effectiveMaxChunkRadius(), builtRadius.coerceAtLeast(0))
+            } else {
+                effectiveMaxChunkRadius()
+            }
+            if (targetRadius > maxAllowed) {
+                targetRadius = maxAllowed
+                cachedReqValue = null
+                changed = true
+                if (isCreated && targetRadius <= builtRadius) {
+                    phase = KeystonePhase.OPEN
+                    incubationTicks = 0
+                } else {
+                    resetIncubationIfNeeded()
+                }
+            }
+        }
         if (changed && sync) {
             markDirtyAndSync()
         }
@@ -435,9 +462,10 @@ class RealmKeystoneBlockEntity(
     }
 
     /**
-     * Predicate for one-click inventory deposit: accepts Infinite Matter, raw amethyst media items,
-     * and required blocks, while intentionally skipping reusable media containers (Phials / Batteries)
-     * so players never lose personal casting reserves by mistake.
+     * Predicate for direct world right-click feeding and one-click inventory deposit: accepts
+     * Infinite Matter, raw amethyst media items, and required blocks, while intentionally skipping
+     * reusable media containers (Phials / Batteries) so players never drain personal casting
+     * reserves by mistake when right-clicking a Keystone or clicking Deposit.
      */
     fun canAcceptForQuickDeposit(stack: ItemStack): Boolean {
         if (isReturnGate || stack.isEmpty || phase != KeystonePhase.CONFIGURING) return false
@@ -450,6 +478,8 @@ class RealmKeystoneBlockEntity(
             (suppliedMaterials[reqId] ?: 0) < need && RealmKeystoneCost.matchesRequirement(reqId, offeredId)
         }
     }
+
+    fun canDirectFeedInWorld(stack: ItemStack): Boolean = canAcceptForQuickDeposit(stack)
 
     fun canPlaceBiomeSpirit(stack: ItemStack): Boolean {
         if (isCreated || isReturnGate || stack.isEmpty || stack.item !is BiomeSpiritItem) return false
@@ -537,16 +567,65 @@ class RealmKeystoneBlockEntity(
             ?: RealmItemHelpers.extractNoiseMap(items[SLOT_NOISE_START + slot])
             ?: blueprint.channels[channel]
             ?: return
+        val r = targetRadius.coerceIn(0, effectiveMaxChunkRadius())
+        val expectedMinBlock = -r * 16
+        val expectedSpan = (2 * r + 1) * 16
         val nextLayer = if (deltas.isEmpty()) {
             null
         } else {
             if (gridSize != NoisePaintLayer.DEFAULT_GRID_SIZE) return
             if (deltas.size != gridSize * gridSize) return
             if (spanBlocks < 16 || spanBlocks > 512) return
-            NoisePaintLayer(gridSize, minBlock, spanBlocks, deltas.copyOf())
+            if (minBlock < -256 || minBlock > 0) return
+            if (minBlock == expectedMinBlock && spanBlocks == expectedSpan) {
+                NoisePaintLayer(gridSize, expectedMinBlock, expectedSpan, deltas.copyOf())
+            } else {
+                val src = NoisePaintLayer(gridSize, minBlock, spanBlocks, deltas)
+                val resampled = ByteArray(gridSize * gridSize)
+                for (gz in 0 until gridSize) {
+                    val wz = expectedMinBlock + (gz.toDouble() / (gridSize - 1)) * expectedSpan
+                    for (gx in 0 until gridSize) {
+                        val wx = expectedMinBlock + (gx.toDouble() / (gridSize - 1)) * expectedSpan
+                        val d = src.sampleDelta(wx, wz)
+                        val b = ((d / NoisePaintLayer.MAX_DELTA) * 127.0).roundToInt().coerceIn(-127, 127)
+                        resampled[gz * gridSize + gx] = b.toByte()
+                    }
+                }
+                NoisePaintLayer(gridSize, expectedMinBlock, expectedSpan, resampled).takeIf { !it.isEmpty() }
+            }
         }
         spellChannels[channel] = baseMap.boundToChannel(channel).withPaintLayer(nextLayer)
         rebuildBlueprintFromSlots()
+    }
+
+    fun generateNoiseChannelFromGui(slot: Int) {
+        if (isCreated || isReturnGate) return
+        val channel = NoiseChannel.fromSlot(slot) ?: return
+        val worldSeed = level?.server?.overworld()?.seed ?: 0L
+        val stepSalt = (++noiseGenCounter).toLong() * 0x9E3779B97F4A7C15UL.toLong()
+        val chSalt = (slot.toLong() + 1L) * 0xBF58476D1CE4E5B9UL.toLong()
+        val posSalt = worldPosition.asLong() * 0x94D049BB133111EBUL.toLong()
+        val seed = worldSeed xor posSalt xor stepSalt xor chSalt xor (level?.gameTime ?: 0L)
+        spellChannels[channel] = NoiseMap.create(seed).boundToChannel(channel)
+        lastAbsorbGameTime = level?.gameTime ?: 0L
+        lastAbsorbRgb = primaryAccentRgb()
+        level?.playSound(null, worldPosition, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 0.7f, 1.22f)
+        rebuildBlueprintFromSlots()
+    }
+
+    fun toggleGateAccessFromGui(player: ServerPlayer) {
+        if (!isCreated || isReturnGate || !canPlayerModify(player)) return
+        val dimId = linkedDimId ?: return
+        if (!IdeaWork.isInitialized()) return
+        val dimService = IdeaWork.dimensionService()
+        val handle = dimService.find(dimId) ?: return
+        val nextMode = if (handle.access == AccessMode.PUBLIC) AccessMode.PRIVATE else AccessMode.PUBLIC
+        val res = dimService.setAccess(dimId, nextMode)
+        if (res.isSuccess || res.status == cn.xm1221.ideawork.api.dimension.DimensionOperationStatus.UNCHANGED) {
+            isGatePublic = nextMode == AccessMode.PUBLIC
+            level?.playSound(null, worldPosition, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.BLOCKS, 0.75f, if (isGatePublic) 1.25f else 0.92f)
+            markDirtyAndSync()
+        }
     }
 
     fun cycleNoiseWavelengthFromGui(slot: Int) {
@@ -666,7 +745,6 @@ class RealmKeystoneBlockEntity(
     fun setSeaLevelFromGui(sea: Int, @Suppress("UNUSED_PARAMETER") player: ServerPlayer) {
         if (isCreated || isReturnGate) return
         val clamped = sea.coerceIn(-64, 319)
-        seaLevelCustomized = true
         if (clamped == seaLevelSetting) return
         seaLevelSetting = clamped
         blueprint = blueprint.withSeaLevel(clamped)
@@ -745,7 +823,6 @@ class RealmKeystoneBlockEntity(
         }
         if (!isCreated) {
             if (seaLevel != null) {
-                seaLevelCustomized = true
                 seaLevelSetting = seaLevel.coerceIn(-64, 319)
                 blueprint = blueprint.withSeaLevel(seaLevelSetting)
             }
@@ -783,59 +860,6 @@ class RealmKeystoneBlockEntity(
         lastAbsorbRgb = normalized.resolveDisplayColors().skyRgb
         rebuildBlueprintFromSlots()
         return SealBiomeResult.ADDED
-    }
-
-    fun sealBiomeSpirit(spec: BiomeSpiritSpec, anchor: Triple<Double, Double, Double>?): Boolean {
-        if (isCreated || isReturnGate) return false
-        val normalized = if (spec.mode == BiomeSpiritMode.BLANK) {
-            spec.upgradeToCustom(level?.server?.registryAccess())
-        } else {
-            spec
-        }
-        val isDup = if (anchor == null) {
-            blueprint.isSingleBiome && blueprint.hasBiome(normalized)
-        } else {
-            blueprint.hasBiome(normalized)
-        }
-        if (isDup) return false
-        if (anchor != null && blueprint.biomes.count { it.climateAnchor != null } >= RealmBlueprint.MAX_BIOMES) {
-            return false
-        }
-
-        if (anchor == null) {
-            val lvl = level
-            for (slot in SLOT_BIOME_START..SLOT_BIOME_END) {
-                if (!items[slot].isEmpty) {
-                    val prev = items[slot]
-                    items[slot] = ItemStack.EMPTY
-                    if (lvl != null && !lvl.isClientSide) {
-                        Containers.dropItemStack(lvl, worldPosition.x + 0.5, worldPosition.y + 1.1, worldPosition.z + 0.5, prev)
-                    }
-                }
-            }
-            spellExtraBiomes.clear()
-            items[SLOT_BIOME_START] = BiomeSpiritItem.createStackFromSpec(normalized)
-        } else {
-            val targetKey = normalized.identityKey()
-            val existingExtraIdx = spellExtraBiomes.indexOfFirst { it.spirit.identityKey() == targetKey }
-            if (existingExtraIdx >= 0) {
-                spellExtraBiomes[existingExtraIdx] = SealedBiomeEntry(normalized, anchor)
-            } else {
-                for (slot in SLOT_BIOME_START..SLOT_BIOME_END) {
-                    val s = items[slot]
-                    if (!s.isEmpty && s.item is BiomeSpiritItem) {
-                        if (BiomeSpiritItem.readSpec(s).identityKey() == targetKey) {
-                            items[slot] = ItemStack.EMPTY
-                        }
-                    }
-                }
-                spellExtraBiomes.add(SealedBiomeEntry(normalized, anchor))
-            }
-        }
-        lastAbsorbGameTime = level?.gameTime ?: 0L
-        lastAbsorbRgb = normalized.resolveDisplayColors().skyRgb
-        rebuildBlueprintFromSlots()
-        return true
     }
 
     fun popLastBiomeSpirit(): BiomeSpiritSpec? {
@@ -1070,6 +1094,14 @@ class RealmKeystoneBlockEntity(
         if (isReturnGate) {
             throw MishapRealmOperation(MishapRealmOperation.Reason.KEYSTONE_LOCKED)
         }
+        val prevTarget = targetRadius
+        revalidateStructure(sync = true)
+        if (targetRadius != prevTarget) {
+            throw MishapRealmOperation(
+                MishapRealmOperation.Reason.INVALID_RADIUS,
+                "$prevTarget > ${effectiveMaxChunkRadius()}",
+            )
+        }
         if ((phase == KeystonePhase.OPEN || phase == KeystonePhase.OPENING) && targetRadius <= builtRadius) {
             return buildRealmIota(server)
                 ?: throw MishapRealmOperation(MishapRealmOperation.Reason.NOT_FOUND)
@@ -1101,14 +1133,48 @@ class RealmKeystoneBlockEntity(
             deductConsumedSupplies(req)
             incubationTicks = 0
             cachedReqValue = null
-            for (slot in SLOT_BIOME_START..SLOT_BIOME_END) {
-                items[slot] = ItemStack.EMPTY
+            if (blueprint.isVoid) {
+                // Void realms only use at most the first Biome Spirit for sky/ambient tint;
+                // return any extra unused Biome Spirits cleanly instead of destroying them!
+                var consumedFirst = false
+                for (slot in SLOT_BIOME_START..SLOT_BIOME_END) {
+                    val stack = items[slot]
+                    if (stack.isEmpty) continue
+                    items[slot] = ItemStack.EMPTY
+                    if (!consumedFirst) {
+                        consumedFirst = true
+                    } else {
+                        Containers.dropItemStack(lvl, worldPosition.x + 0.5, worldPosition.y + 1.15, worldPosition.z + 0.5, stack)
+                    }
+                }
+                for ((idx, extra) in spellExtraBiomes.withIndex()) {
+                    if (!consumedFirst && idx == 0) {
+                        consumedFirst = true
+                    } else {
+                        Containers.dropItemStack(
+                            lvl,
+                            worldPosition.x + 0.5,
+                            worldPosition.y + 1.15,
+                            worldPosition.z + 0.5,
+                            BiomeSpiritItem.createStackFromSpec(extra.spirit),
+                        )
+                    }
+                }
+                spellExtraBiomes.clear()
+                if (blueprint.biomes.size > 1) {
+                    blueprint = blueprint.copy(biomes = blueprint.biomes.take(1))
+                }
+            } else {
+                for (slot in SLOT_BIOME_START..SLOT_BIOME_END) {
+                    items[slot] = ItemStack.EMPTY
+                }
+                spellExtraBiomes.clear()
             }
-            spellExtraBiomes.clear()
             phase = KeystonePhase.OPENING
             openingTicks = 0
             openingStartGameTime = lvl.gameTime
             returnGatePlaced = outcome.returnGatePlaced
+            isGatePublic = false
             lvl.playSound(null, worldPosition, SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 1.0f, 0.85f)
             markDirtyAndSync()
         } else {
@@ -1352,31 +1418,6 @@ class RealmKeystoneBlockEntity(
         player.displayClientMessage(msg, true)
     }
 
-    fun sendUnneededItemHint(player: Player) {
-        val req = currentRequirement()
-        val firstMissing = req.materials.entries.firstOrNull { (id, need) -> (suppliedMaterials[id] ?: 0) < need }
-        if (firstMissing != null) {
-            val blockName = BuiltInRegistries.BLOCK.getOptional(firstMissing.key)
-                .map { it.name }
-                .orElseGet { Component.literal(firstMissing.key.path) }
-            val have = suppliedMaterials[firstMissing.key] ?: 0
-            player.displayClientMessage(
-                Component.translatable("miehex_revolution.keystone.hint.unneeded", blockName, have, firstMissing.value)
-                    .withStyle(ChatFormatting.YELLOW),
-                true,
-            )
-        } else if (remainingMedia(req) > 0L) {
-            val needDust = (remainingMedia(req) + MediaConstants.DUST_UNIT - 1L) / MediaConstants.DUST_UNIT
-            player.displayClientMessage(
-                Component.translatable("miehex_revolution.keystone.hint.need_media", needDust)
-                    .withStyle(ChatFormatting.LIGHT_PURPLE),
-                true,
-            )
-        } else {
-            sendCompactStatusActionbar(player)
-        }
-    }
-
     private fun buildProgressBar(pct: Int): String {
         val filled = (pct / 10).coerceIn(0, 10)
         return "[" + "█".repeat(filled) + "░".repeat(10 - filled) + "]"
@@ -1400,9 +1441,17 @@ class RealmKeystoneBlockEntity(
 
         if (isCreated && !isReturnGate && serverTickCounter % 40 == 0 && IdeaWork.isInitialized()) {
             val dimId = linkedDimId
-            if (dimId != null && IdeaWork.dimensionService().find(dimId) == null) {
+            val handle = dimId?.let { IdeaWork.dimensionService().find(it) }
+            if (dimId != null && handle == null) {
                 closeDestroyedRealmGate()
                 return
+            }
+            if (handle != null) {
+                val nowPublic = handle.access == AccessMode.PUBLIC
+                if (nowPublic != isGatePublic) {
+                    isGatePublic = nowPublic
+                    markDirtyAndSync()
+                }
             }
         }
 
@@ -1517,7 +1566,8 @@ class RealmKeystoneBlockEntity(
     override fun canPlaceItemThroughFace(index: Int, stack: ItemStack, dir: Direction?): Boolean =
         index == SLOT_FEEDER && canAcceptItem(stack)
 
-    override fun canTakeItemThroughFace(index: Int, stack: ItemStack, dir: Direction): Boolean = false
+    override fun canTakeItemThroughFace(index: Int, stack: ItemStack, dir: Direction): Boolean =
+        index == SLOT_FEEDER && !stack.isEmpty && !canAcceptItem(stack)
 
     override fun canPlaceItem(index: Int, stack: ItemStack): Boolean = when (index) {
         in SLOT_NOISE_START..SLOT_NOISE_END -> false
@@ -1566,6 +1616,10 @@ class RealmKeystoneBlockEntity(
             return
         }
         if (!isCreated && !isReturnGate) {
+            if (slot in SLOT_BIOME_START..SLOT_BIOME_END && items[slot].isEmpty && spellExtraBiomes.isNotEmpty()) {
+                val promoted = spellExtraBiomes.removeAt(0)
+                items[slot] = BiomeSpiritItem.createStackFromSpec(promoted.spirit)
+            }
             rebuildBlueprintFromSlots()
         } else {
             markDirtyAndSync()
@@ -1573,7 +1627,7 @@ class RealmKeystoneBlockEntity(
     }
 
     override fun stillValid(player: Player): Boolean {
-        if (isReturnGate) return false
+        if (isReturnGate || !canPlayerModify(player)) return false
         val lvl = level ?: return false
         if (lvl.getBlockEntity(worldPosition) !== this) return false
         return player.distanceToSqr(Vec3.atCenterOf(worldPosition)) <= 64.0
@@ -1620,9 +1674,6 @@ class RealmKeystoneBlockEntity(
         tag.putLong(KEY_ABSORB_TIME, lastAbsorbGameTime)
         tag.putInt(KEY_ABSORB_RGB, lastAbsorbRgb)
         tag.putInt(KEY_SEA_SETTING, seaLevelSetting)
-        if (seaLevelCustomized) {
-            tag.putBoolean(KEY_SEA_CUSTOMIZED, true)
-        }
         skyPresetSetting?.let { tag.putString(KEY_SKY_SETTING, it.key) }
         if (biomeScaleSetting != RealmBiomeScale.NORMAL) {
             tag.putString(KEY_BIOME_SCALE, biomeScaleSetting.key)
@@ -1653,10 +1704,20 @@ class RealmKeystoneBlockEntity(
         if (returnGatePlaced) {
             tag.putBoolean(KEY_RETURN_GATE_PLACED, true)
         }
+        if (isGatePublic) {
+            tag.putBoolean(KEY_GATE_PUBLIC, true)
+        }
     }
 
     override fun load(tag: CompoundTag) {
         super.load(tag)
+        // Deserialize return-gate identity first so `isCreated` (`!isReturnGate && ...`) is valid throughout `load()`
+        isReturnGate = tag.getBoolean(KEY_IS_RETURN_GATE)
+        returnTargetDimId = if (tag.contains(KEY_RETURN_DIM)) ResourceLocation.tryParse(tag.getString(KEY_RETURN_DIM)) else null
+        returnTargetPos = if (tag.contains(KEY_RETURN_POS)) BlockPos.of(tag.getLong(KEY_RETURN_POS)) else null
+        returnGatePlaced = tag.getBoolean(KEY_RETURN_GATE_PLACED)
+        isGatePublic = tag.getBoolean(KEY_GATE_PUBLIC)
+
         items.clear()
         ContainerHelper.loadAllItems(tag, items)
         if (tag.contains(KEY_PENDING, Tag.TAG_COMPOUND.toInt()) && items[SLOT_FEEDER].isEmpty) {
@@ -1699,7 +1760,6 @@ class RealmKeystoneBlockEntity(
         } else {
             blueprint.seaLevel
         }
-        seaLevelCustomized = tag.getBoolean(KEY_SEA_CUSTOMIZED)
         skyPresetSetting = if (tag.contains(KEY_SKY_SETTING)) {
             RealmSkyPreset.fromKey(tag.getString(KEY_SKY_SETTING))
         } else {
@@ -1749,10 +1809,6 @@ class RealmKeystoneBlockEntity(
         } else if (!isCreated && blueprint.biomes.isNotEmpty() && (SLOT_BIOME_START..SLOT_BIOME_END).all { items[it].isEmpty }) {
             spellExtraBiomes.addAll(blueprint.biomes)
         }
-        isReturnGate = tag.getBoolean(KEY_IS_RETURN_GATE)
-        returnTargetDimId = if (tag.contains(KEY_RETURN_DIM)) ResourceLocation.tryParse(tag.getString(KEY_RETURN_DIM)) else null
-        returnTargetPos = if (tag.contains(KEY_RETURN_POS)) BlockPos.of(tag.getLong(KEY_RETURN_POS)) else null
-        returnGatePlaced = tag.getBoolean(KEY_RETURN_GATE_PLACED)
         cachedReqValue = null
     }
 
@@ -1788,7 +1844,6 @@ class RealmKeystoneBlockEntity(
         private const val KEY_ABSORB_TIME = "absorbTime"
         private const val KEY_ABSORB_RGB = "absorbRgb"
         private const val KEY_SEA_SETTING = "seaSetting"
-        private const val KEY_SEA_CUSTOMIZED = "seaCustomized"
         private const val KEY_SKY_SETTING = "skySetting"
         private const val KEY_BIOME_SCALE = "biomeScale"
         private const val KEY_DAY_CYCLE = "dayCycleSetting"
@@ -1802,6 +1857,7 @@ class RealmKeystoneBlockEntity(
         private const val KEY_RETURN_DIM = "returnDim"
         private const val KEY_RETURN_POS = "returnPos"
         private const val KEY_RETURN_GATE_PLACED = "returnGatePlaced"
+        private const val KEY_GATE_PUBLIC = "gatePublic"
 
         private val EMPTY_REQUIREMENT = RealmKeystoneCost.KeystoneRequirement(0, emptyMap(), 0L, 0)
 

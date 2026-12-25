@@ -9,6 +9,7 @@ import cn.xm1221.ideawork.IdeaWork
 import cn.xm1221.ideawork.api.vfx.BuiltinVfxPresets
 import cn.xm1221.ideawork.api.vfx.GenesisTimeline
 import cn.xm1221.ideawork.api.vfx.VfxCue
+import net.minecraft.Util
 import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
 import net.minecraft.core.registries.BuiltInRegistries
@@ -315,6 +316,9 @@ object FiniteRealmExpander {
                     )
                     current.future.cancel(false)
                     inFlight = null
+                } else {
+                    // Overlap 1 pending chunk decoration while async terrain noise runs in background
+                    stepDecorateQueueIfAny(server)
                 }
                 return
             }
@@ -354,12 +358,18 @@ object FiniteRealmExpander {
                 val biomeReg = level.registryAccess().registryOrThrow(Registries.BIOME)
                 val proto = ProtoChunk(ChunkPos(task.cx, task.cz), UpgradeData.EMPTY, level, biomeReg, null)
                 proto.setStatus(ChunkStatus.EMPTY)
-                val future = gen.createBiomes(Runnable::run, gen.ownRandomState, Blender.empty(), level.structureManager(), proto)
+                val chunks3x3 = buildSafeChunkWindow(level, task.cx, task.cz, centerOverride = proto)
+                val noiseRegion = WorldGenRegion(level, chunks3x3, ChunkStatus.NOISE, 0)
+                val regionStructureMgr = level.structureManager().forWorldGenRegion(noiseRegion)
+                val bgExecutor = Util.backgroundExecutor()
+                val future = gen.createBiomes(bgExecutor, gen.ownRandomState, Blender.empty(), regionStructureMgr, proto)
                     .thenCompose {
                         proto.setStatus(ChunkStatus.BIOMES)
-                        gen.fillFromNoiseUnbounded(Runnable::run, Blender.empty(), level.structureManager(), proto)
+                        gen.fillFromNoiseUnbounded(bgExecutor, Blender.empty(), regionStructureMgr, proto)
                     }
                 inFlight = InFlightTerrain(task, proto, future, server.tickCount)
+                // Pipeline decoration if any completed chunk is already waiting
+                stepDecorateQueueIfAny(server)
                 return
             } else {
                 populateFallbackTerrain(level, realChunk, task)
@@ -369,6 +379,10 @@ object FiniteRealmExpander {
         }
 
         // Phase C: Decorate, relight, and broadcast one finished chunk per tick
+        stepDecorateQueueIfAny(server)
+    }
+
+    private fun stepDecorateQueueIfAny(server: MinecraftServer) {
         if (decorateQueue.isNotEmpty()) {
             val task = decorateQueue.pollFirst() ?: return
             val key = ResourceKey.create(Registries.DIMENSION, task.dimId)
@@ -408,7 +422,8 @@ object FiniteRealmExpander {
         proto.setStatus(ChunkStatus.NOISE)
         val chunks3x3 = buildSafeChunkWindow(level, task.cx, task.cz, centerOverride = proto)
         val surfaceRegion = WorldGenRegion(level, chunks3x3, ChunkStatus.SURFACE, 0)
-        gen.buildSurfaceUnbounded(surfaceRegion, level.structureManager(), proto)
+        val regionStructureMgr = level.structureManager().forWorldGenRegion(surfaceRegion)
+        gen.buildSurfaceUnbounded(surfaceRegion, regionStructureMgr, proto)
         return proto
     }
 
@@ -456,6 +471,7 @@ object FiniteRealmExpander {
 
         var processed = 0
         val writeFlags = Block.UPDATE_CLIENTS or Block.UPDATE_KNOWN_SHAPE
+        val gatePos = resolveReturnGatePos(level)
 
         while (wave.cursor < wave.orderedColumns.size && processed < budgetCols) {
             if (processed > 0 && System.nanoTime() - tickStartNs >= timeBudgetNs) break
@@ -480,7 +496,7 @@ object FiniteRealmExpander {
                 mutPos.set(wx, y, wz)
                 val genState = wave.proto.getBlockState(mutPos)
                 if (genState.isAir) continue
-                if (isProtectedReturnGateSpace(level, realChunk, mutPos)) continue
+                if (isProtectedReturnGateSpace(level, realChunk, mutPos, gatePos)) continue
                 val existing = realChunk.getBlockState(mutPos)
                 if (!existing.isAir) continue
                 if (y >= visibleStart) {
@@ -523,10 +539,16 @@ object FiniteRealmExpander {
         return false
     }
 
-    private fun isProtectedReturnGateSpace(level: ServerLevel, chunk: LevelChunk, pos: BlockPos): Boolean {
+    private fun resolveReturnGatePos(level: ServerLevel): BlockPos? =
+        IdeaRealmSavedData.get(level.server).get(level.dimension().location())?.returnGatePos
+
+    private fun isProtectedReturnGateSpace(
+        level: ServerLevel,
+        chunk: LevelChunk,
+        pos: BlockPos,
+        gatePos: BlockPos?,
+    ): Boolean {
         // Protect Return Gate Keystone and its entire Nether-Portal-style 3×4×3 arrival clearing + 3×3 foundation
-        val dimId = level.dimension().location()
-        val gatePos = IdeaRealmSavedData.get(level.server).get(dimId)?.returnGatePos
         if (gatePos != null) {
             val arrivalX = gatePos.x
             val arrivalZ = gatePos.z + 1 // Return Gate always faces SOUTH onto (x, y, z+1)
@@ -709,18 +731,28 @@ object FiniteRealmExpander {
     ) {
         val startX = target.pos.minBlockX
         val startZ = target.pos.minBlockZ
+        val gatePos = resolveReturnGatePos(level)
+        val checkGate = gatePos != null &&
+            gatePos.x in (startX - 2)..(startX + 17) &&
+            gatePos.z in (startZ - 2)..(startZ + 17)
         val mutPos = BlockPos.MutableBlockPos()
-        for (lx in 0 until 16) {
-            val wx = startX + lx
-            for (lz in 0 until 16) {
-                val wz = startZ + lz
-                for (y in minY..maxY) {
-                    mutPos.set(wx, y, wz)
-                    val genState = source.getBlockState(mutPos)
-                    if (genState.isAir) continue
-                    if (isProtectedReturnGateSpace(level, target, mutPos)) continue
-                    if (!target.getBlockState(mutPos).isAir) continue
-                    target.setBlockState(mutPos, genState, false)
+        for (sectionIdx in 0 until source.sectionsCount) {
+            val srcSec = source.getSection(sectionIdx)
+            if (srcSec.hasOnlyAir()) continue
+            val secMinY = (source.getSectionYFromSectionIndex(sectionIdx) shl 4).coerceAtLeast(minY)
+            val secMaxY = (secMinY + 15).coerceAtMost(maxY)
+            for (lx in 0 until 16) {
+                val wx = startX + lx
+                for (lz in 0 until 16) {
+                    val wz = startZ + lz
+                    for (y in secMinY..secMaxY) {
+                        val genState = srcSec.getBlockState(lx, y and 15, lz)
+                        if (genState.isAir) continue
+                        mutPos.set(wx, y, wz)
+                        if (checkGate && isProtectedReturnGateSpace(level, target, mutPos, gatePos)) continue
+                        if (!target.getBlockState(mutPos).isAir) continue
+                        target.setBlockState(mutPos, genState, false)
+                    }
                 }
             }
         }
@@ -754,6 +786,7 @@ object FiniteRealmExpander {
 
         val startX = task.cx shl 4
         val startZ = task.cz shl 4
+        val gatePos = resolveReturnGatePos(level)
         val mutPos = BlockPos.MutableBlockPos()
 
         for (lx in 0 until 16) {
@@ -779,7 +812,7 @@ object FiniteRealmExpander {
 
                 for (y in minY..topY) {
                     mutPos.set(wx, y, wz)
-                    if (isProtectedReturnGateSpace(level, chunk, mutPos)) continue
+                    if (isProtectedReturnGateSpace(level, chunk, mutPos, gatePos)) continue
                     if (!chunk.getBlockState(mutPos).isAir) continue
                     val targetState = when {
                         y == minY -> bedrockState
@@ -793,7 +826,7 @@ object FiniteRealmExpander {
                 if (!isDry && topY < seaLevel) {
                     for (y in (topY + 1)..seaLevel) {
                         mutPos.set(wx, y, wz)
-                        if (isProtectedReturnGateSpace(level, chunk, mutPos)) continue
+                        if (isProtectedReturnGateSpace(level, chunk, mutPos, gatePos)) continue
                         if (!chunk.getBlockState(mutPos).isAir) continue
                         chunk.setBlockState(mutPos, waterState, false)
                     }

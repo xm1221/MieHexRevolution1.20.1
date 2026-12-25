@@ -2,7 +2,6 @@ package cn.xm1221.MieHexRevolution.block.keystone
 
 import at.petrak.hexcasting.api.misc.MediaConstants
 import at.petrak.hexcasting.api.mod.HexTags
-import at.petrak.hexcasting.common.lib.HexItems
 import at.petrak.hexcasting.common.particles.ConjureParticleOptions
 import cn.xm1221.MieHexRevolution.block.astrolabe.RealmSanctumStructure
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
@@ -22,10 +21,8 @@ import net.minecraft.util.RandomSource
 import net.minecraft.world.Containers
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
-import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.player.Player
-import net.minecraft.world.item.BlockItem
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.TooltipFlag
 import net.minecraft.world.item.context.BlockPlaceContext
@@ -142,16 +139,74 @@ class RealmKeystoneBlock : Block(
         hand: InteractionHand,
         hit: BlockHitResult,
     ): InteractionResult {
+        // 0. Never auto-drain or double-trigger offhand items (especially offhand Phials/Batteries while holding a Staff!)
+        if (hand == InteractionHand.OFF_HAND) {
+            return InteractionResult.PASS
+        }
+
         val be = level.getBlockEntity(pos) as? RealmKeystoneBlockEntity ?: return InteractionResult.PASS
         val held = player.getItemInHand(hand)
 
-        // 1. Never swallow Hex Casting staves
+        // 1. Never swallow Hex Casting staves so casting in front of a Keystone works naturally
         if (held.`is`(HexTags.Items.STAVES)) {
             return InteractionResult.PASS
         }
 
-        // 2. Direct-feed Biome Spirit (only before initial Genesis)
-        if (!be.isCreated && !be.isReturnGate && !held.isEmpty && held.item is BiomeSpiritItem) {
+        // 2. Return gate: show compact target actionbar
+        if (be.isReturnGate) {
+            if (!level.isClientSide) {
+                be.sendCompactStatusActionbar(player)
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide)
+        }
+
+        // 3. Crouch + empty hand: toggle Sanctum multiblock build projection (never blocked by sealed Biome Spirits!)
+        if (player.isShiftKeyDown && held.isEmpty) {
+            if (!be.isStructureFormed || RealmSanctumStructure.isClientVisualizing()) {
+                if (level.isClientSide) {
+                    val hasPatchouli = dev.architectury.platform.Platform.isModLoaded("patchouli")
+                    if (hasPatchouli) {
+                        val nowOn = RealmSanctumStructure.toggleClientVisualize(pos)
+                        level.playSound(player, pos, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 0.7f, if (nowOn) 1.2f else 0.9f)
+                        player.displayClientMessage(
+                            Component.translatable(if (nowOn) "miehex_revolution.astrolabe.guide_on" else "miehex_revolution.astrolabe.guide_off")
+                                .withStyle(if (nowOn) ChatFormatting.AQUA else ChatFormatting.GRAY),
+                            true,
+                        )
+                    }
+                    return InteractionResult.SUCCESS
+                } else if (!dev.architectury.platform.Platform.isModLoaded("patchouli")) {
+                    val res = RealmSanctumStructure.validate(level, pos)
+                    val missing = res.firstMissingName ?: Component.empty()
+                    player.displayClientMessage(
+                        Component.translatable("miehex_revolution.astrolabe.incomplete", res.matchedStructuralCount, res.totalStructuralCount, missing)
+                            .withStyle(ChatFormatting.YELLOW),
+                        true,
+                    )
+                }
+                return InteractionResult.CONSUME
+            }
+        }
+
+        // 4. Ownership guard: non-owners cannot modify/feed/open another caster's Keystone
+        if (!be.canPlayerModify(player)) {
+            if (!level.isClientSide) {
+                if (be.hasOpenGate) {
+                    be.sendCompactStatusActionbar(player)
+                } else {
+                    level.playSound(null, pos, SoundEvents.VILLAGER_NO, SoundSource.BLOCKS, 0.6f, 1.0f)
+                    player.displayClientMessage(
+                        Component.translatable("hexcasting.mishap.miehex_revolution.realm.not_owner")
+                            .withStyle(ChatFormatting.RED),
+                        true,
+                    )
+                }
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide)
+        }
+
+        // 5. Direct-feed Biome Spirit (only before initial Genesis)
+        if (!be.isCreated && !held.isEmpty && held.item is BiomeSpiritItem) {
             if (!level.isClientSide) {
                 val spec = BiomeSpiritItem.readSpec(held)
                 val nameComp = BiomeSpiritItem.pureBiomeName(spec)
@@ -194,8 +249,9 @@ class RealmKeystoneBlock : Block(
             return InteractionResult.sidedSuccess(level.isClientSide)
         }
 
-        // 4. Direct-feed needed media (dust/shard/charged/phial/battery), material block, or Creative Infinite Matter
-        if (!held.isEmpty && be.phase == KeystonePhase.CONFIGURING && be.canAcceptItem(held)) {
+        // 6. Direct-feed raw amethyst media (dust/shard/charged), required blocks, or Creative Infinite Matter
+        //    (Reusable Phials/Batteries are fed via the GUI feeder slot or hoppers so right-click never drains casting reserves)
+        if (!held.isEmpty && be.phase == KeystonePhase.CONFIGURING && be.canDirectFeedInWorld(held)) {
             if (!level.isClientSide) {
                 val consume = !player.abilities.instabuild
                 val result = be.offerMaterialStack(held, consumeFromStack = consume)
@@ -240,60 +296,12 @@ class RealmKeystoneBlock : Block(
             return InteractionResult.sidedSuccess(level.isClientSide)
         }
 
-        // 5. Prevent offhand double-triggering for empty-hand / fallback actions
-        if (hand == InteractionHand.OFF_HAND) {
-            return InteractionResult.PASS
+        // 7. Any World Keystone (bare or formed Sanctum): right-click opens unified interactive Keystone GUI
+        if (!level.isClientSide && player is ServerPlayer) {
+            be.revalidateStructure(sync = true)
+            MenuRegistry.openExtendedMenu(player, be)
         }
-
-        // 6. Crouch + empty hand before Genesis: pop last sealed Biome Spirit; if none & unformed, toggle Sanctum guide
-        if (player.isShiftKeyDown && held.isEmpty && !be.isReturnGate) {
-            if (!be.isCreated && be.blueprint.biomes.isNotEmpty()) {
-                if (!level.isClientSide) {
-                    val popped = be.popLastBiomeSpirit()
-                    if (popped != null) {
-                        val stack = BiomeSpiritItem.createStackFromSpec(popped)
-                        val nameComp = BiomeSpiritItem.pureBiomeName(popped)
-                        if (!player.addItem(stack)) {
-                            Containers.dropItemStack(level, pos.x + 0.5, pos.y + 1.1, pos.z + 0.5, stack)
-                        }
-                        level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.BLOCKS, 0.7f, 0.9f)
-                        player.displayClientMessage(
-                            Component.translatable("miehex_revolution.keystone.pop.biome", nameComp)
-                                .withStyle(ChatFormatting.YELLOW),
-                            true,
-                        )
-                    }
-                }
-                return InteractionResult.sidedSuccess(level.isClientSide)
-            }
-            if (!be.isStructureFormed) {
-                if (level.isClientSide) {
-                    RealmSanctumStructure.toggleClientVisualize(pos)
-                    level.playSound(player, pos, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 0.7f, 1.2f)
-                    return InteractionResult.SUCCESS
-                }
-                return InteractionResult.CONSUME
-            }
-        }
-
-        // 6. Any World Keystone (bare or formed Sanctum): right-click opens unified interactive Keystone GUI
-        if (!be.isReturnGate) {
-            if (!level.isClientSide && player is ServerPlayer) {
-                be.revalidateStructure(sync = true)
-                MenuRegistry.openExtendedMenu(player, be)
-            }
-            return InteractionResult.sidedSuccess(level.isClientSide)
-        }
-
-        // 7. Return gate: show compact target actionbar
-        if (held.isEmpty) {
-            if (!level.isClientSide) {
-                be.sendCompactStatusActionbar(player)
-            }
-            return InteractionResult.sidedSuccess(level.isClientSide)
-        }
-
-        return InteractionResult.PASS
+        return InteractionResult.sidedSuccess(level.isClientSide)
     }
 
     override fun appendHoverText(
@@ -354,10 +362,6 @@ class RealmKeystoneBlock : Block(
         }
         super.onRemove(state, level, pos, newState, movedByPiston)
     }
-
-    private fun isWearingScryingLens(player: Player): Boolean =
-        player.getItemBySlot(EquipmentSlot.HEAD).item == HexItems.SCRYING_LENS ||
-            player.getItemInHand(InteractionHand.OFF_HAND).item == HexItems.SCRYING_LENS
 
     override fun animateTick(state: BlockState, level: Level, pos: BlockPos, random: RandomSource) {
         val be = level.getBlockEntity(pos) as? RealmKeystoneBlockEntity ?: return

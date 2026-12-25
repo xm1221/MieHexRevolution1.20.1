@@ -86,7 +86,7 @@ class RealmKeystoneScreen(
     private var pendingPaintChannel: NoiseChannel? = null
     private var pendingPaintDeadlineMs: Long = 0L
     private val paintUndoStack: ArrayDeque<ByteArray> = ArrayDeque()
-    private var brushRadiusCells: Float = 3.5f
+    private var brushRadiusCells: Float = 4.5f
     private var activePaintMode: Int = 0 // 0=idle, 1=raise(+), -1=lower(-), 2=erase(toward 0)
     private var lastPaintU: Double = -1.0
     private var lastPaintV: Double = -1.0
@@ -94,6 +94,10 @@ class RealmKeystoneScreen(
     private var canvasTexDirty: Boolean = true
     private var canvasTexture: DynamicTexture? = null
     private var canvasTexId: ResourceLocation? = null
+    private var lastSanctumBadgeX: Int = 0
+    private var lastSanctumBadgeW: Int = 0
+    private var lastPhaseBadgeX: Int = 0
+    private var lastPhaseBadgeW: Int = 0
 
     init {
         imageWidth = 356
@@ -233,7 +237,7 @@ class RealmKeystoneScreen(
         paintUndoStack.addLast(paintDeltas.copyOf())
     }
 
-    private fun applyBrushDab(u: Double, v: Double, mode: Int, strength: Double = 11.0): Boolean {
+    private fun applyBrushDab(u: Double, v: Double, mode: Int, strength: Double = 2.8): Boolean {
         val g = NoisePaintLayer.DEFAULT_GRID_SIZE
         val cx = u.coerceIn(0.0, 1.0) * (g - 1)
         val cz = v.coerceIn(0.0, 1.0) * (g - 1)
@@ -254,8 +258,16 @@ class RealmKeystoneScreen(
                 val idx = gz * g + gx
                 val cur = paintDeltas[idx].toInt()
                 val next = when (mode) {
-                    1 -> (cur + (strength * w).roundToInt().coerceAtLeast(1)).coerceIn(-127, 127)
-                    -1 -> (cur - (strength * w).roundToInt().coerceAtLeast(1)).coerceIn(-127, 127)
+                    1 -> {
+                        val headroom = if (cur > 0) 1.0 - 0.55 * (cur / 127.0) else 1.0
+                        val delta = (strength * w * headroom).roundToInt().coerceAtLeast(if (w > 0.35) 1 else 0)
+                        (cur + delta).coerceIn(-127, 127)
+                    }
+                    -1 -> {
+                        val headroom = if (cur < 0) 1.0 - 0.55 * (-cur / 127.0) else 1.0
+                        val delta = (strength * w * headroom).roundToInt().coerceAtLeast(if (w > 0.35) 1 else 0)
+                        (cur - delta).coerceIn(-127, 127)
+                    }
                     else -> {
                         val pull = (cur * (1.0 - 0.35 * w)).roundToInt()
                         if (kotlin.math.abs(pull) <= 1) 0 else pull
@@ -277,10 +289,10 @@ class RealmKeystoneScreen(
     private fun paintStrokeLine(u0: Double, v0: Double, u1: Double, v1: Double, mode: Int) {
         val g = NoisePaintLayer.DEFAULT_GRID_SIZE
         val distCells = hypot((u1 - u0) * (g - 1), (v1 - v0) * (g - 1))
-        val steps = (distCells / (brushRadiusCells * 0.25).coerceAtLeast(0.4)).roundToInt().coerceIn(1, 32)
+        val steps = (distCells / (brushRadiusCells * 0.30).coerceAtLeast(0.5)).roundToInt().coerceIn(1, 32)
         for (s in 1..steps) {
             val t = s.toDouble() / steps.toDouble()
-            applyBrushDab(u0 + (u1 - u0) * t, v0 + (v1 - v0) * t, mode, strength = 11.0)
+            applyBrushDab(u0 + (u1 - u0) * t, v0 + (v1 - v0) * t, mode, strength = 2.8)
         }
     }
 
@@ -373,30 +385,54 @@ class RealmKeystoneScreen(
             syncWorkingGridFromBlueprint(be, paintCh)
         }
 
-        // Phase & structure status badge top-right
-        val phaseComp = if (!be.isStructureFormed) {
-            Component.translatable(
+        // Top-right dual status badges: [Sanctum Boost / Guide Toggle] + [Actual Keystone Phase]
+        val isExpanding = be.isCreated && be.targetRadius > be.builtRadius
+        val phaseKey = if (isExpanding && be.phase == KeystonePhase.CONFIGURING) {
+            "miehex_revolution.keystone.phase.expanding"
+        } else {
+            "miehex_revolution.keystone.phase.${be.phase.name.lowercase()}"
+        }
+        val phaseComp = Component.translatable(phaseKey)
+        val phaseCol = when (be.phase) {
+            KeystonePhase.CONFIGURING -> if (isExpanding) 0x7CE8FF else 0xD8A8FF
+            KeystonePhase.INCUBATING -> 0xFFE27A
+            KeystonePhase.READY -> 0x7CF59A
+            KeystonePhase.OPENING -> 0x90F4FF
+            KeystonePhase.OPEN -> 0x62E6FF
+        }
+        val phaseW = font.width(phaseComp) + 10
+        val phaseX = x0 + imageWidth - 8 - phaseW
+        lastPhaseBadgeX = phaseX
+        lastPhaseBadgeW = phaseW
+        guiGraphics.fill(phaseX, y0 + 4, phaseX + phaseW, y0 + 16, 0xFF26203A.toInt())
+        guiGraphics.fill(phaseX, y0 + 4, phaseX + 2, y0 + 16, (0xFF shl 24) or phaseCol)
+        guiGraphics.drawString(font, phaseComp, phaseX + 5, y0 + 6, phaseCol, false)
+
+        val guideActive = RealmSanctumStructure.isClientVisualizing()
+        val sanctumComp = when {
+            be.isStructureFormed -> Component.translatable("miehex_revolution.keystone.ui.sanctum_boost")
+            guideActive -> Component.translatable("miehex_revolution.keystone.preview.guide_on_short")
+            be.matchedStructureCount > 0 -> Component.translatable(
                 "miehex_revolution.astrolabe.badge.unformed",
                 be.matchedStructureCount,
                 RealmSanctumStructure.STRUCTURAL_TOTAL,
             )
-        } else {
-            Component.translatable("miehex_revolution.keystone.phase.${be.phase.name.lowercase()}")
+            else -> Component.translatable("miehex_revolution.keystone.preview.guide_off_short")
         }
-        val phaseCol = when {
-            !be.isStructureFormed -> 0xFF8C6B
-            be.phase == KeystonePhase.CONFIGURING -> 0xD8A8FF
-            be.phase == KeystonePhase.INCUBATING -> 0xFFE27A
-            be.phase == KeystonePhase.READY -> 0x7CF59A
-            be.phase == KeystonePhase.OPENING -> 0x90F4FF
-            else -> 0x62E6FF
+        val sanctumCol = when {
+            be.isStructureFormed -> 0xFFE082
+            guideActive -> 0x7CE8FF
+            be.matchedStructureCount > 0 -> 0xFFB86C
+            else -> 0xB8A8DF
         }
-        val badgeW = font.width(phaseComp) + 10
-        val badgeX = x0 + imageWidth - 10 - badgeW
-        val badgeHover = !be.isStructureFormed && mouseX in badgeX until (badgeX + badgeW) && mouseY in (y0 + 4) until (y0 + 16)
-        guiGraphics.fill(badgeX, y0 + 4, badgeX + badgeW, y0 + 16, if (badgeHover) 0xFF3E325C.toInt() else 0xFF28223D.toInt())
-        guiGraphics.fill(badgeX, y0 + 4, badgeX + 2, y0 + 16, (0xFF shl 24) or phaseCol)
-        guiGraphics.drawString(font, phaseComp, badgeX + 6, y0 + 6, phaseCol, false)
+        val sanctumW = font.width(sanctumComp) + 10
+        val sanctumX = phaseX - 4 - sanctumW
+        lastSanctumBadgeX = sanctumX
+        lastSanctumBadgeW = sanctumW
+        val sanctumHover = !be.isStructureFormed && mouseX in sanctumX until (sanctumX + sanctumW) && mouseY in (y0 + 4) until (y0 + 16)
+        guiGraphics.fill(sanctumX, y0 + 4, sanctumX + sanctumW, y0 + 16, if (sanctumHover) 0xFF3E325C.toInt() else 0xFF241E38.toInt())
+        guiGraphics.fill(sanctumX, y0 + 4, sanctumX + 2, y0 + 16, (0xFF shl 24) or sanctumCol)
+        guiGraphics.drawString(font, sanctumComp, sanctumX + 5, y0 + 6, sanctumCol, false)
 
         // === Left Column: Cartography Map (or NoiseMap Paint Canvas) + Scale + Sea Level + Sky ===
         drawMapTabs(guiGraphics, x0, y0, be, paintCh, mouseX, mouseY)
@@ -472,6 +508,32 @@ class RealmKeystoneScreen(
             val zw = font.width(zoomLabel) + 6
             guiGraphics.fill(mapX + MAP_SIZE - zw - 2, mapY + 2, mapX + MAP_SIZE - 2, mapY + 13, 0xCC161322.toInt())
             guiGraphics.drawString(font, zoomLabel, mapX + MAP_SIZE - zw + 1, mapY + 4, 0xE6D8FF, false)
+
+            // Cold-start Void mode prompt banner: one-click generates Height terrain so sealed spirits are never wasted by accident
+            if (bp.isVoid && !be.isCreated) {
+                val hintY = mapY + MAP_SIZE - 14
+                val hintHovered = mouseX in (mapX + 3) until (mapX + MAP_SIZE - 3) && mouseY in hintY until (mapY + MAP_SIZE - 2)
+                guiGraphics.fill(
+                    mapX + 3,
+                    hintY,
+                    mapX + MAP_SIZE - 3,
+                    mapY + MAP_SIZE - 2,
+                    if (hintHovered) 0xEE352958.toInt() else 0xCC171326.toInt(),
+                )
+                val hintStr = font.plainSubstrByWidth(
+                    Component.translatable("miehex_revolution.keystone.ui.void_generate_hint").string,
+                    MAP_SIZE - 10,
+                )
+                val hw = font.width(hintStr)
+                guiGraphics.drawString(
+                    font,
+                    hintStr,
+                    mapX + (MAP_SIZE - hw) / 2,
+                    hintY + 2,
+                    if (hintHovered) 0xFFF29A else 0xD8C8FF,
+                    false,
+                )
+            }
         }
 
         drawMapStatusStrip(guiGraphics, x0, y0, be, bp, paintCh, offsetX, offsetY, drawSize, mouseX, mouseY)
@@ -577,33 +639,37 @@ class RealmKeystoneScreen(
         val ty = y0 + 21
         val rightEdge = x0 + MAP_REL_X + MAP_SIZE + 3
         if (paintCh != null) {
-            // Dedicated Noise Canvas header: [←] [Channel Badge] ... [~] [Undo] [×] (zero overlap in any locale)
+            // Dedicated Noise Canvas header: [←] [Channel Badge] ... [🎲] [~] [Undo] [×] (zero overlap in any locale)
             drawIconToggleBtn(guiGraphics, x0 + 10, ty, 14, 11, mouseX, mouseY, enabled = true, active = false) { ix, iy ->
                 RealmChannelGlyphs.drawBackIcon(guiGraphics, ix + 3, iy + 2, enabled = true)
             }
             val accent = RealmChannelGlyphs.channelAccentRgb(paintCh)
             val chLabel = RealmChannelGlyphs.shortName(paintCh)
-            val chipX = x0 + 26
-            val btnW = 14
-            val b3X = rightEdge - btnW
+            val chipX = x0 + 25
+            val btnW = 13
+            val b4X = rightEdge - btnW
+            val b3X = b4X - btnW - 1
             val b2X = b3X - btnW - 1
             val b1X = b2X - btnW - 1
-            val chipMaxW = (b1X - chipX - 3).coerceAtLeast(24)
-            val clipped = font.plainSubstrByWidth(chLabel.string, chipMaxW - 8)
-            val chipW = (font.width(clipped) + 8).coerceAtMost(chipMaxW)
+            val chipMaxW = (b1X - chipX - 2).coerceAtLeast(22)
+            val clipped = font.plainSubstrByWidth(chLabel.string, chipMaxW - 6)
+            val chipW = (font.width(clipped) + 6).coerceAtMost(chipMaxW)
             guiGraphics.fill(chipX, ty, chipX + chipW, ty + 11, (0xFF shl 24) or accent)
             guiGraphics.fill(chipX + 1, ty + 1, chipX + chipW - 1, ty + 10, 0xFF221C36.toInt())
-            guiGraphics.drawString(font, clipped, chipX + 4, ty + 2, accent, false)
+            guiGraphics.drawString(font, clipped, chipX + 3, ty + 2, accent, false)
 
             val canUndo = !be.isCreated && paintUndoStack.isNotEmpty()
             val canClear = !be.isCreated && paintDeltas.any { it != 0.toByte() }
             drawIconToggleBtn(guiGraphics, b1X, ty, btnW, 11, mouseX, mouseY, enabled = !be.isCreated, active = false) { ix, iy ->
+                RealmChannelGlyphs.drawDiceIcon(guiGraphics, ix + 3, iy + 2, enabled = !be.isCreated)
+            }
+            drawIconToggleBtn(guiGraphics, b2X, ty, btnW, 11, mouseX, mouseY, enabled = !be.isCreated, active = false) { ix, iy ->
                 RealmChannelGlyphs.drawWaveIcon(guiGraphics, ix + 3, iy + 2, enabled = !be.isCreated)
             }
-            drawIconToggleBtn(guiGraphics, b2X, ty, btnW, 11, mouseX, mouseY, enabled = canUndo, active = false) { ix, iy ->
+            drawIconToggleBtn(guiGraphics, b3X, ty, btnW, 11, mouseX, mouseY, enabled = canUndo, active = false) { ix, iy ->
                 RealmChannelGlyphs.drawUndoIcon(guiGraphics, ix + 3, iy + 2, enabled = canUndo)
             }
-            drawIconToggleBtn(guiGraphics, b3X, ty, btnW, 11, mouseX, mouseY, enabled = canClear, active = false) { ix, iy ->
+            drawIconToggleBtn(guiGraphics, b4X, ty, btnW, 11, mouseX, mouseY, enabled = canClear, active = false) { ix, iy ->
                 RealmChannelGlyphs.drawClearCanvasIcon(guiGraphics, ix + 3, iy + 2, enabled = canClear)
             }
             return
@@ -678,6 +744,8 @@ class RealmKeystoneScreen(
                     val nv = working.sampleNormalized(wx.toDouble(), wz.toDouble(), paintCh, wlScale)
                     String.format(Locale.ROOT, "%s (%d,%d) %+.2f", chName, wx, wz, nv)
                 }
+            } else if (!be.isCreated) {
+                Component.translatable("miehex_revolution.keystone.paint.hint").string
             } else {
                 val wl = working?.wavelength?.roundToInt() ?: paintCh.defaultWavelength.roundToInt()
                 "$chName λ$wl"
@@ -713,6 +781,14 @@ class RealmKeystoneScreen(
             }
             val clipped = font.plainSubstrByWidth(text, sw - 4)
             guiGraphics.drawString(font, clipped, sx + 2, sy + 2, 0xC8EEFF, false)
+        } else {
+            val idleKey = if (zoomLevel > 1) {
+                "miehex_revolution.keystone.map.pan_hint"
+            } else {
+                "miehex_revolution.keystone.map.scroll_hint"
+            }
+            val clipped = font.plainSubstrByWidth(Component.translatable(idleKey).string, sw - 4)
+            guiGraphics.drawString(font, clipped, sx + 2, sy + 2, 0x7E769A, false)
         }
     }
 
@@ -919,7 +995,7 @@ class RealmKeystoneScreen(
         mouseY: Int,
     ) {
         if (be.isCreated && req.isEmpty && be.phase == KeystonePhase.OPEN) {
-            drawOpenRealmDossier(guiGraphics, x, y, w, h, be)
+            drawOpenRealmDossier(guiGraphics, x, y, w, h, be, mouseX, mouseY)
             return
         }
 
@@ -1034,11 +1110,14 @@ class RealmKeystoneScreen(
         val hovered = mouseX in bX until (bX + bW) && mouseY in bY until (bY + bH)
         when {
             be.phase == KeystonePhase.READY -> {
-                val label = Component.translatable("miehex_revolution.keystone.phase.ready")
-                guiGraphics.fill(bX, bY, bX + bW, bY + bH, 0xFF9C7B32.toInt())
-                guiGraphics.fill(bX + 1, bY + 1, bX + bW - 1, bY + bH - 1, 0xFF28213A.toInt())
-                val tw = font.width(label)
-                guiGraphics.drawString(font, label, bX + (bW - tw) / 2, bY + 3, 0xFFE680, false)
+                val label = Component.translatable("miehex_revolution.keystone.ui.btn_ready_cast")
+                val border = if (hovered) 0xFFFFE680.toInt() else 0xFFB89238.toInt()
+                val bg = if (hovered) 0xFF3A2F4F.toInt() else 0xFF28213A.toInt()
+                guiGraphics.fill(bX, bY, bX + bW, bY + bH, border)
+                guiGraphics.fill(bX + 1, bY + 1, bX + bW - 1, bY + bH - 1, bg)
+                val clipped = font.plainSubstrByWidth(label.string, bW - 6)
+                val tw = font.width(clipped)
+                guiGraphics.drawString(font, clipped, bX + (bW - tw) / 2, bY + 3, 0xFFE680, false)
             }
             be.phase == KeystonePhase.OPENING -> {
                 val openPct = ((be.openingTicks.toFloat() / RealmKeystoneBlockEntity.OPENING_DURATION_TICKS) * 100f)
@@ -1112,13 +1191,64 @@ class RealmKeystoneScreen(
 
         val carryingItem = !menu.carried.isEmpty
 
-        // 1. Virtual Noise Channel Imprint Slot Tooltips (single concise name only)
+        // 0. Top-right Sanctum & Phase Badges
+        if (!carryingItem && mouseY in (y0 + 4) until (y0 + 16)) {
+            if (mouseX in lastSanctumBadgeX until (lastSanctumBadgeX + lastSanctumBadgeW)) {
+                val lines = ArrayList<Component>(3)
+                if (be.isStructureFormed) {
+                    lines.add(Component.translatable("miehex_revolution.keystone.lens.sanctum_formed").withStyle(ChatFormatting.GOLD))
+                } else {
+                    val level = minecraft?.level
+                    val res = if (level != null) RealmSanctumStructure.validate(level, be.blockPos) else null
+                    if (res != null && res.matchedStructuralCount > 0) {
+                        lines.add(
+                            Component.translatable(
+                                "miehex_revolution.astrolabe.incomplete",
+                                res.matchedStructuralCount,
+                                res.totalStructuralCount,
+                                res.firstMissingName ?: Component.empty(),
+                            ).withStyle(ChatFormatting.YELLOW),
+                        )
+                    } else {
+                        lines.add(Component.translatable("miehex_revolution.keystone.tip.sanctum_optional").withStyle(ChatFormatting.LIGHT_PURPLE))
+                    }
+                    lines.add(Component.translatable("miehex_revolution.keystone.tip.sanctum_formed").withStyle(ChatFormatting.GRAY))
+                    if (dev.architectury.platform.Platform.isModLoaded("patchouli")) {
+                        lines.add(Component.translatable("miehex_revolution.keystone.tip.toggle_guide").withStyle(ChatFormatting.AQUA))
+                    }
+                }
+                guiGraphics.renderComponentTooltip(font, lines, mouseX, mouseY)
+                return
+            }
+        }
+
+        // 1. Virtual Noise Channel Imprint / Generate / Paint Slot Tooltips
+        val carryingNoise = !be.isCreated && RealmItemHelpers.extractNoiseMap(menu.carried) != null
         for (i in 0 until 6) {
             val sx = x0 + 160 + i * 18
             val sy = y0 + 30
             if (mouseX in sx until (sx + 16) && mouseY in sy until (sy + 16)) {
                 val channel = NoiseChannel.fromSlot(i) ?: break
-                guiGraphics.renderTooltip(font, RealmChannelGlyphs.shortName(channel), mouseX, mouseY)
+                val map = bp.channels[channel]
+                val header = if (map != null) {
+                    RealmChannelGlyphs.shortName(channel).copy()
+                        .append(Component.literal(" · λ${map.wavelength.roundToInt()}").withStyle(ChatFormatting.GRAY))
+                } else {
+                    RealmChannelGlyphs.shortName(channel).copy()
+                }
+                val actionLine = when {
+                    be.isCreated && map != null ->
+                        Component.translatable("miehex_revolution.keystone.tip.noise_inspect_locked").withStyle(ChatFormatting.DARK_GRAY)
+                    be.isCreated ->
+                        Component.translatable("miehex_revolution.keystone.tip.locked").withStyle(ChatFormatting.DARK_GRAY)
+                    carryingNoise ->
+                        Component.translatable("miehex_revolution.keystone.tip.imprint_noise").withStyle(ChatFormatting.GOLD)
+                    map != null ->
+                        Component.translatable("miehex_revolution.keystone.tip.noise_paint_or_clear").withStyle(ChatFormatting.AQUA)
+                    else ->
+                        Component.translatable("miehex_revolution.keystone.tip.noise_generate_or_imprint").withStyle(ChatFormatting.GRAY)
+                }
+                guiGraphics.renderComponentTooltip(font, listOf(header, actionLine), mouseX, mouseY)
                 return
             }
         }
@@ -1128,12 +1258,20 @@ class RealmKeystoneScreen(
         val chronoSlotY = y0 + ATMOS_SLOT_REL_Y
         if (mouseX in chronoSlotX until (chronoSlotX + 16) && mouseY in chronoSlotY until (chronoSlotY + 16)) {
             val isFixedSky = bp.skyPreset == RealmSkyPreset.END || bp.skyPreset == RealmSkyPreset.NETHER
-            val tip = if (isFixedSky) {
+            val primary = if (isFixedSky) {
                 Component.translatable("miehex_revolution.chrono.frozen")
             } else {
                 ChronoDialItem.formatCycleLabel(bp.dayCycleTicks)
             }
-            guiGraphics.renderTooltip(font, tip, mouseX, mouseY)
+            val lines = if (!be.isCreated && !isFixedSky) {
+                listOf(
+                    primary,
+                    Component.translatable("miehex_revolution.keystone.tip.chrono_hint").withStyle(ChatFormatting.GRAY),
+                )
+            } else {
+                listOf(primary)
+            }
+            guiGraphics.renderComponentTooltip(font, lines, mouseX, mouseY)
             return
         }
 
@@ -1141,66 +1279,107 @@ class RealmKeystoneScreen(
         val skySlotY = y0 + ATMOS_SLOT_REL_Y
         if (mouseX in skySlotX until (skySlotX + 16) && mouseY in skySlotY until (skySlotY + 16)) {
             val cols = bp.effectiveSkyColors()
-            val tip = if (cols.isNotEmpty()) {
-                Component.literal(cols.joinToString(" ") { String.format("#%06X", it and 0xFFFFFF) })
+            val primary: Component = if (cols.isNotEmpty()) {
+                Component.translatable(
+                    "miehex_revolution.astrolabe.tip.sky_rgb",
+                    cols.joinToString(" ") { String.format("#%06X", it and 0xFFFFFF) },
+                )
             } else {
                 Component.translatable("miehex_revolution.astrolabe.ui.sky_slot")
             }
-            guiGraphics.renderTooltip(font, tip, mouseX, mouseY)
+            val lines = if (!be.isCreated) {
+                listOf(
+                    primary,
+                    Component.translatable("miehex_revolution.keystone.tip.sky_hint").withStyle(ChatFormatting.GRAY),
+                )
+            } else {
+                listOf(primary)
+            }
+            guiGraphics.renderComponentTooltip(font, lines, mouseX, mouseY)
             return
         }
 
         if (carryingItem) return
 
-        // 3. Live Map Coordinate / Biome Hover Tooltip (suppressed while painting a NoiseMap)
-        val mapX = x0 + MAP_REL_X
-        val mapY = y0 + MAP_REL_Y
-        if (editingChannel == null && mouseX in mapX until (mapX + MAP_SIZE) && mouseY in mapY until (mapY + MAP_SIZE)) {
-            clampPan()
-            val drawSize = MAP_SIZE * zoomLevel
-            val offsetX = (MAP_SIZE - drawSize) * 0.5 - panX * (drawSize - MAP_SIZE) * 0.5
-            val offsetY = (MAP_SIZE - drawSize) * 0.5 - panZ * (drawSize - MAP_SIZE) * 0.5
-            val u = ((mouseX - (mapX + offsetX)) / drawSize.toDouble()).coerceIn(0.0, 0.9999)
-            val v = ((mouseY - (mapY + offsetY)) / drawSize.toDouble()).coerceIn(0.0, 0.9999)
-            val r = be.targetRadius.coerceIn(0, 8)
-            val minBlock = -r * 16.0
-            val totalBlocks = (2 * r + 1) * 16.0
-            val wx = floor(minBlock + u * totalBlocks).toInt()
-            val wz = floor(minBlock + v * totalBlocks).toInt()
-            val hoveredBiomeIdx = if (bp.biomes.isNotEmpty()) {
-                bp.sampleBiomeIndexAt(wx.toDouble(), wz.toDouble()).takeIf { it in bp.biomes.indices } ?: 0
-            } else {
-                -1
-            }
-            val tip = if (bp.isVoid || bp.heightMap == null) {
-                if (hoveredBiomeIdx in bp.biomes.indices) {
-                    val bName = BiomeSpiritItem.pureBiomeName(bp.biomes[hoveredBiomeIdx].spirit).string
-                    Component.translatable("miehex_revolution.keystone.preview.hover_void_biome", wx, wz, bName)
-                } else {
-                    Component.translatable("miehex_revolution.keystone.preview.hover_void", wx, wz)
+        // 3. Map Header Toolbar & Paint Canvas Toolbar Tooltips (Map itself uses dedicated bottom strip — zero occlusion!)
+        val ty = y0 + 21
+        if (mouseY in ty until (ty + 11)) {
+            val rightEdge = x0 + MAP_REL_X + MAP_SIZE + 3
+            val activeCh = editingChannel
+            if (activeCh != null) {
+                if (mouseX in (x0 + 10) until (x0 + 24)) {
+                    guiGraphics.renderTooltip(font, Component.translatable("miehex_revolution.keystone.tip.canvas_back"), mouseX, mouseY)
+                    return
+                }
+                val btnW = 13
+                val b4X = rightEdge - btnW
+                val b3X = b4X - btnW - 1
+                val b2X = b3X - btnW - 1
+                val b1X = b2X - btnW - 1
+                val tipKey = when (mouseX) {
+                    in b1X until (b1X + btnW) -> "miehex_revolution.keystone.tip.canvas_reroll"
+                    in b2X until (b2X + btnW) -> "miehex_revolution.keystone.tip.canvas_wavelength"
+                    in b3X until (b3X + btnW) -> "miehex_revolution.keystone.tip.canvas_undo"
+                    in b4X until (b4X + btnW) -> "miehex_revolution.keystone.tip.canvas_clear"
+                    else -> null
+                }
+                if (tipKey != null) {
+                    guiGraphics.renderTooltip(font, Component.translatable(tipKey), mouseX, mouseY)
+                    return
                 }
             } else {
-                val y = bp.heightMap!!.sampleForChannel(wx.toDouble(), wz.toDouble(), NoiseChannel.HEIGHT).roundToInt()
-                val bName = if (hoveredBiomeIdx in bp.biomes.indices) {
-                    BiomeSpiritItem.pureBiomeName(bp.biomes[hoveredBiomeIdx].spirit).string
-                } else {
-                    Component.translatable("miehex_revolution.keystone.preview.default_biome").string
+                val resetW = 16
+                val stepW = 13
+                val resetX = rightEdge - resetW
+                val plusX = resetX - stepW - 1
+                val minusX = plusX - stepW - 1
+                val tipKey = when (mouseX) {
+                    in minusX until (minusX + stepW) -> "miehex_revolution.keystone.tip.zoom_out"
+                    in plusX until (plusX + stepW) -> "miehex_revolution.keystone.tip.zoom_in"
+                    in resetX until (resetX + resetW) -> "miehex_revolution.keystone.tip.zoom_reset"
+                    else -> null
                 }
-                Component.translatable("miehex_revolution.keystone.preview.hover", wx, wz, y, bName)
+                if (tipKey != null) {
+                    guiGraphics.renderTooltip(font, Component.translatable(tipKey), mouseX, mouseY)
+                    return
+                }
             }
-            guiGraphics.renderTooltip(font, tip, mouseX, mouseY)
-            return
         }
 
-        // 4. Biome Scale Selector Tooltips (1-word size label only)
+        // 3B. Left Parameter Controls Tooltips (Scale, Sea Level, Ocean Toggle)
+        if (mouseX in (x0 + 10) until (x0 + 142)) {
+            if (mouseY in (y0 + 182) until (y0 + 194)) {
+                val blocksAcross = (2 * be.targetRadius + 1) * 16
+                val lines = ArrayList<Component>(2)
+                lines.add(Component.translatable("miehex_revolution.keystone.tip.radius_blocks", blocksAcross, blocksAcross))
+                if (!be.isStructureFormed) {
+                    lines.add(Component.translatable("miehex_revolution.keystone.tip.radius_sanctum_cap").withStyle(ChatFormatting.GRAY))
+                }
+                guiGraphics.renderComponentTooltip(font, lines, mouseX, mouseY)
+                return
+            }
+            if (!be.isCreated && mouseY in (y0 + 197) until (y0 + 209)) {
+                if (mouseX in (x0 + 126) until (x0 + 142)) {
+                    guiGraphics.renderTooltip(font, Component.translatable("miehex_revolution.keystone.tip.sea_toggle"), mouseX, mouseY)
+                    return
+                }
+                if (mouseX in (x0 + 40) until (x0 + 96)) {
+                    guiGraphics.renderTooltip(font, Component.translatable("miehex_revolution.keystone.tip.sea_scroll"), mouseX, mouseY)
+                    return
+                }
+            }
+        }
+
+        // 4. Biome Scale Selector Tooltips
         if (!be.isCreated && mouseY in (y0 + 30) until (y0 + 46)) {
             for (i in RealmBiomeScale.entries.indices) {
                 val bx = x0 + 272 + i * 26
                 if (mouseX in bx until (bx + 24)) {
                     val scale = RealmBiomeScale.entries[i]
+                    val scaleWord = Component.translatable("miehex_revolution.keystone.biome_scale.${scale.key}")
                     guiGraphics.renderTooltip(
                         font,
-                        Component.translatable("miehex_revolution.keystone.biome_scale.${scale.key}"),
+                        Component.translatable("miehex_revolution.keystone.tip.biome_scale", scaleWord),
                         mouseX,
                         mouseY,
                     )
@@ -1268,9 +1447,33 @@ class RealmKeystoneScreen(
             return
         }
 
-        // 8. Biome Summary Pill Tooltip
+        // 7B. Ready Ritual Bar & Open Dossier Gate Access Pill Tooltips
+        if (be.phase == KeystonePhase.READY && mouseX in (supplyX + 4) until (supplyX + 188) && mouseY in (supplyY + 59) until (supplyY + 73)) {
+            guiGraphics.renderTooltip(
+                font,
+                Component.translatable("miehex_revolution.keystone.tip.ready_cast").withStyle(ChatFormatting.GOLD),
+                mouseX,
+                mouseY,
+            )
+            return
+        }
+        if (be.isCreated && req.isEmpty && be.phase == KeystonePhase.OPEN) {
+            val pillX = supplyX + 192 - 46
+            val pillY = supplyY + 44
+            if (mouseX in pillX until (pillX + 40) && mouseY in pillY until (pillY + 12)) {
+                val tipKey = if (be.isGatePublic) {
+                    "miehex_revolution.keystone.tip.access_public"
+                } else {
+                    "miehex_revolution.keystone.tip.access_private"
+                }
+                guiGraphics.renderTooltip(font, Component.translatable(tipKey), mouseX, mouseY)
+                return
+            }
+        }
+
+        // 8. Biome Summary Pill Tooltip (cached!)
         if (mouseX in (x0 + 272) until (x0 + 348) && mouseY in (y0 + 59) until (y0 + 77) && bp.biomes.isNotEmpty()) {
-            val breakdown = NoisePreviewTextureCache.computeBiomeBreakdown(bp, be.builtRadius, be.targetRadius)
+            val breakdown = NoisePreviewTextureCache.getOrComputeBiomeBreakdown(bp, be.builtRadius, be.targetRadius)
             val lines = breakdown.map { (entry, pct) ->
                 val name = BiomeSpiritItem.pureBiomeName(entry.spirit)
                 name.copy().append(Component.literal(" (${pct.roundToInt()}%)").withStyle(ChatFormatting.GRAY))
@@ -1331,6 +1534,11 @@ class RealmKeystoneScreen(
                         } else {
                             enterPaintChannel(be, channel)
                         }
+                    } else if (button == 0 && !be.isCreated && channel != null && menu.carried.isEmpty) {
+                        playClickSound()
+                        pendingPaintPayload = null
+                        pendingPaintChannel = null
+                        MsgKeystoneActionC2S(be.blockPos, Action.GENERATE_NOISE_CHANNEL, i).sendToServer()
                     } else if (button == 1 && !be.isCreated && channel != null && be.blueprint.channels.containsKey(channel)) {
                         playClickSound()
                         if (editingChannel == channel) {
@@ -1396,7 +1604,7 @@ class RealmKeystoneScreen(
                 val v = ((mouseY - mapY) / MAP_SIZE.toDouble()).coerceIn(0.0, 1.0)
                 lastPaintU = u
                 lastPaintV = v
-                applyBrushDab(u, v, mode, strength = 16.0)
+                applyBrushDab(u, v, mode, strength = 6.0)
                 return true
             }
         }
@@ -1411,17 +1619,27 @@ class RealmKeystoneScreen(
                         playClickSound()
                         return true
                     }
-                    val btnW = 14
-                    val b3X = rightEdge - btnW
+                    val btnW = 13
+                    val b4X = rightEdge - btnW
+                    val b3X = b4X - btnW - 1
                     val b2X = b3X - btnW - 1
                     val b1X = b2X - btnW - 1
                     if (mx in b1X until (b1X + btnW) && !be.isCreated) {
+                        flushPendingStrokeIfAny()
+                        paintUndoStack.clear()
+                        pendingPaintPayload = null
+                        pendingPaintChannel = null
+                        playClickSound()
+                        MsgKeystoneActionC2S(be.blockPos, Action.GENERATE_NOISE_CHANNEL, activeCh.slot).sendToServer()
+                        return true
+                    }
+                    if (mx in b2X until (b2X + btnW) && !be.isCreated) {
                         flushPendingStrokeIfAny()
                         playClickSound()
                         MsgKeystoneActionC2S(be.blockPos, Action.CYCLE_NOISE_WAVELENGTH, activeCh.slot).sendToServer()
                         return true
                     }
-                    if (mx in b2X until (b2X + btnW) && !be.isCreated && paintUndoStack.isNotEmpty()) {
+                    if (mx in b3X until (b3X + btnW) && !be.isCreated && paintUndoStack.isNotEmpty()) {
                         paintDeltas = paintUndoStack.removeLast()
                         canvasTexDirty = true
                         strokeMutated = false
@@ -1429,7 +1647,7 @@ class RealmKeystoneScreen(
                         sendPaintToServer(be, activeCh)
                         return true
                     }
-                    if (mx in b3X until (b3X + btnW) && !be.isCreated && paintDeltas.any { it != 0.toByte() }) {
+                    if (mx in b4X until (b4X + btnW) && !be.isCreated && paintDeltas.any { it != 0.toByte() }) {
                         pushUndoSnapshot()
                         paintDeltas = ByteArray(PAINT_GRID_CELLS)
                         canvasTexDirty = true
@@ -1491,6 +1709,14 @@ class RealmKeystoneScreen(
             val mapX = x0 + MAP_REL_X
             val mapY = y0 + MAP_REL_Y
             if (activeCh == null && mx in mapX until (mapX + MAP_SIZE) && my in mapY until (mapY + MAP_SIZE)) {
+                if (be != null && be.blueprint.isVoid && !be.isCreated &&
+                    mx in (mapX + 3) until (mapX + MAP_SIZE - 3) &&
+                    my in (mapY + MAP_SIZE - 14) until (mapY + MAP_SIZE - 2)
+                ) {
+                    playClickSound()
+                    MsgKeystoneActionC2S(be.blockPos, Action.GENERATE_NOISE_CHANNEL, NoiseChannel.HEIGHT.slot).sendToServer()
+                    return true
+                }
                 draggingMap = true
                 lastMouseX = mouseX
                 lastMouseY = mouseY
@@ -1607,12 +1833,31 @@ class RealmKeystoneScreen(
                     }
                 }
 
-                // Top-right unformed badge toggles Sanctum build projection
-                if (!be.isStructureFormed && my in (y0 + 4) until (y0 + 16) && mx in (x0 + imageWidth - 90) until (x0 + imageWidth - 10)) {
+                // Top-right unformed Sanctum badge toggles Sanctum build projection
+                if (!be.isStructureFormed &&
+                    my in (y0 + 4) until (y0 + 16) &&
+                    mx in lastSanctumBadgeX until (lastSanctumBadgeX + lastSanctumBadgeW)
+                ) {
                     playClickSound()
                     val nowOn = RealmSanctumStructure.toggleClientVisualize(be.blockPos)
+                    minecraft?.player?.displayClientMessage(
+                        Component.translatable(if (nowOn) "miehex_revolution.astrolabe.guide_on" else "miehex_revolution.astrolabe.guide_off")
+                            .withStyle(if (nowOn) ChatFormatting.AQUA else ChatFormatting.GRAY),
+                        true,
+                    )
                     if (nowOn) onClose()
                     return true
+                }
+
+                // Open Realm Dossier: [Private / Public] gate access toggle pill
+                if (be.isCreated && req.isEmpty && be.phase == KeystonePhase.OPEN) {
+                    val pillX = x0 + 156 + 192 - 46
+                    val pillY = y0 + 81 + 44
+                    if (mx in pillX until (pillX + 40) && my in pillY until (pillY + 12)) {
+                        playClickSound()
+                        MsgKeystoneActionC2S(be.blockPos, Action.TOGGLE_GATE_ACCESS, 0).sendToServer()
+                        return true
+                    }
                 }
 
                 val bX = x0 + 160
@@ -1621,6 +1866,16 @@ class RealmKeystoneScreen(
                     if (be.phase == KeystonePhase.CONFIGURING && checkInventorySupply(be, req) != InventorySupplyState.NONE) {
                         playClickSound()
                         MsgKeystoneActionC2S(be.blockPos, Action.DEPOSIT_FROM_INVENTORY, 0).sendToServer()
+                        return true
+                    }
+                    if (be.phase == KeystonePhase.READY) {
+                        minecraft?.soundManager?.play(SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_RESONATE, 1.15f))
+                        minecraft?.player?.displayClientMessage(
+                            Component.translatable("miehex_revolution.keystone.tip.ready_cast")
+                                .withStyle(ChatFormatting.GOLD),
+                            true,
+                        )
+                        onClose()
                         return true
                     }
                 }
@@ -1868,18 +2123,21 @@ class RealmKeystoneScreen(
         w: Int,
         h: Int,
         be: RealmKeystoneBlockEntity,
+        mouseX: Int,
+        mouseY: Int,
     ) {
         val bp = be.blueprint
+        val stats = NoisePreviewTextureCache.getOrComputeDossierStats(bp, -1, be.builtRadius.coerceAtLeast(0))
+        val breakdown = stats.breakdown
         guiGraphics.fill(x, y, x + w, y + h, 0xFF3E4B6C.toInt())
         guiGraphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0xFF131424.toInt())
 
-        // Row 1: Proportional stacked biome distribution bar
+        // Row 1: Proportional stacked biome distribution bar (cached!)
         val barX = x + 6
         val barY = y + 6
         val barW = w - 12
         val barH = 8
         guiGraphics.fill(barX - 1, barY - 1, barX + barW + 1, barY + barH + 1, 0xFF2D3350.toInt())
-        val breakdown = NoisePreviewTextureCache.computeBiomeBreakdown(bp, -1, be.builtRadius.coerceAtLeast(0))
         if (breakdown.isEmpty()) {
             guiGraphics.fill(barX, barY, barX + barW, barY + barH, 0xFF2E2846.toInt())
         } else {
@@ -1911,48 +2169,62 @@ class RealmKeystoneScreen(
 
         guiGraphics.fill(x + 5, y + 29, x + w - 5, y + 30, 0xFF282E48.toInt())
 
-        // Row 3: Elevation min..max, Sea level, Biome scale
-        val hMap = bp.heightMap
-        val elevStr = if (hMap == null || bp.isVoid) {
+        // Row 3: Cached Elevation min..max, Sea level, Biome scale
+        val elevStr = if (bp.heightMap == null || bp.isVoid) {
             Component.translatable("miehex_revolution.keystone.preview.default_biome").string
         } else {
-            var lo = Int.MAX_VALUE
-            var hi = Int.MIN_VALUE
-            val r = be.builtRadius.coerceAtLeast(0)
-            val minB = -r * 16
-            val spanB = (2 * r + 1) * 16
-            for (gz in 0..8) {
-                val wz = minB + (gz / 8.0) * spanB
-                for (gx in 0..8) {
-                    val wx = minB + (gx / 8.0) * spanB
-                    val yv = hMap.sampleForChannel(wx, wz, NoiseChannel.HEIGHT).roundToInt()
-                    if (yv < lo) lo = yv
-                    if (yv > hi) hi = yv
-                }
-            }
-            "Y $lo..$hi"
+            "Y ${stats.minElevation}..${stats.maxElevation}"
         }
         val seaStr = if (bp.seaLevel <= -64) "—" else "Y=${bp.seaLevel}"
         val scaleStr = Component.translatable("miehex_revolution.keystone.biome_scale.${bp.biomeScale.key}").string
-        guiGraphics.drawString(font, "$elevStr  ·  $seaStr  ·  $scaleStr", x + 6, y + 34, 0x9AD8FF, false)
+        guiGraphics.drawString(font, "$elevStr  ·  $seaStr  ·  $scaleStr", x + 6, y + 33, 0x9AD8FF, false)
 
-        // Row 4: Sky mood, Day-Night Cycle speed, short realm ID
+        // Row 4: Sky mood & Day-Night Cycle speed + interactive [Private / Public] Gate Access toggle pill
         val skyKey = bp.skyPreset?.key ?: if (bp.isVoid) "twilight" else "day"
         val skyStr = Component.translatable("miehex_revolution.keystone.sky.$skyKey").string
         val isFixedSky = bp.skyPreset == RealmSkyPreset.END || bp.skyPreset == RealmSkyPreset.NETHER
         val cycleStr = if (isFixedSky) "—" else ChronoDialItem.formatCycleShort(bp.dayCycleTicks)
-        val dimShort = be.linkedDimId?.path?.removePrefix("hex_")?.take(14) ?: ""
-        val row4 = font.plainSubstrByWidth("$skyStr  ·  $cycleStr  ·  $dimShort", w - 12)
+        val pillW = 40
+        val pillX = x + w - 6 - pillW
+        val pillY = y + 44
+        val dimShort = be.linkedDimId?.path?.removePrefix("hex_")?.take(10) ?: ""
+        val row4 = font.plainSubstrByWidth("$skyStr · $cycleStr · $dimShort", (pillX - (x + 6) - 4).coerceAtLeast(36))
         guiGraphics.drawString(font, row4, x + 6, y + 46, 0xC8BEE2, false)
 
-        // Bottom illuminated status bar
+        val accessLabel = Component.translatable(
+            if (be.isGatePublic) "miehex_revolution.keystone.ui.access_public" else "miehex_revolution.keystone.ui.access_private",
+        )
+        val pillHovered = mouseX in pillX until (pillX + pillW) && mouseY in pillY until (pillY + 12)
+        val pillBorder = when {
+            pillHovered -> 0xFFB896FF.toInt()
+            be.isGatePublic -> 0xFF4CC68A.toInt()
+            else -> 0xFF8C6B42.toInt()
+        }
+        val pillBg = when {
+            pillHovered -> 0xFF332A52.toInt()
+            be.isGatePublic -> 0xFF162C24.toInt()
+            else -> 0xFF261D22.toInt()
+        }
+        val pillTextCol = if (be.isGatePublic) 0x7CF5B0 else 0xFFD494
+        guiGraphics.fill(pillX, pillY, pillX + pillW, pillY + 12, pillBorder)
+        guiGraphics.fill(pillX + 1, pillY + 1, pillX + pillW - 1, pillY + 11, pillBg)
+        val aw = font.width(accessLabel)
+        guiGraphics.drawString(font, accessLabel, pillX + (pillW - aw) / 2, pillY + 2, pillTextCol, false)
+
+        // Bottom illuminated status bar (actionable guidance instead of duplicate "界门已开")
         val bX = x + 4
         val bY = y + 59
         val bW = w - 8
         val bH = 14
         guiGraphics.fill(bX, bY, bX + bW, bY + bH, 0xFF2B6A82.toInt())
         guiGraphics.fill(bX + 1, bY + 1, bX + bW - 1, bY + bH - 1, 0xFF122332.toInt())
-        val openLabel = Component.translatable("miehex_revolution.astrolabe.ui.btn_open")
+        val canExpandMore = be.builtRadius < be.effectiveMaxChunkRadius()
+        val bottomKey = if (canExpandMore) {
+            "miehex_revolution.keystone.ui.open_can_expand"
+        } else {
+            "miehex_revolution.keystone.preview.walk_to_enter"
+        }
+        val openLabel = font.plainSubstrByWidth(Component.translatable(bottomKey).string, bW - 6)
         val tw = font.width(openLabel)
         guiGraphics.drawString(font, openLabel, bX + (bW - tw) / 2, bY + 3, 0x7CF0FF, false)
     }

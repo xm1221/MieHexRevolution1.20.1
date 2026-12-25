@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed
+
+- **World Keystone & Idea Realm Performance, Validation, and UX Overhaul (`#12`)**:
+  - **Async Worldgen & Client Caches**: `FiniteRealmExpander` now dispatches biome & noise filling on `Util.backgroundExecutor()` using `WorldGenRegion`-scoped `StructureManager`s, pipelines chunk decoration while noise runs asynchronously, skips empty air sections when copying terrain, and caches both GUI dossier biome/elevation stats (`NoisePreviewTextureCache`) and 3D hologram samples (`RealmKeystoneBlockEntityRenderer`).
+  - **State Sync, Automation & Server Validation**: Fixed `RealmKeystoneBlockEntity.load()` deserializing `isReturnGate` after reading `isCreated`; enforced `ownerUuid` checks across `ServerMessageHandler`, `RealmKeystoneMenu`, and `RealmKeystoneBlock.use`; clamped over-cap `targetRadius` when a formed Realm Sanctum is broken; validated/resampled server-side `paintNoiseChannelFromGui` bounds; throttled `IdeaRealmRuntime` day-time `SavedData` dirty writes on empty realms; prevented offhand Phials/Batteries from draining on world right-click while allowing output hoppers to extract drained media containers from `SLOT_FEEDER`; unblocked crouch-empty-hand Sanctum build projection when Biome Spirits are sealed; and routed `OpRealmTeleport` onto safe Return Gate arrival pads.
+  - **Keystone / Sanctum Console UX & Game Design**: Separated the top-right Sanctum guide/boost badge from the live Keystone phase badge; replaced map hover tooltip occlusion with a dedicated status strip; added one-click procedural noise generation on empty channel slots (plus Void-mode cold-start banner and unused spirit refund on Void genesis); softened hand-painting brush headroom and expanded height preview contrast; added `READY` ritual casting guidance and an interactive Public/Private gate access pill in the `OPEN` dossier; made `RealmCinematicDirector` pause-aware in single-player with private-gate dwell auto-release; and updated `zh_cn`, `en_us`, and `lzh` manual/UI localizations.
+
 ### Added
 
 - **IdeaWork Integration (`ideawork` `0.1.1+1.20.1` bundled hard dependency) — Idea Realms, 6-Channel Blueprints & Staged Genesis**:

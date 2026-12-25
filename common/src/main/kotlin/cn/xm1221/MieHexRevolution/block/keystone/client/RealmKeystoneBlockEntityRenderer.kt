@@ -54,9 +54,9 @@ import kotlin.math.sin
 class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context) :
     BlockEntityRenderer<RealmKeystoneBlockEntity> {
 
-    private class HoloGridData(
+    private class CachedHoloSample(
         val grid: Int,
-        val heights: Array<FloatArray>,
+        val normOffsets: Array<FloatArray>,
         val rawHeights: Array<FloatArray>,
         val surfaceRgbs: Array<IntArray>,
         val waterRgbs: Array<IntArray>,
@@ -65,6 +65,24 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
         val isDry: Boolean,
         val seaLevel: Int,
     )
+
+    private class HoloGridData(
+        val sample: CachedHoloSample,
+        val yBase: Float,
+        val riseScale: Float,
+    ) {
+        val grid: Int get() = sample.grid
+        val rawHeights: Array<FloatArray> get() = sample.rawHeights
+        val surfaceRgbs: Array<IntArray> get() = sample.surfaceRgbs
+        val waterRgbs: Array<IntArray> get() = sample.waterRgbs
+        val vegPresets: Array<Array<BiomeVegetationPreset>> get() = sample.vegPresets
+        val foliageRgbs: Array<IntArray> get() = sample.foliageRgbs
+        val isDry: Boolean get() = sample.isDry
+        val seaLevel: Int get() = sample.seaLevel
+
+        fun heightAt(gz: Int, gx: Int): Float =
+            yBase + sample.normOffsets[gz][gx] * riseScale
+    }
 
     override fun shouldRenderOffScreen(blockEntity: RealmKeystoneBlockEntity): Boolean = true
 
@@ -810,60 +828,64 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
         riseScale: Float,
     ): HoloGridData {
         val safeR = targetRadius.coerceIn(0, 8)
-        val minBlock = -safeR * 16.0
-        val totalBlocks = (2 * safeR + 1) * 16.0
+        val cacheKey = "${bp.cacheKey()}:$safeR:$grid"
+        val cached = holoSampleCache[cacheKey] ?: run {
+            val minBlock = -safeR * 16.0
+            val totalBlocks = (2 * safeR + 1) * 16.0
 
-        val heights = Array(grid + 1) { FloatArray(grid + 1) }
-        val rawHeights = Array(grid + 1) { FloatArray(grid + 1) }
-        val surfaceRgbs = Array(grid + 1) { IntArray(grid + 1) }
-        val waterRgbs = Array(grid + 1) { IntArray(grid + 1) }
-        val vegPresets = Array(grid + 1) { Array(grid + 1) { BiomeVegetationPreset.NONE } }
-        val foliageRgbs = Array(grid + 1) { IntArray(grid + 1) }
+            val normOffsets = Array(grid + 1) { FloatArray(grid + 1) }
+            val rawHeights = Array(grid + 1) { FloatArray(grid + 1) }
+            val surfaceRgbs = Array(grid + 1) { IntArray(grid + 1) }
+            val waterRgbs = Array(grid + 1) { IntArray(grid + 1) }
+            val vegPresets = Array(grid + 1) { Array(grid + 1) { BiomeVegetationPreset.NONE } }
+            val foliageRgbs = Array(grid + 1) { IntArray(grid + 1) }
 
-        val resolvedColors = bp.biomes.map { BiomeSpiritClientVisuals.resolveColors(it.spirit) }
-        val resolvedVeg = bp.biomes.map { it.spirit.effectiveVegetationPreset() }
-        val heightMap = bp.heightMap!!
+            val resolvedColors = bp.biomes.map { BiomeSpiritClientVisuals.resolveColors(it.spirit) }
+            val resolvedVeg = bp.biomes.map { it.spirit.effectiveVegetationPreset() }
+            val heightMap = bp.heightMap!!
 
-        for (gz in 0..grid) {
-            val wz = minBlock + (gz.toDouble() / grid) * totalBlocks
-            for (gx in 0..grid) {
-                val wx = minBlock + (gx.toDouble() / grid) * totalBlocks
-                val rawY = heightMap.sampleForChannel(wx, wz, NoiseChannel.HEIGHT)
-                rawHeights[gz][gx] = rawY.toFloat()
-                val normY = ((rawY - 32.0) / 140.0).coerceIn(-0.18, 0.78).toFloat()
-                heights[gz][gx] = yBase + (normY + 0.18f) * 0.68f * riseScale
+            for (gz in 0..grid) {
+                val wz = minBlock + (gz.toDouble() / grid) * totalBlocks
+                for (gx in 0..grid) {
+                    val wx = minBlock + (gx.toDouble() / grid) * totalBlocks
+                    val rawY = heightMap.sampleForChannel(wx, wz, NoiseChannel.HEIGHT)
+                    rawHeights[gz][gx] = rawY.toFloat()
+                    val normY = ((rawY - 32.0) / 140.0).coerceIn(-0.18, 0.78).toFloat()
+                    normOffsets[gz][gx] = (normY + 0.18f) * 0.68f
 
-                val bIdx = bp.sampleBiomeIndexAt(wx, wz)
-                if (bIdx in resolvedColors.indices) {
-                    val col = resolvedColors[bIdx]
-                    surfaceRgbs[gz][gx] = col.surfaceRgb
-                    waterRgbs[gz][gx] = col.waterRgb
-                    foliageRgbs[gz][gx] = col.foliageRgb
-                    vegPresets[gz][gx] = resolvedVeg[bIdx]
-                } else {
-                    surfaceRgbs[gz][gx] = when {
-                        rawY > bp.seaLevel + 42 -> 0x928CA8
-                        rawY < bp.seaLevel -> 0x46415A
-                        else -> 0x6E6884
+                    val bIdx = bp.sampleBiomeIndexAt(wx, wz)
+                    if (bIdx in resolvedColors.indices) {
+                        val col = resolvedColors[bIdx]
+                        surfaceRgbs[gz][gx] = col.surfaceRgb
+                        waterRgbs[gz][gx] = col.waterRgb
+                        foliageRgbs[gz][gx] = col.foliageRgb
+                        vegPresets[gz][gx] = resolvedVeg[bIdx]
+                    } else {
+                        surfaceRgbs[gz][gx] = when {
+                            rawY > bp.seaLevel + 42 -> 0x928CA8
+                            rawY < bp.seaLevel -> 0x46415A
+                            else -> 0x6E6884
+                        }
+                        waterRgbs[gz][gx] = 0x3D5EB2
+                        foliageRgbs[gz][gx] = 0x7A7494
+                        vegPresets[gz][gx] = BiomeVegetationPreset.NONE
                     }
-                    waterRgbs[gz][gx] = 0x3D5EB2
-                    foliageRgbs[gz][gx] = 0x7A7494
-                    vegPresets[gz][gx] = BiomeVegetationPreset.NONE
                 }
             }
+            CachedHoloSample(
+                grid = grid,
+                normOffsets = normOffsets,
+                rawHeights = rawHeights,
+                surfaceRgbs = surfaceRgbs,
+                waterRgbs = waterRgbs,
+                vegPresets = vegPresets,
+                foliageRgbs = foliageRgbs,
+                isDry = bp.seaLevel <= -64,
+                seaLevel = bp.seaLevel,
+            ).also { holoSampleCache[cacheKey] = it }
         }
 
-        return HoloGridData(
-            grid = grid,
-            heights = heights,
-            rawHeights = rawHeights,
-            surfaceRgbs = surfaceRgbs,
-            waterRgbs = waterRgbs,
-            vegPresets = vegPresets,
-            foliageRgbs = foliageRgbs,
-            isDry = bp.seaLevel <= -64,
-            seaLevel = bp.seaLevel,
-        )
+        return HoloGridData(cached, yBase, riseScale)
     }
 
     private fun renderBiomeShadedHologramMesh(
@@ -877,7 +899,6 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
         val m = pose.pose()
         val n = pose.normal()
         val grid = data.grid
-        val hs = data.heights
         val alpha = 0.76f + progress * 0.20f
 
         for (gz in 0 until grid) {
@@ -886,10 +907,10 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
             for (gx in 0 until grid) {
                 val x0 = -halfSpan + (gx.toFloat() / grid) * halfSpan * 2f
                 val x1 = -halfSpan + ((gx + 1).toFloat() / grid) * halfSpan * 2f
-                val h00 = hs[gz][gx]
-                val h10 = hs[gz][gx + 1]
-                val h11 = hs[gz + 1][gx + 1]
-                val h01 = hs[gz + 1][gx]
+                val h00 = data.heightAt(gz, gx)
+                val h10 = data.heightAt(gz, gx + 1)
+                val h11 = data.heightAt(gz + 1, gx + 1)
+                val h01 = data.heightAt(gz + 1, gx)
 
                 val avgRawY = (data.rawHeights[gz][gx] + data.rawHeights[gz][gx + 1] +
                     data.rawHeights[gz + 1][gx + 1] + data.rawHeights[gz + 1][gx]) * 0.25f
@@ -938,7 +959,7 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
                 if (hash > 140) continue
 
                 val cx = -halfSpan + ((gx + 0.5f) / grid) * halfSpan * 2f
-                val cy = data.heights[gz][gx] + yOffset
+                val cy = data.heightAt(gz, gx) + yOffset
                 val col = when (veg) {
                     BiomeVegetationPreset.CHERRY_GROVE -> 0xFFAAD4
                     BiomeVegetationPreset.MUSHROOM_ISLAND -> 0xE24444
@@ -1059,15 +1080,14 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
 
         if (miniData != null && !be.isReturnGate) {
             val grid = miniData.grid
-            val hs = miniData.heights
             val (sr, sg, sb) = unpackRgb(0x3B3452)
             for (i in 0 until grid) {
                 val c0 = -halfSpan + (i.toFloat() / grid) * halfSpan * 2f
                 val c1 = -halfSpan + ((i + 1).toFloat() / grid) * halfSpan * 2f
-                emitTranslucentQuad(vc, m, n, c0, baseBottom, -halfSpan, c1, baseBottom, -halfSpan, c1, hs[0][i + 1], -halfSpan, c0, hs[0][i], -halfSpan, sr * 0.85f, sg * 0.85f, sb * 0.85f, 0.92f, overlay)
-                emitTranslucentQuad(vc, m, n, c1, baseBottom, halfSpan, c0, baseBottom, halfSpan, c0, hs[grid][i], halfSpan, c1, hs[grid][i + 1], halfSpan, sr, sg, sb, 0.92f, overlay)
-                emitTranslucentQuad(vc, m, n, -halfSpan, baseBottom, c1, -halfSpan, baseBottom, c0, -halfSpan, hs[i][0], c0, -halfSpan, hs[i + 1][0], c1, sr * 0.9f, sg * 0.9f, sb * 0.9f, 0.92f, overlay)
-                emitTranslucentQuad(vc, m, n, halfSpan, baseBottom, c0, halfSpan, baseBottom, c1, halfSpan, hs[i + 1][grid], c1, halfSpan, hs[i][grid], c0, sr * 0.9f, sg * 0.9f, sb * 0.9f, 0.92f, overlay)
+                emitTranslucentQuad(vc, m, n, c0, baseBottom, -halfSpan, c1, baseBottom, -halfSpan, c1, miniData.heightAt(0, i + 1), -halfSpan, c0, miniData.heightAt(0, i), -halfSpan, sr * 0.85f, sg * 0.85f, sb * 0.85f, 0.92f, overlay)
+                emitTranslucentQuad(vc, m, n, c1, baseBottom, halfSpan, c0, baseBottom, halfSpan, c0, miniData.heightAt(grid, i), halfSpan, c1, miniData.heightAt(grid, i + 1), halfSpan, sr, sg, sb, 0.92f, overlay)
+                emitTranslucentQuad(vc, m, n, -halfSpan, baseBottom, c1, -halfSpan, baseBottom, c0, -halfSpan, miniData.heightAt(i, 0), c0, -halfSpan, miniData.heightAt(i + 1, 0), c1, sr * 0.9f, sg * 0.9f, sb * 0.9f, 0.92f, overlay)
+                emitTranslucentQuad(vc, m, n, halfSpan, baseBottom, c0, halfSpan, baseBottom, c1, halfSpan, miniData.heightAt(i + 1, grid), c1, halfSpan, miniData.heightAt(i, grid), c0, sr * 0.9f, sg * 0.9f, sb * 0.9f, 0.92f, overlay)
             }
             emitTranslucentQuad(
                 vc, m, n,
@@ -1199,7 +1219,17 @@ class RealmKeystoneBlockEntityRenderer(ctx: BlockEntityRendererProvider.Context)
     }
 
     companion object {
+        private const val MAX_HOLO_CACHE = 32
         private var whiteTexId: ResourceLocation? = null
+
+        private val holoSampleCache = object : LinkedHashMap<String, CachedHoloSample>(40, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedHoloSample>?): Boolean =
+                size > MAX_HOLO_CACHE
+        }
+
+        fun clearHoloCache() {
+            holoSampleCache.clear()
+        }
 
         private fun getWhiteTexture(): ResourceLocation {
             whiteTexId?.let { return it }

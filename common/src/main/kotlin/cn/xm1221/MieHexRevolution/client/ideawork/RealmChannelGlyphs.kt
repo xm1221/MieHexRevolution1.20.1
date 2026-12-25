@@ -261,6 +261,19 @@ object RealmChannelGlyphs {
         gui.fill(x + 3, y + 5, x + 4, y + 7, keyhole)
     }
 
+    /** Draws a crisp 7×7 dice icon for generating or rerolling a channel's procedural noise seed. */
+    fun drawDiceIcon(gui: GuiGraphics, x: Int, y: Int, enabled: Boolean) {
+        val frame = color(0xD8B4FE, enabled, 1.0f)
+        val pip = color(0xFFF6D6, enabled, 1.0f)
+        gui.fill(x + 0, y + 0, x + 7, y + 1, frame)
+        gui.fill(x + 0, y + 6, x + 7, y + 7, frame)
+        gui.fill(x + 0, y + 1, x + 1, y + 6, frame)
+        gui.fill(x + 6, y + 1, x + 7, y + 6, frame)
+        gui.fill(x + 1, y + 1, x + 2, y + 2, pip)
+        gui.fill(x + 3, y + 3, x + 4, y + 4, pip)
+        gui.fill(x + 5, y + 5, x + 6, y + 6, pip)
+    }
+
     /** Draws a crisp 7×7 wave icon for cycling noise wavelength. */
     fun drawWaveIcon(gui: GuiGraphics, x: Int, y: Int, enabled: Boolean) {
         val col = color(0xB8E6FF, enabled, 1.0f)

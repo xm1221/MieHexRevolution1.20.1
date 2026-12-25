@@ -1105,4 +1105,89 @@ class IdeaRealmUnitTest {
         serverCfg.validatePostLoad()
         assertEquals(8, serverCfg.maxPersistentRealmsPerPlayer)
     }
+
+    @Test
+    fun `issue 12 audit fixes cover cached dossier stats, async worldgen executor, load ordering, permissions, and ux keys`() {
+        val bp = RealmBlueprint()
+            .withChannel(NoiseChannel.HEIGHT, NoiseMap.create(2026L))
+            .withAutoAddedBiome(BiomeSpiritSpec(mode = BiomeSpiritMode.EXISTING, existingBiomeId = ResourceLocation("minecraft", "plains")))
+            .withAutoAddedBiome(BiomeSpiritSpec(mode = BiomeSpiritMode.EXISTING, existingBiomeId = ResourceLocation("minecraft", "cherry_grove")))
+
+        NoisePreviewTextureCache.clear()
+        val stats1 = NoisePreviewTextureCache.getOrComputeDossierStats(bp, -1, 2)
+        val stats2 = NoisePreviewTextureCache.getOrComputeDossierStats(bp, -1, 2)
+        assertTrue(stats1 === stats2, "Dossier stats must return cached instance for identical (blueprint, builtRadius, targetRadius)")
+        assertEquals(2, stats1.breakdown.size)
+        assertTrue(stats1.minElevation in 40..112)
+        assertTrue(stats1.maxElevation >= stats1.minElevation)
+
+        val expanderSrc = Files.readString(
+            Path.of("src", "main", "kotlin", "cn", "xm1221", "MieHexRevolution", "ideawork", "FiniteRealmExpander.kt"),
+        )
+        assertTrue(expanderSrc.contains("Util.backgroundExecutor()"), "FiniteRealmExpander must dispatch async noise on Util.backgroundExecutor()")
+        assertFalse(expanderSrc.contains("Runnable::run"), "FiniteRealmExpander must not inline noise futures via Runnable::run")
+        assertTrue(expanderSrc.contains("forWorldGenRegion("), "Async noise must use WorldGenRegion-scoped StructureManager")
+
+        val beSrc = Files.readString(
+            Path.of("src", "main", "kotlin", "cn", "xm1221", "MieHexRevolution", "block", "keystone", "RealmKeystoneBlockEntity.kt"),
+        )
+        val loadIdx = beSrc.indexOf("override fun load(tag: CompoundTag)")
+        assertTrue(loadIdx > 0)
+        val loadBody = beSrc.substring(loadIdx)
+        val returnGateReadIdx = loadBody.indexOf("isReturnGate = tag.getBoolean(KEY_IS_RETURN_GATE)")
+        val isCreatedUseIdx = loadBody.indexOf("!isCreated")
+        assertTrue(
+            returnGateReadIdx in 1 until isCreatedUseIdx,
+            "isReturnGate must be deserialized before reading isCreated in load()",
+        )
+        assertFalse(beSrc.contains("fun sealBiomeSpirit("), "Dead sealBiomeSpirit overload should be removed")
+        assertFalse(beSrc.contains("fun sendUnneededItemHint("), "Dead sendUnneededItemHint should be removed")
+
+        val blockSrc = Files.readString(
+            Path.of("src", "main", "kotlin", "cn", "xm1221", "MieHexRevolution", "block", "keystone", "RealmKeystoneBlock.kt"),
+        )
+        assertFalse(blockSrc.contains("isWearingScryingLens"), "Dead isWearingScryingLens helper should be removed")
+
+        val requiredUxKeys = listOf(
+            "miehex_revolution.keystone.phase.expanding",
+            "miehex_revolution.keystone.ui.void_generate_hint",
+            "miehex_revolution.keystone.paint.hint",
+            "miehex_revolution.keystone.map.pan_hint",
+            "miehex_revolution.keystone.map.scroll_hint",
+            "miehex_revolution.keystone.ui.btn_ready_cast",
+            "miehex_revolution.keystone.tip.sanctum_optional",
+            "miehex_revolution.keystone.tip.toggle_guide",
+            "miehex_revolution.keystone.tip.noise_inspect_locked",
+            "miehex_revolution.keystone.tip.noise_paint_or_clear",
+            "miehex_revolution.keystone.tip.noise_generate_or_imprint",
+            "miehex_revolution.keystone.tip.chrono_hint",
+            "miehex_revolution.keystone.tip.sky_hint",
+            "miehex_revolution.keystone.tip.canvas_back",
+            "miehex_revolution.keystone.tip.canvas_reroll",
+            "miehex_revolution.keystone.tip.canvas_wavelength",
+            "miehex_revolution.keystone.tip.canvas_undo",
+            "miehex_revolution.keystone.tip.canvas_clear",
+            "miehex_revolution.keystone.tip.zoom_out",
+            "miehex_revolution.keystone.tip.zoom_in",
+            "miehex_revolution.keystone.tip.zoom_reset",
+            "miehex_revolution.keystone.tip.radius_blocks",
+            "miehex_revolution.keystone.tip.radius_sanctum_cap",
+            "miehex_revolution.keystone.tip.sea_toggle",
+            "miehex_revolution.keystone.tip.sea_scroll",
+            "miehex_revolution.keystone.tip.biome_scale",
+            "miehex_revolution.keystone.tip.ready_cast",
+            "miehex_revolution.keystone.ui.access_public",
+            "miehex_revolution.keystone.ui.access_private",
+            "miehex_revolution.keystone.tip.access_public",
+            "miehex_revolution.keystone.tip.access_private",
+            "miehex_revolution.keystone.ui.open_can_expand",
+        )
+        val langRoot = Path.of("src", "main", "resources", "assets", "miehex_revolution", "lang")
+        for (langFile in listOf("en_us.json", "zh_cn.json", "lzh.json")) {
+            val obj = JsonParser.parseString(Files.readString(langRoot.resolve(langFile))).asJsonObject
+            for (k in requiredUxKeys) {
+                assertTrue(obj.has(k), "Missing UX key $k in $langFile")
+            }
+        }
+    }
 }

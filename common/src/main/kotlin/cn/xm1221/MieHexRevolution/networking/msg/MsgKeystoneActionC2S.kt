@@ -25,6 +25,8 @@ data class MsgKeystoneActionC2S(
         CYCLE_NOISE_WAVELENGTH,
         IMPRINT_SKY_COLOR,
         CLEAR_SKY_COLOR,
+        GENERATE_NOISE_CHANNEL,
+        TOGGLE_GATE_ACCESS,
     }
 
     companion object : Miehex_revolutionMessageCompanion<MsgKeystoneActionC2S> {

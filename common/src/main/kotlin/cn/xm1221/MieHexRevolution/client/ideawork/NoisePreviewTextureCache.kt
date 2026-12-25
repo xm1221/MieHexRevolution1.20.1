@@ -1,5 +1,6 @@
 package cn.xm1221.MieHexRevolution.client.ideawork
 
+import cn.xm1221.MieHexRevolution.block.keystone.client.RealmKeystoneBlockEntityRenderer
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseMap
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoisePaintLayer
@@ -36,10 +37,17 @@ object NoisePreviewTextureCache {
         val height: Int,
     )
 
+    data class KeystoneDossierStats(
+        val breakdown: List<Pair<SealedBiomeEntry, Float>>,
+        val minElevation: Int,
+        val maxElevation: Int,
+    )
+
     const val BLUEPRINT_MAP_SIZE = 96
     const val BLUEPRINT_CHUNKS_ACROSS = 6
     const val KEYSTONE_MAP_SIZE = 160
     private const val MAX_ENTRIES = 48
+    private const val MAX_STATS_ENTRIES = 64
 
     enum class PreviewLayerMode {
         TERRAIN_BIOME,
@@ -58,19 +66,26 @@ object NoisePreviewTextureCache {
         }
     }
 
+    private val statsCache = object : LinkedHashMap<String, KeystoneDossierStats>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, KeystoneDossierStats>?): Boolean =
+            size > MAX_STATS_ENTRIES
+    }
+
     val RELOAD_LISTENER: ResourceManagerReloadListener = ResourceManagerReloadListener {
         clear()
         BiomeSpiritRenderer.clearResources()
         RealmRiftTextureCache.clear()
+        RealmKeystoneBlockEntityRenderer.clearHoloCache()
     }
 
     fun clear() {
-        val tm = Minecraft.getInstance().textureManager
+        val tm = Minecraft.getInstance()?.textureManager
         for (entry in cache.values) {
-            runCatching { tm.release(entry.textureId) }
+            runCatching { tm?.release(entry.textureId) }
             runCatching { entry.texture.close() }
         }
         cache.clear()
+        statsCache.clear()
     }
 
     fun getOrCreateNoiseMap(map: NoiseMap): CachedTexture {
@@ -153,14 +168,19 @@ object NoisePreviewTextureCache {
                 val wx = minBlock + (px + 0.5) * step
                 val blockX = floor(wx).toInt()
                 val v = map.sampleNormalized(wx, wz, channel, wlScale)
-                val t = ((v + 1.25) / 2.5).coerceIn(0.0, 1.0)
+                val t = if (isHeight) {
+                    ((v + 2.0) / 5.0).coerceIn(0.0, 1.0)
+                } else {
+                    ((v + 1.25) / 2.5).coerceIn(0.0, 1.0)
+                }
                 var argb = sampleChannelColor(channel, isHeight, t)
 
                 if (isHeight && !isDry && abs(v - seaNorm) < 0.045) {
                     argb = blendArgb(argb, 0xFF8BE9FD.toInt(), 0.72)
                 } else {
-                    val mod = (((v + 4.0) % 0.25) + 0.25) % 0.25
-                    if (mod < 0.022) {
+                    val contourPeriod = if (isHeight) 0.40 else 0.25
+                    val mod = (((v + 8.0) % contourPeriod) + contourPeriod) % contourPeriod
+                    if (mod < contourPeriod * 0.09) {
                         argb = darkenArgb(argb, 0.80)
                     }
                 }
@@ -219,11 +239,16 @@ object NoisePreviewTextureCache {
                 val wx = centerX - halfSpan + (px + 0.5) * step
                 val blockX = floor(wx).toInt()
                 val v = map.sampleNormalized(wx, wz, effectiveChannel)
-                val t = ((v + 1.25) / 2.5).coerceIn(0.0, 1.0)
+                val t = if (isHeight) {
+                    ((v + 2.0) / 5.0).coerceIn(0.0, 1.0)
+                } else {
+                    ((v + 1.25) / 2.5).coerceIn(0.0, 1.0)
+                }
                 var argb = sampleChannelColor(effectiveChannel, isHeight, t)
 
-                val mod = (((v + 4.0) % 0.25) + 0.25) % 0.25
-                if (mod < 0.025) {
+                val contourPeriod = if (isHeight) 0.40 else 0.25
+                val mod = (((v + 8.0) % contourPeriod) + contourPeriod) % contourPeriod
+                if (mod < contourPeriod * 0.10) {
                     argb = darkenArgb(argb, 0.80)
                 }
 
@@ -618,6 +643,53 @@ object NoisePreviewTextureCache {
     }
 
     /**
+     * Cached dossier summary (`computeBiomeBreakdown` + 9×9 elevation range) keyed by
+     * `(bp.cacheKey(), builtRadius, targetRadius)` so GUI rendering and hover tooltips never
+     * resample fBm on every frame.
+     */
+    fun getOrComputeDossierStats(
+        bp: RealmBlueprint,
+        builtRadius: Int,
+        targetRadius: Int,
+    ): KeystoneDossierStats {
+        val safeTarget = targetRadius.coerceIn(0, 8)
+        val key = "stats:${bp.cacheKey()}:$builtRadius:$safeTarget"
+        statsCache[key]?.let { return it }
+
+        val breakdown = computeBiomeBreakdown(bp, builtRadius, safeTarget)
+        val hMap = bp.heightMap
+        var lo = 0
+        var hi = 0
+        if (!bp.isVoid && hMap != null) {
+            var minVal = Int.MAX_VALUE
+            var maxVal = Int.MIN_VALUE
+            val minB = -safeTarget * 16
+            val spanB = (2 * safeTarget + 1) * 16
+            for (gz in 0..8) {
+                val wz = minB + (gz / 8.0) * spanB
+                for (gx in 0..8) {
+                    val wx = minB + (gx / 8.0) * spanB
+                    val yv = hMap.sampleForChannel(wx, wz, NoiseChannel.HEIGHT).roundToInt()
+                    if (yv < minVal) minVal = yv
+                    if (yv > maxVal) maxVal = yv
+                }
+            }
+            lo = minVal
+            hi = maxVal
+        }
+        val built = KeystoneDossierStats(breakdown, lo, hi)
+        statsCache[key] = built
+        return built
+    }
+
+    fun getOrComputeBiomeBreakdown(
+        bp: RealmBlueprint,
+        builtRadius: Int,
+        targetRadius: Int,
+    ): List<Pair<SealedBiomeEntry, Float>> =
+        getOrComputeDossierStats(bp, builtRadius, targetRadius).breakdown
+
+    /**
      * Pure-JVM helper calculating each sealed biome's percentage share across the target
      * (or pending expansion) chunks using the exact same 2x2 sub-chunk climate sampling.
      */
@@ -827,34 +899,6 @@ object NoisePreviewTextureCache {
                 if (patchHash < 34) darkenArgb(foliageArgb, 0.86) else surfaceArgb
             BiomeVegetationPreset.NONE -> surfaceArgb
         }
-    }
-
-    private fun pickSealedBiome(
-        entries: List<Pair<SealedBiomeEntry, BiomeSpiritSpec.DisplayColors>>,
-        temp: Double,
-        hum: Double,
-        cont: Double,
-    ): Pair<SealedBiomeEntry, BiomeSpiritSpec.DisplayColors>? {
-        if (entries.isEmpty()) return null
-        if (entries.size == 1) return entries[0]
-        var best = entries[0]
-        var bestDist = Double.POSITIVE_INFINITY
-        for (pair in entries) {
-            val anchor = pair.first.climateAnchor
-            val dist = if (anchor == null) {
-                0.0
-            } else {
-                val dt = anchor.first - temp
-                val dm = anchor.second - hum
-                val dc = anchor.third - cont
-                dt * dt + dm * dm + dc * dc
-            }
-            if (dist < bestDist) {
-                bestDist = dist
-                best = pair
-            }
-        }
-        return best
     }
 
     private fun classifyVoidTerrainMapColor(
