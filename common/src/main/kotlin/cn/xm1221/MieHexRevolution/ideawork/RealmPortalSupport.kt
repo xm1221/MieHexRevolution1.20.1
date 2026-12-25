@@ -165,8 +165,7 @@ object RealmPortalSupport {
     ): RealmIota? {
         if (dimId == null) return null
         val meta = IdeaRealmSavedData.get(server).get(dimId)
-        val skyKey = blueprint.skyPreset?.key
-            ?: if (blueprint.isVoid) "twilight" else "day"
+        val skyKey = blueprint.effectiveSkyPreset().key
         val accents = blueprint.biomes.take(RealmIota.Data.MAX_ACCENT_COLORS).map {
             it.spirit.resolveDisplayColors().surfaceRgb
         }

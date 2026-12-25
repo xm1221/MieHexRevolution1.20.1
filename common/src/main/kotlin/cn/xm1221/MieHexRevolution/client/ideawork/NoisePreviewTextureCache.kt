@@ -742,9 +742,9 @@ object NoisePreviewTextureCache {
         val baseSky = if (firstBiomeColors != null) {
             darkenArgb((0xFF shl 24) or firstBiomeColors.skyRgb, 0.34)
         } else {
-            when (bp.skyPreset) {
-                RealmSkyPreset.DAY -> 0xFF1F385C.toInt()
-                RealmSkyPreset.TWILIGHT, null -> 0xFF151930.toInt()
+            when (bp.effectiveSkyPreset()) {
+                RealmSkyPreset.CYCLE, RealmSkyPreset.DAY -> 0xFF1F385C.toInt()
+                RealmSkyPreset.TWILIGHT -> 0xFF151930.toInt()
                 RealmSkyPreset.NIGHT -> 0xFF0A0D1A.toInt()
                 RealmSkyPreset.END -> 0xFF1A102B.toInt()
                 RealmSkyPreset.NETHER -> 0xFF2B1014.toInt()

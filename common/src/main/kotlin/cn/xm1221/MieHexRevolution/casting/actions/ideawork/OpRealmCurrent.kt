@@ -30,7 +30,8 @@ class OpRealmCurrent : ConstMediaAction {
             return listOf(NullIota())
         }
         val bp = meta?.blueprintTag?.let { RealmBlueprint.fromTag(it) }
-        val skyKey = bp?.skyPreset?.key ?: when (meta?.dimensionTypeId) {
+        val skyKey = bp?.effectiveSkyPreset()?.key ?: when (meta?.dimensionTypeId) {
+            RealmPalette.DIM_TYPE_CYCLE -> "cycle"
             RealmPalette.DIM_TYPE_DAY -> "day"
             RealmPalette.DIM_TYPE_NIGHT -> "night"
             RealmPalette.DIM_TYPE_END -> "end"

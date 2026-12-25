@@ -3,6 +3,7 @@ package cn.xm1221.MieHexRevolution.client.ideawork
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBiomeScale
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
+import cn.xm1221.MieHexRevolution.ideawork.noise.RealmSkyPreset
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.network.chat.Component
 
@@ -259,6 +260,88 @@ object RealmChannelGlyphs {
         gui.fill(x + 0, y + 3, x + 7, y + 8, bodyDark)
         gui.fill(x + 1, y + 4, x + 6, y + 7, body)
         gui.fill(x + 3, y + 5, x + 4, y + 7, keyhole)
+    }
+
+    /** Draws a crisp 7×7 pixel-art icon for each [RealmSkyPreset] (Cycle / Day / Twilight / Night / End / Nether). */
+    fun drawSkyPresetIcon(gui: GuiGraphics, preset: RealmSkyPreset, x: Int, y: Int, active: Boolean, enabled: Boolean) {
+        val lit = active || enabled
+        val dim = if (!enabled && !active) 0.42f else if (active) 1.0f else 0.74f
+        fun c(rgb: Int): Int = color(rgb, lit, dim)
+        when (preset) {
+            RealmSkyPreset.CYCLE -> {
+                // Split sun (left/gold) + moon (right/silver-blue) representing active day-night cycle
+                val sun = c(0xFFE066)
+                val moon = c(0x9AC4FF)
+                val ring = c(0xD8C4FF)
+                gui.fill(x + 2, y + 0, x + 5, y + 1, ring)
+                gui.fill(x + 2, y + 6, x + 5, y + 7, ring)
+                gui.fill(x + 1, y + 1, x + 4, y + 6, sun)
+                gui.fill(x + 0, y + 2, x + 1, y + 5, sun)
+                gui.fill(x + 4, y + 1, x + 6, y + 6, moon)
+                gui.fill(x + 6, y + 2, x + 7, y + 5, moon)
+                gui.fill(x + 4, y + 2, x + 5, y + 5, c(0x28223C))
+            }
+            RealmSkyPreset.DAY -> {
+                val sun = c(0xFFE066)
+                val ray = c(0xFFF6B8)
+                gui.fill(x + 2, y + 2, x + 5, y + 5, sun)
+                gui.fill(x + 3, y + 0, x + 4, y + 1, ray)
+                gui.fill(x + 3, y + 6, x + 4, y + 7, ray)
+                gui.fill(x + 0, y + 3, x + 1, y + 4, ray)
+                gui.fill(x + 6, y + 3, x + 7, y + 4, ray)
+                gui.fill(x + 1, y + 1, x + 2, y + 2, ray)
+                gui.fill(x + 5, y + 1, x + 6, y + 2, ray)
+                gui.fill(x + 1, y + 5, x + 2, y + 6, ray)
+                gui.fill(x + 5, y + 5, x + 6, y + 6, ray)
+            }
+            RealmSkyPreset.TWILIGHT -> {
+                val sun = c(0xFF9E58)
+                val glow = c(0xC878D8)
+                val horizon = c(0x5A4678)
+                gui.fill(x + 2, y + 1, x + 5, y + 4, sun)
+                gui.fill(x + 1, y + 3, x + 6, y + 4, glow)
+                gui.fill(x + 0, y + 4, x + 7, y + 5, glow)
+                gui.fill(x + 0, y + 5, x + 7, y + 7, horizon)
+            }
+            RealmSkyPreset.NIGHT -> {
+                val moon = c(0xB8D4FF)
+                val star = c(0xEEF4FF)
+                gui.fill(x + 2, y + 1, x + 5, y + 2, moon)
+                gui.fill(x + 1, y + 2, x + 3, y + 5, moon)
+                gui.fill(x + 2, y + 5, x + 5, y + 6, moon)
+                gui.fill(x + 5, y + 1, x + 6, y + 2, star)
+                gui.fill(x + 5, y + 3, x + 6, y + 4, star)
+            }
+            RealmSkyPreset.END -> {
+                val outer = c(0xA86AE8)
+                val core = c(0xF0D8FF)
+                gui.fill(x + 3, y + 0, x + 4, y + 7, outer)
+                gui.fill(x + 0, y + 3, x + 7, y + 4, outer)
+                gui.fill(x + 2, y + 2, x + 5, y + 5, outer)
+                gui.fill(x + 3, y + 3, x + 4, y + 4, core)
+            }
+            RealmSkyPreset.NETHER -> {
+                val flame = c(0xE84C3D)
+                val hot = c(0xFFAE42)
+                gui.fill(x + 3, y + 0, x + 4, y + 2, flame)
+                gui.fill(x + 2, y + 1, x + 5, y + 4, flame)
+                gui.fill(x + 1, y + 3, x + 6, y + 6, flame)
+                gui.fill(x + 2, y + 6, x + 5, y + 7, flame)
+                gui.fill(x + 3, y + 3, x + 4, y + 6, hot)
+            }
+        }
+    }
+
+    /** Draws a compact 8×6 blueprint/eye icon for toggling the Sanctum multiblock projection. */
+    fun drawGuideIcon(gui: GuiGraphics, x: Int, y: Int, active: Boolean) {
+        val col = color(if (active) 0x7CE8FF else 0xB8A8DF, true, 1.0f)
+        val core = color(if (active) 0xE8FAFF else 0x8A7BB4, true, 1.0f)
+        gui.fill(x + 2, y + 0, x + 6, y + 1, col)
+        gui.fill(x + 1, y + 1, x + 7, y + 2, col)
+        gui.fill(x + 0, y + 2, x + 8, y + 4, col)
+        gui.fill(x + 1, y + 4, x + 7, y + 5, col)
+        gui.fill(x + 2, y + 5, x + 6, y + 6, col)
+        gui.fill(x + 3, y + 2, x + 5, y + 4, core)
     }
 
     /** Draws a crisp 7×7 dice icon for generating or rerolling a channel's procedural noise seed. */

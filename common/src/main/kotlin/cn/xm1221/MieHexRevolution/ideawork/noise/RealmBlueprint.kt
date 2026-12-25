@@ -26,12 +26,15 @@ enum class RealmSkyPreset(
     val key: String,
     val dimensionTypeId: ResourceLocation,
 ) {
-    DAY(0, "day", RealmPalette.DIM_TYPE_DAY),
-    TWILIGHT(1, "twilight", RealmPalette.DIM_TYPE_TWILIGHT),
-    NIGHT(2, "night", RealmPalette.DIM_TYPE_NIGHT),
-    END(3, "end", RealmPalette.DIM_TYPE_END),
-    NETHER(4, "nether", RealmPalette.DIM_TYPE_NETHER),
+    CYCLE(0, "cycle", RealmPalette.DIM_TYPE_CYCLE),
+    DAY(1, "day", RealmPalette.DIM_TYPE_DAY),
+    TWILIGHT(2, "twilight", RealmPalette.DIM_TYPE_TWILIGHT),
+    NIGHT(3, "night", RealmPalette.DIM_TYPE_NIGHT),
+    END(4, "end", RealmPalette.DIM_TYPE_END),
+    NETHER(5, "nether", RealmPalette.DIM_TYPE_NETHER),
     ;
+
+    val isFixedTime: Boolean get() = this != CYCLE
 
     companion object {
         fun fromIndex(index: Int): RealmSkyPreset? = entries.firstOrNull { it.index == index }
@@ -179,37 +182,53 @@ data class RealmBlueprint(
 
     fun withSeaLevel(level: Int): RealmBlueprint = copy(seaLevel = level.coerceIn(-64, 319))
 
-    fun withSkyPreset(preset: RealmSkyPreset?): RealmBlueprint = copy(skyPreset = preset)
+    fun withSkyPreset(preset: RealmSkyPreset?): RealmBlueprint = when (preset) {
+        null -> copy(skyPreset = null)
+        RealmSkyPreset.CYCLE -> copy(
+            skyPreset = RealmSkyPreset.CYCLE,
+            dayCycleTicks = if (dayCycleTicks <= 0L) DEFAULT_DAY_CYCLE_TICKS else dayCycleTicks,
+        )
+        else -> copy(
+            skyPreset = preset,
+            dayCycleTicks = 0L,
+        )
+    }
 
     fun withBiomeScale(scale: RealmBiomeScale): RealmBlueprint = copy(biomeScale = scale)
 
     fun withDayCycleTicks(ticks: Long): RealmBlueprint {
         val normalized = if (ticks <= 0L) 0L else ticks.coerceIn(MIN_DAY_CYCLE_TICKS, MAX_DAY_CYCLE_TICKS)
-        return copy(dayCycleTicks = normalized)
+        val nextSky = when {
+            normalized > 0L && skyPreset != null && skyPreset != RealmSkyPreset.CYCLE ->
+                if (skyPreset == RealmSkyPreset.END || skyPreset == RealmSkyPreset.NETHER) skyPreset else RealmSkyPreset.CYCLE
+            normalized == 0L && skyPreset == RealmSkyPreset.CYCLE -> RealmSkyPreset.DAY
+            else -> skyPreset
+        }
+        return copy(skyPreset = nextSky, dayCycleTicks = normalized)
     }
 
-    /** True if this realm runs an active day-night cycle (not End/Nether and not frozen). */
-    fun hasActiveDayCycle(): Boolean {
-        val preset = skyPreset
-        if (preset == RealmSkyPreset.END || preset == RealmSkyPreset.NETHER) return false
-        return dayCycleTicks > 0L
+    /** Resolves the effective unified sky mode (respecting legacy null `skyPreset` saves). */
+    fun effectiveSkyPreset(): RealmSkyPreset = when {
+        skyPreset != null -> skyPreset
+        dayCycleTicks > 0L -> RealmSkyPreset.CYCLE
+        isVoid -> RealmSkyPreset.TWILIGHT
+        else -> RealmSkyPreset.DAY
     }
 
-    /** Resolves the Minecraft DimensionType ID for this blueprint (dynamic cycle vs fixed sky). */
-    fun effectiveDimensionTypeId(): ResourceLocation {
-        val preset = skyPreset
-        if (preset == RealmSkyPreset.END) return RealmPalette.DIM_TYPE_END
-        if (preset == RealmSkyPreset.NETHER) return RealmPalette.DIM_TYPE_NETHER
-        if (dayCycleTicks > 0L) return RealmPalette.DIM_TYPE_CYCLE
-        return preset?.dimensionTypeId ?: if (isVoid) RealmPalette.DIM_TYPE_TWILIGHT else RealmPalette.DIM_TYPE_DAY
+    /** True iff this realm runs an active day-night cycle (`CYCLE` mode with positive period). */
+    fun hasActiveDayCycle(): Boolean =
+        effectiveSkyPreset() == RealmSkyPreset.CYCLE && dayCycleTicks > 0L
+
+    /** Resolves the Minecraft DimensionType ID for this blueprint (unified cycling vs fixed sky). */
+    fun effectiveDimensionTypeId(): ResourceLocation = when (val effective = effectiveSkyPreset()) {
+        RealmSkyPreset.CYCLE -> if (dayCycleTicks > 0L) RealmPalette.DIM_TYPE_CYCLE else RealmPalette.DIM_TYPE_DAY
+        else -> effective.dimensionTypeId
     }
 
-    /** Initial dayTime when a cycling realm is first created, matching the chosen sky mood. */
-    fun initialDayTime(): Long = when (skyPreset) {
+    /** Initial dayTime when a cycling realm is first created. */
+    fun initialDayTime(): Long = when (effectiveSkyPreset()) {
         RealmSkyPreset.TWILIGHT -> 12800L
         RealmSkyPreset.NIGHT -> 18000L
-        RealmSkyPreset.DAY -> 6000L
-        null -> if (isVoid) 12800L else 6000L
         else -> 6000L
     }
 

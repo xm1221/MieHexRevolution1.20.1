@@ -759,9 +759,11 @@ class RealmKeystoneBlockEntity(
 
     fun setSkyPresetFromGui(preset: RealmSkyPreset?) {
         if (isCreated || isReturnGate) return
-        if (preset == skyPresetSetting) return
-        skyPresetSetting = preset
-        blueprint = blueprint.withSkyPreset(preset)
+        val updated = blueprint.withSkyPreset(preset)
+        if (updated.skyPreset == blueprint.skyPreset && updated.dayCycleTicks == blueprint.dayCycleTicks) return
+        skyPresetSetting = updated.skyPreset
+        dayCycleSetting = updated.dayCycleTicks
+        blueprint = updated
         markDirtyAndSync()
     }
 
@@ -782,17 +784,25 @@ class RealmKeystoneBlockEntity(
     fun setDayCycleFromGui(rawTicks: Long) {
         if (isCreated || isReturnGate) return
         val normalized = ChronoDialItem.normalizeCycleTicks(rawTicks)
-        if (normalized == dayCycleSetting) return
-        dayCycleSetting = normalized
-        blueprint = blueprint.withDayCycleTicks(normalized)
+        val updated = blueprint.withDayCycleTicks(normalized)
+        if (updated.dayCycleTicks == blueprint.dayCycleTicks && updated.skyPreset == blueprint.skyPreset) return
+        skyPresetSetting = updated.skyPreset
+        dayCycleSetting = updated.dayCycleTicks
+        blueprint = updated
         markDirtyAndSync()
     }
 
     fun imprintDayCycleFromGui(carried: ItemStack) {
         if (isCreated || isReturnGate || carried.isEmpty || carried.item !is ChronoDialItem) return
         val ticks = ChronoDialItem.getCycleTicks(carried)
-        dayCycleSetting = ticks
-        blueprint = blueprint.withDayCycleTicks(ticks)
+        val updated = if (ticks > 0L) {
+            blueprint.withSkyPreset(RealmSkyPreset.CYCLE).withDayCycleTicks(ticks)
+        } else {
+            blueprint.withDayCycleTicks(0L)
+        }
+        skyPresetSetting = updated.skyPreset
+        dayCycleSetting = updated.dayCycleTicks
+        blueprint = updated
         level?.playSound(null, worldPosition, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 0.7f, 1.25f)
         markDirtyAndSync()
     }
@@ -827,8 +837,9 @@ class RealmKeystoneBlockEntity(
                 blueprint = blueprint.withSeaLevel(seaLevelSetting)
             }
             if (skyPreset != null) {
-                skyPresetSetting = skyPreset
                 blueprint = blueprint.withSkyPreset(skyPreset)
+                skyPresetSetting = blueprint.skyPreset
+                dayCycleSetting = blueprint.dayCycleTicks
             }
             cachedReqValue = null
             resetIncubationIfNeeded()

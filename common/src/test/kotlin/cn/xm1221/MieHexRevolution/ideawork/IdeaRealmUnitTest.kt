@@ -1148,7 +1148,23 @@ class IdeaRealmUnitTest {
         )
         assertFalse(blockSrc.contains("isWearingScryingLens"), "Dead isWearingScryingLens helper should be removed")
 
+        // Unified 6-mode sky & time system: CYCLE uses Chrono Dial speed; fixed modes freeze time automatically
+        val eternalNight = bp.withSkyPreset(RealmSkyPreset.NIGHT)
+        assertEquals(0L, eternalNight.dayCycleTicks)
+        assertFalse(eternalNight.hasActiveDayCycle())
+        assertEquals(cn.xm1221.MieHexRevolution.ideawork.RealmPalette.DIM_TYPE_NIGHT, eternalNight.effectiveDimensionTypeId())
+
+        val backToCycle = eternalNight.withSkyPreset(RealmSkyPreset.CYCLE)
+        assertEquals(RealmBlueprint.DEFAULT_DAY_CYCLE_TICKS, backToCycle.dayCycleTicks)
+        assertTrue(backToCycle.hasActiveDayCycle())
+        assertEquals(cn.xm1221.MieHexRevolution.ideawork.RealmPalette.DIM_TYPE_CYCLE, backToCycle.effectiveDimensionTypeId())
+
+        val imprintedFromNight = eternalNight.withDayCycleTicks(12000L)
+        assertEquals(RealmSkyPreset.CYCLE, imprintedFromNight.effectiveSkyPreset())
+        assertTrue(imprintedFromNight.hasActiveDayCycle())
+
         val requiredUxKeys = listOf(
+            "miehex_revolution.keystone.sky.cycle",
             "miehex_revolution.keystone.phase.expanding",
             "miehex_revolution.keystone.ui.void_generate_hint",
             "miehex_revolution.keystone.paint.hint",

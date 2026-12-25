@@ -414,9 +414,12 @@ class RealmTooltipComponent(
         }
         drawInfoPill(guiGraphics, font, infoX, boxY + 16, 108, modeLabel, (0xFF shl 24) or realm.colorRgb)
 
+        val skyLabel: Component = realm.skyPresetKey?.let { key ->
+            Component.translatable("miehex_revolution.keystone.sky.$key")
+        } ?: Component.translatable("miehex_revolution.astrolabe.tip.sky_auto")
         val skyText = Component.translatable(
             "miehex_revolution.tooltip.realm.sky",
-            realm.skyPresetKey ?: "auto",
+            skyLabel,
         )
         guiGraphics.drawString(font, skyText, infoX + 2, boxY + 33, 0xB8C2D8, false)
 
@@ -490,7 +493,7 @@ private fun drawClippedRect(
 }
 
 private fun skyPresetColor(preset: RealmSkyPreset?): Int = when (preset) {
-    RealmSkyPreset.DAY -> 0x78B6FF
+    RealmSkyPreset.CYCLE, RealmSkyPreset.DAY -> 0x78B6FF
     RealmSkyPreset.TWILIGHT, null -> 0x6F6AD8
     RealmSkyPreset.NIGHT -> 0x263464
     RealmSkyPreset.END -> 0xA86BF5
