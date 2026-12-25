@@ -1,0 +1,33 @@
+{
+  "parent": "hexcasting:enlightenment",
+  "display": {
+    "icon": {
+      "item": "miehex_revolution:biome_spirit"
+    },
+    "title": {
+      "translate": "advancements.miehex_revolution.biome_spirit.title"
+    },
+    "description": {
+      "translate": "advancements.miehex_revolution.biome_spirit.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "has_custom_spirit": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "miehex_revolution:biome_spirit"
+            ],
+            "nbt": "{BiomeSpirit:{mode:\"custom\"}}"
+          }
+        ]
+      }
+    }
+  }
+}

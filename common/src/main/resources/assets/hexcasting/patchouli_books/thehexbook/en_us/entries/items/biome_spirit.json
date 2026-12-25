@@ -6,6 +6,10 @@
   "advancement": "hexcasting:enlightenment",
   "pages": [
     {
+      "type": "patchouli:text",
+      "text": "miehex_revolution.page.biome_spirit.lore"
+    },
+    {
       "type": "patchouli:spotlight",
       "item": "miehex_revolution:biome_spirit",
       "link_recipe": true,

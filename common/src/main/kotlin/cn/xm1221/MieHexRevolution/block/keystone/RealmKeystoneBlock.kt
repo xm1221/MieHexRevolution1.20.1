@@ -14,6 +14,7 @@ import net.minecraft.core.Direction
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.network.chat.Component
+import cn.xm1221.MieHexRevolution.util.MiehexAdvancements
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
@@ -299,6 +300,9 @@ class RealmKeystoneBlock : Block(
         // 7. Any World Keystone (bare or formed Sanctum): right-click opens unified interactive Keystone GUI
         if (!level.isClientSide && player is ServerPlayer) {
             be.revalidateStructure(sync = true)
+            if (be.isStructureFormed) {
+                MiehexAdvancements.grant(player, "realm_sanctum")
+            }
             MenuRegistry.openExtendedMenu(player, be)
         }
         return InteractionResult.sidedSuccess(level.isClientSide)

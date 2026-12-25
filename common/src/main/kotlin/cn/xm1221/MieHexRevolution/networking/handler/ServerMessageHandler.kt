@@ -3,7 +3,9 @@ package cn.xm1221.MieHexRevolution.networking.handler
 import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlockEntity
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBiomeScale
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmSkyPreset
+import cn.xm1221.MieHexRevolution.item.ChronoDialItem
 import cn.xm1221.MieHexRevolution.menu.RealmKeystoneMenu
+import cn.xm1221.MieHexRevolution.util.MiehexAdvancements
 import cn.xm1221.MieHexRevolution.networking.msg.Miehex_revolutionMessageC2S
 import cn.xm1221.MieHexRevolution.networking.msg.MsgKeystoneActionC2S
 import cn.xm1221.MieHexRevolution.networking.msg.MsgKeystonePaintC2S
@@ -33,7 +35,11 @@ fun Miehex_revolutionMessageC2S.applyOnServer(ctx: PacketContext) = ctx.queue {
                     RealmBiomeScale.fromIndex(intArg)?.let { be.setBiomeScaleFromGui(it) }
                 }
                 MsgKeystoneActionC2S.Action.SET_DAY_CYCLE -> be.setDayCycleFromGui(intArg.toLong())
-                MsgKeystoneActionC2S.Action.IMPRINT_DAY_CYCLE -> be.imprintDayCycleFromGui(menu.carried)
+                MsgKeystoneActionC2S.Action.IMPRINT_DAY_CYCLE -> {
+                    val canImprint = !be.isCreated && !be.isReturnGate && menu.carried.item is ChronoDialItem
+                    be.imprintDayCycleFromGui(menu.carried)
+                    if (canImprint) MiehexAdvancements.grant(player, "chrono_dial")
+                }
                 MsgKeystoneActionC2S.Action.DEPOSIT_FROM_INVENTORY -> be.depositFromPlayerInventory(player)
                 MsgKeystoneActionC2S.Action.IMPRINT_NOISE_CHANNEL -> be.imprintNoiseChannelFromGui(intArg, menu.carried, player)
                 MsgKeystoneActionC2S.Action.CLEAR_NOISE_CHANNEL -> be.clearNoiseChannelFromGui(intArg, player)

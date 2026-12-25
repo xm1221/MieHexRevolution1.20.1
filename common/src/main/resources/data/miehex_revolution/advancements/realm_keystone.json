@@ -1,0 +1,32 @@
+{
+  "parent": "miehex_revolution:biome_spirit",
+  "display": {
+    "icon": {
+      "item": "miehex_revolution:realm_keystone"
+    },
+    "title": {
+      "translate": "advancements.miehex_revolution.realm_keystone.title"
+    },
+    "description": {
+      "translate": "advancements.miehex_revolution.realm_keystone.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "has_keystone": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "miehex_revolution:realm_keystone"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

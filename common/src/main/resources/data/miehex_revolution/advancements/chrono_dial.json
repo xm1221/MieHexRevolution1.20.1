@@ -1,0 +1,23 @@
+{
+  "parent": "miehex_revolution:realm_keystone",
+  "display": {
+    "icon": {
+      "item": "miehex_revolution:chrono_dial"
+    },
+    "title": {
+      "translate": "advancements.miehex_revolution.chrono_dial.title"
+    },
+    "description": {
+      "translate": "advancements.miehex_revolution.chrono_dial.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "imprinted": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}
