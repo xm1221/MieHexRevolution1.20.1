@@ -58,6 +58,7 @@ miehex_revolutionModDependencies {
     requires("cloth-config")
     requires(curseforge = "hexcasting", modrinth = "hex-casting")
     requires("kotlin-for-forge")
+    optional(curseforge = "immersive-cinematics", modrinth = "immersivecinematics")
 }
 
 dependencies {
@@ -83,6 +84,8 @@ dependencies {
 
     // hexparse is a soft dependency: dev-runtime only, not declared as a hard requirement
     modLocalRuntime(libs.hexparse.forge)
+    // ImmersiveCinematics is a soft dependency: dev-runtime only, not declared as a hard requirement
+    modLocalRuntime(libs.immersiveCinematics.forge) { isTransitive = false }
 
     modApi(libs.clothConfig.forge)
 

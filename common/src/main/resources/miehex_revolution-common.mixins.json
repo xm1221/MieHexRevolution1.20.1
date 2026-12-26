@@ -21,6 +21,7 @@
     "MixinLevelDayTime",
     "MixinOpTheCoolerWrite",
     "MixinOpWrite",
+    "MixinPlayerListWorldBorder",
     "MixinPlayerSyncedData",
     "MixinWorldGenSettings"
   ],

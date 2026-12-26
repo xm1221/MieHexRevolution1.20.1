@@ -2,6 +2,7 @@ package cn.xm1221.MieHexRevolution.ideawork
 
 import cn.xm1221.MieHexRevolution.Miehex_revolution
 import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlock
+import cn.xm1221.MieHexRevolution.compat.cinematics.KaitianCinematicCompat
 import cn.xm1221.MieHexRevolution.ideawork.noise.FiniteRealmChunkGenerator
 import cn.xm1221.MieHexRevolution.ideawork.noise.NoiseChannel
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
@@ -28,6 +29,7 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.chunk.ChunkAccess
 import net.minecraft.world.level.chunk.ChunkStatus
+import net.minecraft.world.level.chunk.ImposterProtoChunk
 import net.minecraft.world.level.chunk.LevelChunk
 import net.minecraft.world.level.chunk.ProtoChunk
 import net.minecraft.world.level.chunk.UpgradeData
@@ -224,6 +226,10 @@ object FiniteRealmExpander {
         if (gen is FiniteRealmChunkGenerator) {
             gen.chunkRadius.set(newRadius)
         }
+        if (level != null) {
+            IdeaRealmRuntime.expandRealmWorldBorder(level, safeOldRadius, newRadius)
+            KaitianCinematicCompat.playInteriorExpand(level, safeOldRadius, newRadius, primaryRgb)
+        }
 
         if (blueprint.isVoid) return
 
@@ -291,11 +297,16 @@ object FiniteRealmExpander {
             }
 
             if (current.future.isCompletedExceptionally || current.future.isCancelled) {
+                val cause = runCatching {
+                    current.future.join()
+                    null
+                }.exceptionOrNull()
                 Miehex_revolution.LOGGER.warn(
-                    "FiniteRealmExpander async terrain failed for {} ({}, {}); using fallback",
+                    "FiniteRealmExpander async terrain failed for {} ({}, {}): {}; using fallback",
                     current.task.dimId,
                     current.task.cx,
                     current.task.cz,
+                    cause?.message ?: "cancelled",
                 )
                 inFlight = null
                 val realChunk = runCatching { level.getChunk(current.task.cx, current.task.cz) }.getOrNull()
@@ -357,14 +368,23 @@ object FiniteRealmExpander {
             if (gen != null) {
                 val biomeReg = level.registryAccess().registryOrThrow(Registries.BIOME)
                 val proto = ProtoChunk(ChunkPos(task.cx, task.cz), UpgradeData.EMPTY, level, biomeReg, null)
-                proto.setStatus(ChunkStatus.EMPTY)
-                val chunks3x3 = buildSafeChunkWindow(level, task.cx, task.cz, centerOverride = proto)
+                // Must be >= STRUCTURE_REFERENCES/NOISE so WorldGenRegion.getChunk(...) inside
+                // StructureManager/Beardifier never fails its requiredStatus check on the center chunk.
+                proto.setStatus(ChunkStatus.NOISE)
+                val chunks3x3 = buildSafeChunkWindow(
+                    level = level,
+                    cx = task.cx,
+                    cz = task.cz,
+                    centerOverride = proto,
+                    wrapLoadedAsImposter = true,
+                    allowNeighborWrites = false,
+                    maxBoundsRadius = task.finalTargetRadius,
+                )
                 val noiseRegion = WorldGenRegion(level, chunks3x3, ChunkStatus.NOISE, 0)
                 val regionStructureMgr = level.structureManager().forWorldGenRegion(noiseRegion)
                 val bgExecutor = Util.backgroundExecutor()
                 val future = gen.createBiomes(bgExecutor, gen.ownRandomState, Blender.empty(), regionStructureMgr, proto)
                     .thenCompose {
-                        proto.setStatus(ChunkStatus.BIOMES)
                         gen.fillFromNoiseUnbounded(bgExecutor, Blender.empty(), regionStructureMgr, proto)
                     }
                 inFlight = InFlightTerrain(task, proto, future, server.tickCount)
@@ -420,7 +440,15 @@ object FiniteRealmExpander {
         val gen = level.chunkSource.generator as? FiniteRealmChunkGenerator ?: return null
 
         proto.setStatus(ChunkStatus.NOISE)
-        val chunks3x3 = buildSafeChunkWindow(level, task.cx, task.cz, centerOverride = proto)
+        val chunks3x3 = buildSafeChunkWindow(
+            level = level,
+            cx = task.cx,
+            cz = task.cz,
+            centerOverride = proto,
+            wrapLoadedAsImposter = true,
+            allowNeighborWrites = false,
+            maxBoundsRadius = task.finalTargetRadius,
+        )
         val surfaceRegion = WorldGenRegion(level, chunks3x3, ChunkStatus.SURFACE, 0)
         val regionStructureMgr = level.structureManager().forWorldGenRegion(surfaceRegion)
         gen.buildSurfaceUnbounded(surfaceRegion, regionStructureMgr, proto)
@@ -548,17 +576,12 @@ object FiniteRealmExpander {
         pos: BlockPos,
         gatePos: BlockPos?,
     ): Boolean {
-        // Protect Return Gate Keystone and its entire Nether-Portal-style 3×4×3 arrival clearing + 3×3 foundation
+        // Protect Return Gate Keystone and its symmetrical 3×4×3 chamber + 3×3 foundation centered on gatePos
         if (gatePos != null) {
-            val arrivalX = gatePos.x
-            val arrivalZ = gatePos.z + 1 // Return Gate always faces SOUTH onto (x, y, z+1)
-            if (pos.x in (arrivalX - 1)..(arrivalX + 1) &&
-                pos.z in (arrivalZ - 1)..(arrivalZ + 1) &&
+            if (pos.x in (gatePos.x - 1)..(gatePos.x + 1) &&
+                pos.z in (gatePos.z - 1)..(gatePos.z + 1) &&
                 pos.y in (gatePos.y - 1)..(gatePos.y + 3)
             ) {
-                return true
-            }
-            if (pos.x == gatePos.x && pos.z == gatePos.z && pos.y in (gatePos.y - 1)..(gatePos.y + 3)) {
                 return true
             }
         }
@@ -593,10 +616,23 @@ object FiniteRealmExpander {
         val gen = level.chunkSource.generator as? FiniteRealmChunkGenerator
 
         if (gen != null) {
-            val chunks3x3 = buildSafeChunkWindow(level, task.cx, task.cz, centerOverride = realChunk)
-            val featureRegion = WorldGenRegion(level, chunks3x3, ChunkStatus.FEATURES, 0)
+            // Wrap real LevelChunks in ImposterProtoChunk so WorldGenRegion.markPosForPostprocessing
+            // is a silent no-op (no WARN spam), and use vanilla writeRadiusCutoff = 1 so trees/ores/flowers
+            // crossing chunk borders never spam "Detected setBlock in a far chunk" errors.
+            val centerImposter = ImposterProtoChunk(realChunk, true)
+            val chunks3x3 = buildSafeChunkWindow(
+                level = level,
+                cx = task.cx,
+                cz = task.cz,
+                centerOverride = centerImposter,
+                wrapLoadedAsImposter = true,
+                allowNeighborWrites = true,
+                maxBoundsRadius = task.finalTargetRadius,
+            )
+            val featureRegion = WorldGenRegion(level, chunks3x3, ChunkStatus.FEATURES, 1)
+            val featureStructureMgr = level.structureManager().forWorldGenRegion(featureRegion)
             runCatching {
-                gen.applyBiomeDecorationUnbounded(featureRegion, realChunk, level.structureManager())
+                gen.applyBiomeDecorationUnbounded(featureRegion, centerImposter, featureStructureMgr)
             }
             // Re-clear the Return Gate's 3×4×3 chamber in case a newly decorated tree grew over the gate pad
             if (task.cx == 0 && task.cz == 0) {
@@ -697,6 +733,9 @@ object FiniteRealmExpander {
         cx: Int,
         cz: Int,
         centerOverride: ChunkAccess,
+        wrapLoadedAsImposter: Boolean = false,
+        allowNeighborWrites: Boolean = false,
+        maxBoundsRadius: Int = Int.MAX_VALUE,
     ): List<ChunkAccess> {
         val biomeReg = level.registryAccess().registryOrThrow(Registries.BIOME)
         val chunkSource = level.chunkSource
@@ -708,12 +747,13 @@ object FiniteRealmExpander {
                 } else {
                     val nx = cx + dx
                     val nz = cz + dz
-                    val loaded = chunkSource.getChunkNow(nx, nz)
+                    val withinRealm = max(abs(nx), abs(nz)) <= maxBoundsRadius
+                    val loaded = if (withinRealm) chunkSource.getChunkNow(nx, nz) else null
                     if (loaded != null) {
-                        list.add(loaded)
+                        list.add(if (wrapLoadedAsImposter) ImposterProtoChunk(loaded, allowNeighborWrites) else loaded)
                     } else {
                         val dummy = ProtoChunk(ChunkPos(nx, nz), UpgradeData.EMPTY, level, biomeReg, null)
-                        dummy.setStatus(ChunkStatus.NOISE)
+                        dummy.setStatus(ChunkStatus.FEATURES)
                         list.add(dummy)
                     }
                 }

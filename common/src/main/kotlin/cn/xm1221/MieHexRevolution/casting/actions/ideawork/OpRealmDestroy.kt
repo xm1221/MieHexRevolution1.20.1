@@ -8,12 +8,15 @@ import at.petrak.hexcasting.api.casting.iota.Iota
 import cn.xm1221.MieHexRevolution.api.casting.mishap.MishapRealmOperation
 import cn.xm1221.MieHexRevolution.casting.actions.ideawork.RealmActionSupport.getRealm
 import cn.xm1221.MieHexRevolution.casting.actions.spells.sky.draws.AbstractDraw
+import cn.xm1221.MieHexRevolution.compat.cinematics.KaitianCinematicCompat
 import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmSavedData
 import cn.xm1221.ideawork.IdeaWork
 import cn.xm1221.ideawork.api.dimension.EvacuationPolicy
 import cn.xm1221.ideawork.api.vfx.BuiltinVfxPresets
 import cn.xm1221.ideawork.api.vfx.GenesisTimeline
 import net.minecraft.core.BlockPos
+import net.minecraft.core.registries.Registries
+import net.minecraft.resources.ResourceKey
 import net.minecraft.world.phys.Vec3
 
 /**
@@ -39,9 +42,15 @@ class OpRealmDestroy : SpellAction {
                 override fun cast(env: CastingEnvironment) {
                     val server = env.world.server
                     val color = IdeaRealmSavedData.get(server).get(dimId)?.primaryRgb ?: realm.data.colorRgb
-                    val timeline = GenesisTimeline.builder(dimId, BlockPos(0, 64, 0), server.overworld().seed)
-                        .addVfxAt(0, BuiltinVfxPresets.DIMENSIONAL_COLLAPSE, 12.0f, 55, colorRgb = color)
-                        .addCallbackAt(45) { srv ->
+                    val collapsePos = BlockPos(8, 64, 8)
+                    val cinematicViewers = server.getLevel(ResourceKey.create(Registries.DIMENSION, dimId))?.let { realmLevel ->
+                        KaitianCinematicCompat.playRealmCollapse(realmLevel, collapsePos, color)
+                    } ?: 0
+                    val vfxTicks = if (cinematicViewers > 0) 70 else 55
+                    val destroyTick = if (cinematicViewers > 0) 64 else 45
+                    val timeline = GenesisTimeline.builder(dimId, collapsePos, server.overworld().seed)
+                        .addVfxAt(0, BuiltinVfxPresets.DIMENSIONAL_COLLAPSE, 12.0f, vfxTicks, colorRgb = color)
+                        .addCallbackAt(destroyTick) { srv ->
                             IdeaWork.dimensionService().destroy(dimId, EvacuationPolicy.EVACUATE_TO_OVERWORLD)
                             IdeaRealmSavedData.get(srv).remove(dimId)
                             cn.xm1221.MieHexRevolution.ideawork.IdeaRealmRuntime.clearRealmClock(dimId)

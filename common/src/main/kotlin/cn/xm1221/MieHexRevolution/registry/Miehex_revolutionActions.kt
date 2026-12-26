@@ -57,6 +57,7 @@ import cn.xm1221.MieHexRevolution.casting.actions.useful.OpPages
 import cn.xm1221.MieHexRevolution.casting.actions.useful.envs.OpFaker
 import cn.xm1221.MieHexRevolution.casting.actions.useful.hexextra.OpLLKLoop
 import cn.xm1221.MieHexRevolution.casting.actions.useful.list.OpEvalInList
+import cn.xm1221.MieHexRevolution.casting.actions.useful.list.OpEvalRaven
 import cn.xm1221.MieHexRevolution.casting.actions.useful.list.OpIndexes
 
 object Miehex_revolutionActions : Miehex_revolutionRegistrar<ActionRegistryEntry>(
@@ -72,6 +73,7 @@ object Miehex_revolutionActions : Miehex_revolutionRegistrar<ActionRegistryEntry
     val CAMERA_GET = make("monitor/get",HexDir.NORTH_EAST,"qwawqwaqewdwewd", OpMonitorGet())
     val IDEA_SET = make("idea/set", HexDir.EAST,"wqaqqqqqeawqwqwqwqwqw", OpIdeaBlockSet())
     val EVAL_IN = make("eval_in", HexDir.SOUTH_EAST,"wdwewawqwqw", OpEvalInList())
+    val EVAL_RAVEN = make("eval_raven", HexDir.EAST, "aweedww", OpEvalRaven())
     val INDEXES = make("indexes", HexDir.EAST,"qqqqqdeee", OpIndexes())
 
     val ENTITY_MOVE= make("entity/move",HexDir.EAST,"deeedawedeeee", OpEntityMoveTo())

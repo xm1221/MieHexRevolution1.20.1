@@ -4,6 +4,7 @@ import cn.xm1221.MieHexRevolution.api.casting.mishap.MishapRealmOperation
 import cn.xm1221.MieHexRevolution.block.keystone.KeystonePhase
 import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlock
 import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlockEntity
+import cn.xm1221.MieHexRevolution.compat.cinematics.KaitianCinematicCompat
 import cn.xm1221.MieHexRevolution.ideawork.FiniteRealmExpander
 import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmSavedData
 import cn.xm1221.MieHexRevolution.ideawork.RealmPalette
@@ -75,6 +76,22 @@ object MieHexDebugCommands {
             SharedSuggestionProvider.suggest(RealmSkyPreset.entries.map { it.key }, builder)
         }
 
+    private val CINEMATIC_SCENES = listOf(
+        "genesis",
+        "sanctum",
+        "first_entry",
+        "first_entry_void",
+        "expand",
+        "expand_interior",
+        "banish",
+        "collapse",
+    )
+
+    private val CINEMATIC_SUGGESTIONS: SuggestionProvider<CommandSourceStack> =
+        SuggestionProvider { _, builder ->
+            SharedSuggestionProvider.suggest(CINEMATIC_SCENES, builder)
+        }
+
     @Volatile
     private var initialized = false
 
@@ -92,6 +109,7 @@ object MieHexDebugCommands {
             .then(buildDirectGenesisSubtree())
             .then(buildKeystoneSubtree())
             .then(buildRealmSubtree())
+            .then(buildCinematicSubtree())
             .then(
                 Commands.literal("diag")
                     .executes { ctx -> execDiag(ctx.source) },
@@ -716,6 +734,46 @@ object MieHexDebugCommands {
         source.sendSuccess(
             { Component.literal("[MHR] Destroyed realm $dimId (${res.message}).") },
             true,
+        )
+        return 1
+    }
+
+    private fun buildCinematicSubtree(): LiteralArgumentBuilder<CommandSourceStack> =
+        Commands.literal("cinematic")
+            .then(
+                Commands.argument("scene", StringArgumentType.word())
+                    .suggests(CINEMATIC_SUGGESTIONS)
+                    .executes { ctx ->
+                        execCinematicPreview(ctx.source, StringArgumentType.getString(ctx, "scene"))
+                    },
+            )
+
+    private fun execCinematicPreview(source: CommandSourceStack, scene: String): Int {
+        val player = source.player
+        if (player == null) {
+            source.sendFailure(Component.literal("[MHR] /mhr cinematic requires a player caller."))
+            return 0
+        }
+        if (scene.lowercase() !in CINEMATIC_SCENES) {
+            source.sendFailure(
+                Component.literal("[MHR] Unknown cinematic scene '$scene'. Valid: ${CINEMATIC_SCENES.joinToString()}"),
+            )
+            return 0
+        }
+        if (!dev.architectury.platform.Platform.isModLoaded(KaitianCinematicCompat.MOD_ID)) {
+            source.sendFailure(
+                Component.literal("[MHR] ImmersiveCinematics (${KaitianCinematicCompat.MOD_ID}) is not installed."),
+            )
+            return 0
+        }
+        val ok = KaitianCinematicCompat.playPreviewScene(player, scene)
+        if (!ok) {
+            source.sendFailure(Component.literal("[MHR] Failed to dispatch cinematic preview '$scene'."))
+            return 0
+        }
+        source.sendSuccess(
+            { Component.literal("[MHR] Playing Kaitian cinematic preview '$scene' for ${player.scoreboardName}.") },
+            false,
         )
         return 1
     }

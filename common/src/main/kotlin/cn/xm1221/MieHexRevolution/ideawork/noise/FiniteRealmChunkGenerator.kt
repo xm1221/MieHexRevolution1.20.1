@@ -210,6 +210,12 @@ class FiniteRealmChunkGenerator(
 
 /** Pure math helpers for finite square chunk rings (safe to call without Minecraft bootstrap). */
 object FiniteChunkMath {
+    /**
+     * Exact X/Z geometric center of every finite square chunk ring `cx, cz in [-r, r]`:
+     * chunk `(0, 0)` occupies `[0.0, 16.0)`, so `[-r*16, (r+1)*16)` is always centered at `(8.0, 8.0)`.
+     */
+    const val WORLD_BORDER_CENTER: Double = 8.0
+
     fun chunksForRadius(radius: Int): Int {
         val side = 2 * radius.coerceAtLeast(0) + 1
         return side * side
@@ -220,5 +226,21 @@ object FiniteChunkMath {
         if (builtRadius < 0) return chunksForRadius(target)
         if (target <= builtRadius) return 0
         return chunksForRadius(target) - chunksForRadius(builtRadius)
+    }
+
+    /** Exact block diameter `(2r + 1) * 16` flush with the outer edge of chunk ring `r`. */
+    fun worldBorderSize(radius: Int): Double =
+        (2 * radius.coerceAtLeast(0) + 1) * 16.0
+
+    fun worldBorderMinCoord(radius: Int): Double =
+        -radius.coerceAtLeast(0) * 16.0
+
+    fun worldBorderMaxCoord(radius: Int): Double =
+        (radius.coerceAtLeast(0) + 1) * 16.0
+
+    /** Duration in milliseconds for the smooth green WorldBorder expansion sweep across rings. */
+    fun worldBorderLerpDurationMs(oldRadius: Int, newRadius: Int): Long {
+        val rings = (newRadius.coerceAtLeast(0) - oldRadius.coerceAtLeast(0)).coerceAtLeast(1)
+        return (rings * 1800L).coerceIn(1500L, 6000L)
     }
 }

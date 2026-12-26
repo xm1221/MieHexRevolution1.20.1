@@ -59,3 +59,10 @@ versionRange = "[${versions.ideawork},)"
 ordering = "AFTER"
 side = "BOTH"
 
+[[dependencies.miehex_revolution]]
+modId = "immersive_cinematics"
+mandatory = false
+versionRange = "[${versions.immersiveCinematics},)"
+ordering = "AFTER"
+side = "BOTH"
+

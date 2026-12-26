@@ -15,6 +15,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Odin's Gambit (`miehex_revolution:eval_raven`, `EAST aweedww`, `list → many`)**:
+  - Executes the given pattern list on an isolated stack initialized with the current Ravenmind (or `Null` if unset) and pushes the resulting stack back onto the caller's stack, complete with Patchouli entry (`list_patterns`) and `zh_cn` / `en_us` / `lzh` localizations.
+
+- **Finite Idea Realm World Border (世界屏障)**:
+  - Added per-dimension `WorldBorder` enforcement for finite Idea Realms (`RealmPortalSupport`, `FiniteRealmExpander`, `IdeaRealmRuntime`, `OpRealmBanish`), centered at `(8.0, 8.0)` with diameter `(2 * chunkRadius + 1) * 16` blocks flush against the outer chunk perimeter (with `warningBlocks = 0` / `warningTime = 0` to avoid permanent red vignette tint on compact `1×1` / `3×3` realms).
+  - Outer-ring realm expansion smoothly animates the WorldBorder outward (`lerpSizeBetween`) for players inside the realm; `MixinPlayerListWorldBorder` (`PlayerList.sendLevelInfo`) and a server-tick drift guard keep each realm's client/server border isolated from the Overworld across dimension transfers, logins, respawns, server restarts, and Overworld `/worldborder` changes.
+  - Centered `OpRealmBanish` player landing and VFX on `(8, 64, 8)` inside the `16×16` ephemeral domain barrier.
+
 - **IdeaWork Integration (`ideawork` `0.1.1+1.20.1` bundled hard dependency) — Idea Realms, 6-Channel Blueprints & Staged Genesis**:
   - Added `RealmIota` (`❖`), `NoiseMapIota` (`≈`), and `RealmBlueprintIota` (`❖`), `MishapRealmOperation`, 5 custom `dimension_type`s (`idea_night`, `idea_twilight`, `idea_day`, `idea_end`, `idea_nether`), `IdeaRealmSavedData` persistence, and `IdeaRealmRuntime` (pigment sky tint sync + ephemeral expiry + restart custom stem restoration).
   - Replaced free-form `NoiseExpr` trees with a 6-channel 2D fBm `NoiseMap` + `RealmBlueprint` system wired into native MC 1.20.1 `NoiseRouter` (`flatCache`, derived `depth`), `MultiNoiseBiomeSource`, and Overworld `SurfaceRules` with per-slot defaults and void fallback, plus smoothstep `NoiseStamp` local shaping.

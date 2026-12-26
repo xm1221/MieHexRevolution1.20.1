@@ -55,6 +55,7 @@
     "ideawork": ">=${versions.ideawork}"
   },
   "suggests": {
-    "modmenu": ">=${versions.modMenu}"
+    "modmenu": ">=${versions.modMenu}",
+    "immersive_cinematics": ">=${versions.immersiveCinematics}"
   }
 }

@@ -9,6 +9,7 @@ import at.petrak.hexcasting.api.casting.getIntBetween
 import at.petrak.hexcasting.api.casting.iota.Iota
 import cn.xm1221.MieHexRevolution.api.casting.mishap.MishapRealmOperation
 import cn.xm1221.MieHexRevolution.casting.actions.spells.sky.draws.AbstractDraw
+import cn.xm1221.MieHexRevolution.compat.cinematics.KaitianCinematicCompat
 import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmRuntime
 import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmSavedData
 import cn.xm1221.MieHexRevolution.ideawork.RealmPalette
@@ -90,12 +91,29 @@ class OpRealmBanish : SpellAction {
                     )
 
                     val targetLevel = server.getLevel(ResourceKey.create(Registries.DIMENSION, dimId))
+                    var vfxCenter = BlockPos(8, 64, 8)
                     if (targetLevel != null) {
+                        IdeaRealmRuntime.applyRealmWorldBorder(targetLevel, chunkRadius = 0, syncPlayers = false)
                         val landing = RealmActionSupport.findOrPrepareLanding(targetLevel, palette.surfaceBlock)
+                        vfxCenter = landing
                         if (target is ServerPlayer) {
                             IdeaWork.dimensionService().allowPlayer(dimId, target.uuid)
-                            IdeaWork.dimensionService().teleportPlayer(dimId, target, checkAcl = false)
+                            target.teleportTo(
+                                targetLevel,
+                                landing.x + 0.5,
+                                landing.y.toDouble(),
+                                landing.z + 0.5,
+                                emptySet<RelativeMovement>(),
+                                target.yRot,
+                                target.xRot,
+                            )
                             IdeaRealmRuntime.applyRealmTintIfInside(target)
+                            KaitianCinematicCompat.playVoidBanish(
+                                player = target,
+                                landingPos = landing,
+                                durationTicks = duration,
+                                primaryRgb = palette.primaryRgb,
+                            )
                         } else {
                             target.teleportTo(
                                 targetLevel,
@@ -110,7 +128,7 @@ class OpRealmBanish : SpellAction {
                     }
 
                     val collapseTick = (duration - 25).coerceAtLeast(1)
-                    val timeline = GenesisTimeline.builder(dimId, BlockPos(0, 64, 0), server.overworld().seed)
+                    val timeline = GenesisTimeline.builder(dimId, vfxCenter, server.overworld().seed)
                         .addVfxAt(0, BuiltinVfxPresets.GENESIS_RIFT, 6.0f, 35, colorRgb = palette.primaryRgb)
                         .addVfxAt(collapseTick, BuiltinVfxPresets.DIMENSIONAL_COLLAPSE, 10.0f, 25, colorRgb = palette.secondaryRgb)
                         .addCallbackAt(duration) { srv ->

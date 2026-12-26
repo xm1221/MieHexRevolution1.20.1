@@ -8,6 +8,7 @@ import cn.xm1221.MieHexRevolution.api.casting.iota.RealmIota
 import cn.xm1221.MieHexRevolution.api.casting.mishap.MishapRealmOperation
 import cn.xm1221.MieHexRevolution.block.astrolabe.RealmSanctumStructure
 import cn.xm1221.MieHexRevolution.casting.actions.ideawork.RealmActionSupport
+import cn.xm1221.MieHexRevolution.compat.cinematics.KaitianCinematicCompat
 import cn.xm1221.MieHexRevolution.config.Miehex_revolutionServerConfig
 import cn.xm1221.MieHexRevolution.ideawork.IdeaRealmRuntime
 import cn.xm1221.MieHexRevolution.ideawork.RealmGateAnchor
@@ -52,6 +53,7 @@ import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket
 import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
+import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
@@ -1187,6 +1189,22 @@ class RealmKeystoneBlockEntity(
             returnGatePlaced = outcome.returnGatePlaced
             isGatePublic = false
             lvl.playSound(null, worldPosition, SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 1.0f, 0.85f)
+            if (lvl is ServerLevel) {
+                val facing = if (blockState.hasProperty(RealmKeystoneBlock.FACING)) {
+                    blockState.getValue(RealmKeystoneBlock.FACING)
+                } else {
+                    Direction.SOUTH
+                }
+                KaitianCinematicCompat.playKeystoneGenesis(
+                    level = lvl,
+                    keystonePos = worldPosition,
+                    facing = facing,
+                    casterUuid = casterUuid,
+                    isSanctumFormed = isStructureFormed,
+                    primaryRgb = primaryAccentRgb(),
+                    secondaryRgb = secondaryAccentRgb(),
+                )
+            }
             markDirtyAndSync()
         } else {
             val dimId = linkedDimId!!
@@ -1204,6 +1222,22 @@ class RealmKeystoneBlockEntity(
             incubationTicks = 0
             cachedReqValue = null
             phase = KeystonePhase.OPEN
+            if (lvl is ServerLevel) {
+                val facing = if (blockState.hasProperty(RealmKeystoneBlock.FACING)) {
+                    blockState.getValue(RealmKeystoneBlock.FACING)
+                } else {
+                    Direction.SOUTH
+                }
+                KaitianCinematicCompat.playKeystoneExpand(
+                    level = lvl,
+                    keystonePos = worldPosition,
+                    facing = facing,
+                    casterUuid = casterUuid,
+                    isSanctumFormed = isStructureFormed,
+                    primaryRgb = primaryAccentRgb(),
+                    secondaryRgb = secondaryAccentRgb(),
+                )
+            }
             markDirtyAndSync()
         }
 
@@ -1294,7 +1328,7 @@ class RealmKeystoneBlockEntity(
         }
 
         if (sourceLevel != null && sourcePos != null && sourceLevel.getBlockEntity(sourcePos) is RealmGateAnchor) {
-            val (arrivalPos, arrivalYaw) = RealmPortalSupport.findArrivalInFrontOfSource(sourceLevel, sourcePos)
+            val (arrivalPos, arrivalYaw) = RealmPortalSupport.findArrivalOnSourceGate(sourceLevel, sourcePos)
             val destX = arrivalPos.x + 0.5
             val destY = arrivalPos.y.toDouble()
             val destZ = arrivalPos.z + 0.5
@@ -1544,12 +1578,7 @@ class RealmKeystoneBlockEntity(
 
         if (hasOpenGate) {
             val server = level.server ?: return
-            val pad = if (isStructureFormed) 0.30 else 0.15
-            val top = if (isStructureFormed) 3.65 else 3.40
-            val gateBox = AABB(
-                pos.x - pad, pos.y + 0.90, pos.z - pad,
-                pos.x + 1.0 + pad, pos.y + top, pos.z + 1.0 + pad,
-            )
+            val gateBox = RealmPortalSupport.riftTriggerBox(pos, isStructureFormed)
             val now = server.tickCount.toLong()
             if (serverTickCounter % 20 == 0) {
                 RealmPortalSupport.pruneStaleCooldowns(now)

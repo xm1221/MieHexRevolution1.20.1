@@ -16,6 +16,14 @@
     },
     {
       "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:eval_raven",
+      "anchor": "miehex_revolution:eval_raven",
+      "input": "[pattern]",
+      "output": "many",
+      "text": "miehex_revolution.page.eval_raven"
+    },
+    {
+      "type": "hexcasting:pattern",
       "op_id": "miehex_revolution:indexes",
       "anchor": "miehex_revolution:indexes",
       "input": "list, any",

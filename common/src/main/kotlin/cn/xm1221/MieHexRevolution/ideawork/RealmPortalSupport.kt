@@ -38,6 +38,7 @@ import net.minecraft.world.entity.RelativeMovement
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -58,8 +59,9 @@ object RealmPortalSupport {
     const val SURVIVAL_DWELL_TICKS = 60
     const val CREATIVE_DWELL_TICKS = 15
     const val ENTITY_DWELL_TICKS = 10
-    private const val PLAYER_REENTRY_COOLDOWN_TICKS = 80L
-    private const val ENTITY_REENTRY_COOLDOWN_TICKS = 60L
+    /** Ticks an entity must stay completely outside ANY rift box after arriving before re-entry is allowed (vanilla Nether-Portal rule). */
+    const val EXIT_CLEAR_TICKS = 10L
+    private const val STALE_LOCK_PRUNE_TICKS = 600L
 
     private data class DwellState(
         val gateKey: Long,
@@ -67,27 +69,46 @@ object RealmPortalSupport {
         var lastSeenTick: Long,
     )
 
-    private val TELEPORT_COOLDOWNS = ConcurrentHashMap<UUID, Long>()
+    /**
+     * Vanilla Nether-Portal-style exit lock: maps each recently-teleported entity UUID to the last
+     * server tick it was observed inside a rift box. Stays locked indefinitely while the entity
+     * remains on the arrival gate (even during long cinematics or AFK), and unlocks cleanly once
+     * the entity steps completely out of the rift box for [EXIT_CLEAR_TICKS] ticks.
+     */
+    private val PORTAL_EXIT_LOCK = ConcurrentHashMap<UUID, Long>()
     private val ENTITY_DWELL = ConcurrentHashMap<UUID, DwellState>()
 
+    /**
+     * Canonical trigger volume strictly above the Keystone pedestal (`x/z` inset `0.05`, `y >= pos.y + 0.95`).
+     * Stepping/standing ON TOP of the Keystone inside the floating rift triggers dwell; standing on
+     * the floor beside the Keystone (to open GUI, feed blocks, or cast spells) NEVER intersects it.
+     */
+    fun riftTriggerBox(pos: BlockPos, isStructureFormed: Boolean): AABB {
+        val inset = 0.05
+        val top = if (isStructureFormed) 3.65 else 3.40
+        return AABB(
+            pos.x + inset, pos.y + 0.95, pos.z + inset,
+            pos.x + 1.0 - inset, pos.y + top, pos.z + 1.0 - inset,
+        )
+    }
+
     fun clearTeleportCooldowns() {
-        TELEPORT_COOLDOWNS.clear()
+        PORTAL_EXIT_LOCK.clear()
         ENTITY_DWELL.clear()
     }
 
     fun pruneStaleCooldowns(nowTick: Long) {
-        TELEPORT_COOLDOWNS.entries.removeIf { nowTick - it.value > 240L }
+        PORTAL_EXIT_LOCK.entries.removeIf { nowTick - it.value > STALE_LOCK_PRUNE_TICKS }
         ENTITY_DWELL.entries.removeIf { nowTick - it.value.lastSeenTick > 40L }
     }
 
-    fun canTeleportNow(entityUuid: UUID, nowTick: Long, isPlayer: Boolean): Boolean {
-        val minCooldown = if (isPlayer) PLAYER_REENTRY_COOLDOWN_TICKS else ENTITY_REENTRY_COOLDOWN_TICKS
-        val last = TELEPORT_COOLDOWNS[entityUuid] ?: -999L
-        return nowTick - last >= minCooldown
+    fun canTeleportNow(entityUuid: UUID, nowTick: Long, @Suppress("UNUSED_PARAMETER") isPlayer: Boolean): Boolean {
+        val lastInside = PORTAL_EXIT_LOCK[entityUuid] ?: return true
+        return nowTick - lastInside > EXIT_CLEAR_TICKS
     }
 
     fun recordTeleportCooldown(entityUuid: UUID, nowTick: Long) {
-        TELEPORT_COOLDOWNS[entityUuid] = nowTick
+        PORTAL_EXIT_LOCK[entityUuid] = nowTick
         ENTITY_DWELL.remove(entityUuid)
     }
 
@@ -99,13 +120,23 @@ object RealmPortalSupport {
 
     /**
      * Nether-Portal-style per-tick dwell accumulator for any entity standing inside a gate's rift.
-     * Returns `true` on the tick the entity completes its dwell and is ready to cross dimensions.
+     * While exit-locked after arriving on a portal, refreshes the lock every tick the entity stays
+     * in the rift so it can never ping-pong back; once the entity steps off for [EXIT_CLEAR_TICKS]
+     * ticks and returns, dwell begins immediately.
      */
     fun tickEntityDwell(entity: Entity, gatePos: BlockPos, nowTick: Long): Boolean {
         val uuid = entity.uuid
         val isPlayer = entity is ServerPlayer
-        if (!canTeleportNow(uuid, nowTick, isPlayer)) {
-            return false
+        val lastLockedTick = PORTAL_EXIT_LOCK[uuid]
+        if (lastLockedTick != null) {
+            if (nowTick - lastLockedTick <= EXIT_CLEAR_TICKS) {
+                // Still inside arrival portal (or hasn't been outside long enough): keep locked!
+                PORTAL_EXIT_LOCK[uuid] = nowTick
+                ENTITY_DWELL.remove(uuid)
+                return false
+            }
+            // Entity stayed outside the portal for > EXIT_CLEAR_TICKS: unlock for fresh entry!
+            PORTAL_EXIT_LOCK.remove(uuid)
         }
         val gateKey = gatePos.asLong()
         val required = requiredDwellTicks(entity)
@@ -270,6 +301,7 @@ object RealmPortalSupport {
         var returnGatePlaced = false
         val targetLevel = server.getLevel(ResourceKey.create(Registries.DIMENSION, dimId))
         if (targetLevel != null) {
+            IdeaRealmRuntime.applyRealmWorldBorder(targetLevel, finalRadius, syncPlayers = false)
             val padState = resolveLandingPadBlock(blueprint, palette.surfaceBlock)
             val gateInfo = ensureRealmReturnGate(
                 server = server,
@@ -344,10 +376,11 @@ object RealmPortalSupport {
             }
         }
 
-        // 3. Create a fresh Nether-Portal-style Return Gate + 3×3 foundation pad strictly inside chunk (0, 0)
+        // 3. Create a fresh Nether-Portal-style Return Gate centered at (8, padY, 8) with a
+        // symmetrical 3×3 foundation pad strictly inside chunk (0, 0).
         val padY = chooseArrivalPadY(targetLevel, blueprint)
         val gateFacing = Direction.SOUTH
-        val gatePos = BlockPos(8, padY, 7) // Back-center of the 3×3 pad centered at (8, padY - 1, 8)
+        val gatePos = BlockPos(8, padY, 8)
 
         ensureGatePadAndClearance(targetLevel, gatePos, gateFacing, padState)
 
@@ -373,25 +406,24 @@ object RealmPortalSupport {
     }
 
     /**
-     * Guarantees a Nether-Portal-style sturdy 3×3 floor pad directly below the gate + arrival tile
-     * (`padCenter = gatePos.relative(facing)`) and a carved 3×4×3 air chamber above it so neither
-     * players nor entities ever suffocate in terrain, trees, or water.
+     * Guarantees a symmetrical 3×3 floor pad directly centered under [gatePos] and a carved 3×4×3
+     * air chamber above it (keeping the gate block itself intact and its `above(1..3)` unobstructed)
+     * so travelers arriving directly on top of the gate can step off cleanly in any direction.
      */
     fun ensureGatePadAndClearance(
         level: ServerLevel,
         gatePos: BlockPos,
-        facing: Direction,
+        @Suppress("UNUSED_PARAMETER") facing: Direction,
         padState: BlockState,
     ) {
-        val arrivalTile = gatePos.relative(facing)
         val padY = gatePos.y - 1
         val safeFill = if (padState.isAir || !padState.fluidState.isEmpty) Blocks.STONE.defaultBlockState() else padState
         val trim = Blocks.POLISHED_DEEPSLATE.defaultBlockState()
 
-        // 3×3 foundation centered on arrivalTile (also directly supports gatePos since gatePos is adjacent!)
+        // Symmetrical 3×3 foundation centered directly underneath gatePos
         for (dx in -1..1) {
             for (dz in -1..1) {
-                val floorPos = BlockPos(arrivalTile.x + dx, padY, arrivalTile.z + dz)
+                val floorPos = BlockPos(gatePos.x + dx, padY, gatePos.z + dz)
                 val isRim = abs(dx) == 1 || abs(dz) == 1
                 val cur = level.getBlockState(floorPos)
                 if (cur.isAir || !cur.fluidState.isEmpty || cur.`is`(BlockTags.LEAVES)) {
@@ -405,24 +437,17 @@ object RealmPortalSupport {
             level.setBlockAndUpdate(underGate, trim)
         }
 
-        // Carve clean 3×4×3 air chamber above the 3×3 pad (leaving the gate block itself intact)
+        // Carve clean 3×4×3 air chamber around and above the gate (leaving the gate block itself intact)
         for (dx in -1..1) {
             for (dz in -1..1) {
                 for (dy in 0..3) {
-                    val p = BlockPos(arrivalTile.x + dx, gatePos.y + dy, arrivalTile.z + dz)
+                    val p = BlockPos(gatePos.x + dx, gatePos.y + dy, gatePos.z + dz)
                     if (p == gatePos) continue
                     val st = level.getBlockState(p)
                     if (!st.isAir && st.block !is RealmKeystoneBlock) {
                         level.setBlockAndUpdate(p, Blocks.AIR.defaultBlockState())
                     }
                 }
-            }
-        }
-        // Clear 3 blocks directly above the Return Gate itself so the spatial rift is unobstructed
-        for (dy in 1..3) {
-            val above = gatePos.above(dy)
-            if (!level.getBlockState(above).isAir) {
-                level.setBlockAndUpdate(above, Blocks.AIR.defaultBlockState())
             }
         }
     }
@@ -611,8 +636,10 @@ object RealmPortalSupport {
             onReturnGatePlaced()
         }
 
-        val arrivalPos = gateInfo?.let { (gPos, gFacing) -> gPos.relative(gFacing) }
-            ?: BlockPos(8, chooseArrivalPadY(targetLevel, blueprint), 8)
+        // Arrival point IS the destination Return Gate portal itself (`gatePos.above()`),
+        // locked via PORTAL_EXIT_LOCK until the traveler steps off the gate.
+        val arrivalPos = gateInfo?.let { (gPos, _) -> gPos.above() }
+            ?: BlockPos(8, chooseArrivalPadY(targetLevel, blueprint) + 1, 8)
         val arrivalYaw = gateInfo?.let { (_, gFacing) -> directionToYaw(gFacing) } ?: entity.yRot
         val destX = arrivalPos.x + 0.5
         val destY = arrivalPos.y.toDouble()
@@ -660,19 +687,24 @@ object RealmPortalSupport {
         return true
     }
 
-    /** Computes a clean arrival tile directly in front of a source Keystone, falling back to safe standing nearby. */
-    fun findArrivalInFrontOfSource(level: ServerLevel, sourcePos: BlockPos): Pair<BlockPos, Float> {
+    /**
+     * Resolves the return arrival position directly ON TOP of the source World Keystone (`sourcePos.above()`,
+     * standing inside its rift just like emerging from a vanilla Nether Portal), falling back to a safe
+     * adjacent tile only if the space above the Keystone is obstructed.
+     */
+    fun findArrivalOnSourceGate(level: ServerLevel, sourcePos: BlockPos): Pair<BlockPos, Float> {
         val st = level.getBlockState(sourcePos)
         val facing = if (st.hasProperty(RealmKeystoneBlock.FACING)) st.getValue(RealmKeystoneBlock.FACING) else Direction.SOUTH
-        val front = sourcePos.relative(facing)
-        val below = front.below()
-        val above = front.above()
-        val solidFloor = !level.getBlockState(below).getCollisionShape(level, below).isEmpty && level.getBlockState(below).fluidState.isEmpty
-        val clearFeet = level.getBlockState(front).getCollisionShape(level, front).isEmpty && level.getBlockState(front).fluidState.isEmpty
-        val clearHead = level.getBlockState(above).getCollisionShape(level, above).isEmpty && level.getBlockState(above).fluidState.isEmpty
-        if (solidFloor && clearFeet && clearHead) {
-            return front to directionToYaw(facing)
+        val yaw = directionToYaw(facing)
+        val onGateFeet = sourcePos.above()
+        val onGateHead = sourcePos.above(2)
+        val clearOnGate = level.getBlockState(onGateFeet).getCollisionShape(level, onGateFeet).isEmpty &&
+            level.getBlockState(onGateFeet).fluidState.isEmpty &&
+            level.getBlockState(onGateHead).getCollisionShape(level, onGateHead).isEmpty &&
+            level.getBlockState(onGateHead).fluidState.isEmpty
+        if (clearOnGate) {
+            return onGateFeet to yaw
         }
-        return RealmActionSupport.findSafeStandingNear(level, sourcePos) to directionToYaw(facing)
+        return RealmActionSupport.findSafeStandingNear(level, sourcePos) to yaw
     }
 }

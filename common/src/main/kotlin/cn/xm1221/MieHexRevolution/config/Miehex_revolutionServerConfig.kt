@@ -107,6 +107,10 @@ object Miehex_revolutionServerConfig {
         var keystoneIncubationTicksPerChunk: Int = 20
             private set
 
+        @Tooltip
+        var enableImmersiveCinematics: Boolean = false
+            private set
+
         override fun validatePostLoad() {
             maxPersistentRealmsPerPlayer = maxPersistentRealmsPerPlayer.coerceAtLeast(1)
             maxEphemeralRealmsPerPlayer = maxEphemeralRealmsPerPlayer.coerceAtLeast(1)
@@ -135,6 +139,7 @@ object Miehex_revolutionServerConfig {
             buf.writeVarInt(keystoneMediaDustPerChunk)
             buf.writeVarInt(keystoneBaseIncubationTicks)
             buf.writeVarInt(keystoneIncubationTicksPerChunk)
+            buf.writeBoolean(enableImmersiveCinematics)
         }
 
         fun decode(buf: FriendlyByteBuf): ServerConfig {
@@ -151,6 +156,7 @@ object Miehex_revolutionServerConfig {
             keystoneMediaDustPerChunk = buf.readVarInt().coerceAtLeast(1)
             keystoneBaseIncubationTicks = buf.readVarInt().coerceIn(20, 1200)
             keystoneIncubationTicksPerChunk = buf.readVarInt().coerceIn(0, 200)
+            enableImmersiveCinematics = buf.readBoolean()
             return this
         }
     }

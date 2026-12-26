@@ -1,7 +1,9 @@
 package cn.xm1221.MieHexRevolution.ideawork
 
 import cn.xm1221.MieHexRevolution.Miehex_revolution
+import cn.xm1221.MieHexRevolution.compat.cinematics.KaitianCinematicCompat
 import cn.xm1221.MieHexRevolution.block.keystone.RealmKeystoneBlockEntity
+import cn.xm1221.MieHexRevolution.ideawork.noise.FiniteChunkMath
 import cn.xm1221.MieHexRevolution.ideawork.noise.IdeaStemBuilder
 import cn.xm1221.MieHexRevolution.ideawork.noise.RealmBlueprint
 import cn.xm1221.MieHexRevolution.networking.msg.MsgRealmTimeS2C
@@ -16,14 +18,17 @@ import dev.architectury.event.events.common.LifecycleEvent
 import dev.architectury.event.events.common.PlayerEvent
 import dev.architectury.event.events.common.TickEvent
 import net.minecraft.core.registries.Registries
+import net.minecraft.network.protocol.game.ClientboundInitializeBorderPacket
 import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.level.GameRules
+import net.minecraft.world.level.border.WorldBorder
 import net.minecraft.world.phys.Vec3
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /**
@@ -33,10 +38,14 @@ import kotlin.math.roundToLong
 object IdeaRealmRuntime {
     private const val TINT_REFRESH_INTERVAL = 120
     private const val TIME_SYNC_INTERVAL = 40
+    private const val BORDER_SYNC_INTERVAL = 20
     private const val ACTIVE_TIME_SAVE_INTERVAL = 1200
     private const val IDLE_TIME_SAVE_INTERVAL = 6000
     private const val TINT_DURATION_TICKS = 400
     private const val EXPIRY_CHECK_INTERVAL = 20
+    private const val BORDER_EPSILON = 0.01
+    private const val BORDER_DAMAGE_SAFE_ZONE = 5.0
+    private const val BORDER_DAMAGE_PER_BLOCK = 0.2
 
     private val realmDayTimes = ConcurrentHashMap<ResourceLocation, Double>()
     private var initialized = false
@@ -66,6 +75,14 @@ object IdeaRealmRuntime {
 
         TickEvent.SERVER_POST.register { server ->
             onServerTick(server)
+        }
+
+        LifecycleEvent.SERVER_STARTED.register { server ->
+            val saved = IdeaRealmSavedData.get(server)
+            for (meta in saved.all()) {
+                val lvl = server.getLevel(ResourceKey.create(Registries.DIMENSION, meta.dimId)) ?: continue
+                applyRealmWorldBorder(lvl, meta.chunkRadius, syncPlayers = false)
+            }
         }
 
         LifecycleEvent.SERVER_STOPPING.register { server ->
@@ -117,6 +134,104 @@ object IdeaRealmRuntime {
         realmDayTimes.remove(dimId)
     }
 
+    /**
+     * Configures [level]'s independent [WorldBorder] to sit flush on the exact perimeter of chunk
+     * ring `[-chunkRadius, chunkRadius]` (centered at `(8.0, 8.0)`, diameter `(2r + 1) * 16`).
+     * Warning distance/time are set to `0` so small realms do not trigger a constant red vignette.
+     */
+    fun applyRealmWorldBorder(
+        level: ServerLevel,
+        chunkRadius: Int,
+        syncPlayers: Boolean = true,
+    ) {
+        val border = level.worldBorder
+        configureBorderStaticParams(border)
+        border.size = FiniteChunkMath.worldBorderSize(chunkRadius)
+        if (syncPlayers) {
+            broadcastRealmWorldBorder(level)
+        }
+    }
+
+    /**
+     * Smoothly expands [level]'s [WorldBorder] from [oldRadius] to [newRadius] with vanilla's green
+     * expanding-barrier animation and broadcasts the transition to every player currently inside.
+     */
+    fun expandRealmWorldBorder(
+        level: ServerLevel,
+        oldRadius: Int,
+        newRadius: Int,
+    ) {
+        val border = level.worldBorder
+        val expectedOld = FiniteChunkMath.worldBorderSize(oldRadius)
+        val targetSize = FiniteChunkMath.worldBorderSize(newRadius)
+        val alreadyFinite = abs(border.centerX - FiniteChunkMath.WORLD_BORDER_CENTER) <= BORDER_EPSILON &&
+            abs(border.centerZ - FiniteChunkMath.WORLD_BORDER_CENTER) <= BORDER_EPSILON &&
+            border.size <= targetSize + BORDER_EPSILON
+        val fromSize = if (alreadyFinite) border.size.coerceAtMost(targetSize) else expectedOld.coerceAtMost(targetSize)
+
+        configureBorderStaticParams(border)
+        if (targetSize > fromSize + BORDER_EPSILON) {
+            val lerpMs = FiniteChunkMath.worldBorderLerpDurationMs(oldRadius, newRadius)
+            border.lerpSizeBetween(fromSize, targetSize, lerpMs)
+        } else {
+            border.size = targetSize
+        }
+        broadcastRealmWorldBorder(level)
+    }
+
+    /**
+     * Self-healing guard: restores [level]'s finite [WorldBorder] if it was uninitialized (lazy
+     * mount / restart) or overwritten by an Overworld `/worldborder` broadcast via IdeaWork's
+     * delegate listener.
+     */
+    fun ensureRealmWorldBorder(
+        level: ServerLevel,
+        chunkRadius: Int,
+        syncIfChanged: Boolean = true,
+    ): Boolean {
+        val border = level.worldBorder
+        val expectedSize = FiniteChunkMath.worldBorderSize(chunkRadius)
+        val isLerpingToExpected = border.lerpRemainingTime > 0L &&
+            abs(border.lerpTarget - expectedSize) <= BORDER_EPSILON
+        val drifted = abs(border.centerX - FiniteChunkMath.WORLD_BORDER_CENTER) > BORDER_EPSILON ||
+            abs(border.centerZ - FiniteChunkMath.WORLD_BORDER_CENTER) > BORDER_EPSILON ||
+            (!isLerpingToExpected && abs(border.size - expectedSize) > BORDER_EPSILON) ||
+            border.warningBlocks != 0 ||
+            border.warningTime != 0
+        if (!drifted) return false
+        applyRealmWorldBorder(level, chunkRadius, syncPlayers = syncIfChanged)
+        return true
+    }
+
+    /**
+     * Called from `MixinPlayerListWorldBorder` at `PlayerList.sendLevelInfo` TAIL so every login,
+     * respawn, or dimension entry into an Idea Realm replaces the Overworld border packet with the
+     * realm's own finite [WorldBorder]. Leaving to a non-Idea dimension keeps vanilla's Overworld packet.
+     */
+    fun syncRealmWorldBorderToPlayer(player: ServerPlayer, level: ServerLevel) {
+        val dimId = level.dimension().location()
+        val meta = IdeaRealmSavedData.get(level.server).get(dimId) ?: return
+        ensureRealmWorldBorder(level, meta.chunkRadius, syncIfChanged = false)
+        player.connection.send(ClientboundInitializeBorderPacket(level.worldBorder))
+    }
+
+    private fun configureBorderStaticParams(border: WorldBorder) {
+        border.setCenter(FiniteChunkMath.WORLD_BORDER_CENTER, FiniteChunkMath.WORLD_BORDER_CENTER)
+        border.warningBlocks = 0
+        border.warningTime = 0
+        border.damageSafeZone = BORDER_DAMAGE_SAFE_ZONE
+        border.damagePerBlock = BORDER_DAMAGE_PER_BLOCK
+    }
+
+    private fun broadcastRealmWorldBorder(level: ServerLevel) {
+        val players = level.players()
+        if (players.isEmpty()) return
+        val packet = ClientboundInitializeBorderPacket(level.worldBorder)
+        for (player in players) {
+            player.connection.send(packet)
+        }
+    }
+
     fun maybeTriggerFirstEntryGenesis(
         server: MinecraftServer,
         level: ServerLevel,
@@ -140,6 +255,14 @@ object IdeaRealmRuntime {
             secondaryRgb = meta.secondaryRgb,
             landingPos = landingPos,
             worldSeed = meta.worldSeed,
+        )
+        KaitianCinematicCompat.playFirstEntryShowcase(
+            player = player,
+            landingPos = landingPos,
+            chunkRadius = meta.chunkRadius,
+            isVoidRealm = bp.isVoid,
+            primaryRgb = meta.primaryRgb,
+            secondaryRgb = meta.secondaryRgb,
         )
     }
 
@@ -208,6 +331,13 @@ object IdeaRealmRuntime {
                         saved.put(meta.copy(currentDayTime = rounded))
                     }
                 }
+            }
+        }
+
+        if (tick % BORDER_SYNC_INTERVAL == 0) {
+            for (meta in saved.all()) {
+                val lvl = server.getLevel(ResourceKey.create(Registries.DIMENSION, meta.dimId)) ?: continue
+                ensureRealmWorldBorder(lvl, meta.chunkRadius, syncIfChanged = true)
             }
         }
 

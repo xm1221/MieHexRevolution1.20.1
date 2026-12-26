@@ -45,6 +45,7 @@ miehex_revolutionModDependencies {
     requires("fabric-api")
     requires("fabric-language-kotlin")
     optional("modmenu")
+    optional(curseforge = "immersive-cinematics", modrinth = "immersivecinematics")
 }
 
 dependencies {
@@ -78,6 +79,8 @@ dependencies {
     modImplementation(libs.inline.fabric) { isTransitive = false }
     // hexparse is a soft dependency: dev-runtime only, not declared as a hard requirement
     modLocalRuntime(libs.hexparse.fabric)
+    // ImmersiveCinematics is a soft dependency: dev-runtime only, not declared as a hard requirement
+    modLocalRuntime(libs.immersiveCinematics.fabric) { isTransitive = false }
 
     libs.mixinExtras.fabric.also {
         localRuntime(it)

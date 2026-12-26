@@ -35,7 +35,8 @@ object RealmCinematicDirector {
     private var dwellProgress: Float = 0f
     private var dwellPrimaryRgb: Int = 0x7CE8FF
     private var dwellSecondaryRgb: Int = 0xC694FF
-    private var dwellBlockedUntilMs: Long = 0L
+    private var awaitingGateExit: Boolean = false
+    private var outsideGateTicks: Int = 0
     private var fullDwellTicks: Int = 0
     private var latchedDeniedGatePos: BlockPos? = null
 
@@ -60,7 +61,8 @@ object RealmCinematicDirector {
     fun clear() {
         transitionStartMs = 0L
         dwellProgress = 0f
-        dwellBlockedUntilMs = 0L
+        awaitingGateExit = false
+        outsideGateTicks = 0
         fullDwellTicks = 0
         latchedDeniedGatePos = null
         tremorStartMs = 0L
@@ -78,7 +80,8 @@ object RealmCinematicDirector {
         dwellProgress = 0f
         fullDwellTicks = 0
         latchedDeniedGatePos = null
-        dwellBlockedUntilMs = now + 3800L
+        awaitingGateExit = true
+        outsideGateTicks = 0
         triggerRawTremor(0.50f, 360L)
     }
 
@@ -88,12 +91,8 @@ object RealmCinematicDirector {
             dwellProgress = 0f
             fullDwellTicks = 0
             latchedDeniedGatePos = null
-            return
-        }
-        val now = currentClockMs()
-        if (now < dwellBlockedUntilMs) {
-            dwellProgress = (dwellProgress - 0.14f).coerceAtLeast(0f)
-            fullDwellTicks = 0
+            awaitingGateExit = false
+            outsideGateTicks = 0
             return
         }
 
@@ -106,17 +105,31 @@ object RealmCinematicDirector {
                     val pos = BlockPos(base.x + dx, base.y + dy, base.z + dz)
                     val be = level.getBlockEntity(pos) as? RealmKeystoneBlockEntity ?: continue
                     if (!be.hasOpenGate) continue
-                    val pad = if (be.isStructureFormed) 0.30 else 0.15
-                    val top = if (be.isStructureFormed) 3.65 else 3.40
-                    val gateBox = AABB(
-                        pos.x - pad, pos.y + 0.90, pos.z - pad,
-                        pos.x + 1.0 + pad, pos.y + top, pos.z + 1.0 + pad,
-                    )
+                    val gateBox = RealmPortalSupport.riftTriggerBox(pos, be.isStructureFormed)
                     if (pBox.intersects(gateBox)) {
                         foundGate = be
                         break@outer
                     }
                 }
+            }
+        }
+
+        // Vanilla Nether-Portal exit lock: after arriving directly on top of a portal, stay quiet
+        // indefinitely until the player steps completely off the portal for EXIT_CLEAR_TICKS ticks.
+        if (awaitingGateExit) {
+            if (foundGate != null) {
+                outsideGateTicks = 0
+                dwellProgress = (dwellProgress - 0.16f).coerceAtLeast(0f)
+                fullDwellTicks = 0
+                return
+            } else {
+                outsideGateTicks++
+                dwellProgress = (dwellProgress - 0.16f).coerceAtLeast(0f)
+                if (outsideGateTicks >= RealmPortalSupport.EXIT_CLEAR_TICKS.toInt()) {
+                    awaitingGateExit = false
+                    outsideGateTicks = 0
+                }
+                return
             }
         }
 

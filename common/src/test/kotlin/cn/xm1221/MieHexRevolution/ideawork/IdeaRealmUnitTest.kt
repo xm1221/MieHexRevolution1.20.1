@@ -474,7 +474,9 @@ class IdeaRealmUnitTest {
             existingBiomeId = ResourceLocation("minecraft", "plains"),
         )
         val baseBp = RealmBlueprint()
-            .withChannel(NoiseChannel.HEIGHT, NoiseMap.create(1L))
+            // Pin height to standard plains Y = 64 (value = 0.0 -> 1.0x reference stone depth = 124)
+            .withChannel(NoiseChannel.HEIGHT, NoiseMap.create(1L).withStamp(0.0, 0.0, 512.0, 0.0, isAdd = false))
+            .withSeaLevel(-64)
             .withClimateBiome(plainsSpirit, 0.0, 0.0, 0.0)
             .withClimateBiome(diamondSpirit, 0.8, 0.2, 0.5)
 
@@ -567,6 +569,61 @@ class IdeaRealmUnitTest {
         assertTrue(RealmKeystoneCost.matchesRequirement(ResourceLocation("minecraft", "stone"), ResourceLocation("minecraft", "cobblestone")))
         assertFalse(RealmKeystoneCost.matchesRequirement(ResourceLocation("minecraft", "diamond_block"), ResourceLocation("minecraft", "dirt")))
         assertTrue(RealmKeystoneCost.matchesRequirement(ResourceLocation("minecraft", "diamond_block"), ResourceLocation("minecraft", "diamond_block")))
+
+        // Height- & water-volume linear scaling: tall terrain bills proportionally more stone & media,
+        // underwater volume bills minecraft:ice, and dry/high terrain bills zero ice.
+        val flatPlainsBp = RealmBlueprint()
+            .withChannel(NoiseChannel.HEIGHT, NoiseMap.create(7L).withStamp(0.0, 0.0, 512.0, 0.0, isAdd = false)) // Y ≈ 64
+            .withSeaLevel(63)
+        val tallMountainBp = RealmBlueprint()
+            .withChannel(NoiseChannel.HEIGHT, NoiseMap.create(7L).withStamp(0.0, 0.0, 512.0, 3.5, isAdd = false)) // tall mountain (~Y=202)
+            .withSeaLevel(63)
+        val lowBasinDryBp = RealmBlueprint()
+            .withChannel(NoiseChannel.HEIGHT, NoiseMap.create(7L).withStamp(0.0, 0.0, 512.0, -1.8, isAdd = false)) // low basin (~Y=11)
+            .withSeaLevel(-64)
+        val floodedBasinBp = lowBasinDryBp.withSeaLevel(96)
+
+        val plainsVolReq = RealmKeystoneCost.compute(flatPlainsBp, -1, 0, 64, 128, 128, 80, 200, 20)
+        val tallVolReq = RealmKeystoneCost.compute(tallMountainBp, -1, 0, 64, 128, 128, 80, 200, 20)
+        val lowDryReq = RealmKeystoneCost.compute(lowBasinDryBp, -1, 0, 64, 128, 128, 80, 200, 20)
+        val floodedReq = RealmKeystoneCost.compute(floodedBasinBp, -1, 0, 64, 128, 128, 80, 200, 20)
+
+        val plainsStone = plainsVolReq.materials[RealmKeystoneCost.STONE_ID]!!
+        val tallStone = tallVolReq.materials[RealmKeystoneCost.STONE_ID]!!
+        val lowStone = lowDryReq.materials[RealmKeystoneCost.STONE_ID]!!
+        assertTrue(tallStone > plainsStone * 1.8, "Expected tall terrain stone ($tallStone) >> plains ($plainsStone)")
+        assertTrue(lowStone < plainsStone * 0.75, "Expected low basin stone ($lowStone) < plains ($plainsStone)")
+        assertTrue(tallVolReq.mediaCost > plainsVolReq.mediaCost * 1.8, "Expected tall terrain media >> plains media")
+        assertTrue(lowDryReq.mediaCost < plainsVolReq.mediaCost, "Expected low dry basin media < plains media")
+
+        assertNull(plainsVolReq.materials[RealmKeystoneCost.ICE_ID], "Dry/above-sea plains should require no ice")
+        assertNull(lowDryReq.materials[RealmKeystoneCost.ICE_ID], "Dry mode should require no ice")
+        val floodedIce = floodedReq.materials[RealmKeystoneCost.ICE_ID] ?: 0
+        assertTrue(floodedIce > 0, "Flooded underwater realm should require minecraft:ice")
+        assertTrue(floodedReq.mediaCost > lowDryReq.mediaCost, "Flooded volume should require more media than dry basin")
+
+        // Portal rift trigger box: strictly above pedestal (never clips player standing beside Keystone/Sanctum)
+        val ksPos = net.minecraft.core.BlockPos(10, 64, 10)
+        for (formed in listOf(false, true)) {
+            val gateBox = RealmPortalSupport.riftTriggerBox(ksPos, formed)
+            // Standing on top of Keystone (feet at y = 65.0)
+            val onTopBox = net.minecraft.world.phys.AABB(10.2, 65.0, 10.2, 10.8, 66.8, 10.8)
+            assertTrue(onTopBox.intersects(gateBox), "Standing on top of Keystone must intersect rift box (formed=$formed)")
+            // Standing flush beside Keystone on +Z or +X (floor y = 64.0)
+            val besideSouth = net.minecraft.world.phys.AABB(10.2, 64.0, 11.0, 10.8, 65.8, 11.6)
+            val besideEast = net.minecraft.world.phys.AABB(11.0, 64.0, 10.2, 11.6, 65.8, 10.8)
+            assertFalse(besideSouth.intersects(gateBox), "Standing beside Keystone (+Z) must not clip rift box (formed=$formed)")
+            assertFalse(besideEast.intersects(gateBox), "Standing beside Keystone (+X) must not clip rift box (formed=$formed)")
+        }
+
+        // Portal exit lock: remains locked while inside, unlocks after > EXIT_CLEAR_TICKS outside
+        val testUuid = java.util.UUID.randomUUID()
+        RealmPortalSupport.clearTeleportCooldowns()
+        RealmPortalSupport.recordTeleportCooldown(testUuid, 100L)
+        assertFalse(RealmPortalSupport.canTeleportNow(testUuid, 105L, true))
+        assertFalse(RealmPortalSupport.canTeleportNow(testUuid, 110L, true))
+        assertTrue(RealmPortalSupport.canTeleportNow(testUuid, 111L, true))
+        RealmPortalSupport.clearTeleportCooldowns()
     }
 
     @Test
@@ -809,9 +866,9 @@ class IdeaRealmUnitTest {
         assertFalse("miehex_revolution:realm_astrolabe" in tagValues, "Deprecated realm_astrolabe should be removed from pickaxe tag")
         assertTrue("miehex_revolution:realm_pylon" in tagValues)
 
-        // Patchouli multiblock page present
+        // Patchouli multiblock page present (moved to greatwork/idea_realm.json in PR #13)
         val patchouliEntry = JsonParser.parseString(
-            Files.readString(resRoot.resolve("assets/hexcasting/patchouli_books/thehexbook/en_us/entries/patterns/great_spells/idea_realm.json")),
+            Files.readString(resRoot.resolve("assets/hexcasting/patchouli_books/thehexbook/en_us/entries/greatwork/idea_realm.json")),
         ).asJsonObject
         val hasMultiblockPage = patchouliEntry.getAsJsonArray("pages").any { el ->
             val p = el.asJsonObject
@@ -1205,5 +1262,37 @@ class IdeaRealmUnitTest {
                 assertTrue(obj.has(k), "Missing UX key $k in $langFile")
             }
         }
+    }
+
+    @Test
+    fun `finite realm world border geometry aligns flush with chunk perimeter and mixin is registered`() {
+        assertEquals(8.0, FiniteChunkMath.WORLD_BORDER_CENTER, 1e-9)
+        for (r in 0..8) {
+            val size = FiniteChunkMath.worldBorderSize(r)
+            val minC = FiniteChunkMath.worldBorderMinCoord(r)
+            val maxC = FiniteChunkMath.worldBorderMaxCoord(r)
+            assertEquals((2 * r + 1) * 16.0, size, 1e-9, "Border size mismatch for radius $r")
+            assertEquals(minC, FiniteChunkMath.WORLD_BORDER_CENTER - size / 2.0, 1e-9, "Min coord mismatch for radius $r")
+            assertEquals(maxC, FiniteChunkMath.WORLD_BORDER_CENTER + size / 2.0, 1e-9, "Max coord mismatch for radius $r")
+
+            // Outermost blocks in chunks [-r, r] are strictly inside; adjacent chunks are strictly outside
+            val minBlock = -r * 16
+            val maxBlock = (r + 1) * 16 - 1
+            assertTrue((minBlock + 1) > minC && minBlock < maxC, "Min in-bounds block must lie inside border for r=$r")
+            assertTrue((maxBlock + 1) > minC && maxBlock < maxC, "Max in-bounds block must lie inside border for r=$r")
+            assertFalse(((minBlock - 1) + 1) > minC, "Block left of -r*16 must lie outside border for r=$r")
+            assertFalse((maxBlock + 1) < maxC, "Block right of (r+1)*16-1 must lie outside border for r=$r")
+        }
+
+        // Smooth expansion lerp duration scales per ring within [1500, 6000] ms
+        assertEquals(1800L, FiniteChunkMath.worldBorderLerpDurationMs(0, 1))
+        assertEquals(3600L, FiniteChunkMath.worldBorderLerpDurationMs(1, 3))
+        assertEquals(6000L, FiniteChunkMath.worldBorderLerpDurationMs(0, 8))
+
+        val mixinJson = JsonParser.parseString(
+            Files.readString(Path.of("src", "main", "resources", "miehex_revolution-common.mixins.json")),
+        ).asJsonObject
+        val mixins = mixinJson.getAsJsonArray("mixins").map { it.asString }.toSet()
+        assertTrue("MixinPlayerListWorldBorder" in mixins, "MixinPlayerListWorldBorder must be registered")
     }
 }

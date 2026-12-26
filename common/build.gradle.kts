@@ -22,6 +22,9 @@ dependencies {
     modApi(libs.ideawork.common) { isTransitive = false }
     modCompileOnly(libs.inline.fabric) { isTransitive = false }
     modCompileOnly(libs.patchouli.fabric) { isTransitive = false }
+    modCompileOnly(libs.immersiveCinematics.fabric) { isTransitive = false }
+    // Keeps Loom-remapped ImmersiveCinematics on :common's testRuntimeClasspath without exporting to consumers
+    modLocalRuntime(libs.immersiveCinematics.fabric) { isTransitive = false }
 
     modApi(libs.clothConfig.common)
 
@@ -35,6 +38,10 @@ dependencies {
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
     testImplementation(libs.kotlin.stdlib)
+}
+
+configurations.named("testCompileClasspath") {
+    extendsFrom(configurations.getByName("compileClasspath"))
 }
 
 tasks.test {

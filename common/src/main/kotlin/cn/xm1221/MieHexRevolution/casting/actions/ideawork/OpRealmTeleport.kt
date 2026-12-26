@@ -125,7 +125,7 @@ class OpRealmTeleport : SpellAction {
                     } else {
                         null
                     }
-                    val landing = gateInfo?.let { (gPos, gFacing) -> gPos.relative(gFacing) }
+                    val landing = gateInfo?.let { (gPos, _) -> gPos.above() }
                         ?: RealmActionSupport.findOrPrepareLanding(targetLevel, padBlock)
                     val arrivalYaw = gateInfo?.let { (_, gFacing) -> RealmPortalSupport.directionToYaw(gFacing) } ?: target.yRot
 
