@@ -1,0 +1,18 @@
+{
+  "name": "miehex_revolution.entry.artificial_nature",
+  "category": "hexcasting:patterns/spells",
+  "icon": "miehex_revolution:biome_spirit",
+  "sortnum": 12,
+  "advancement": "hexcasting:enlightenment",
+  "read_by_default": true,
+  "pages": [
+    {
+      "type": "hexcasting:pattern",
+      "op_id": "miehex_revolution:biome/set",
+      "anchor": "miehex_revolution:biome/set",
+      "input": "vector",
+      "output": "",
+      "text": "miehex_revolution.page.biome/set"
+    }
+  ]
+}

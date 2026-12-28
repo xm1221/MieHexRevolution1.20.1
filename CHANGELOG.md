@@ -15,6 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Artificial Nature (`miehex_revolution:biome/set`, `WEST wedweaqqwq`, `vector →`)**:
+  - Consumes one filled `BiomeSpiritItem` from the offhand and 1 Amethyst Dust to replace the 4×4×4 biome cell at the target vector (supporting existing and sculpted dynamic biomes via IdeaWork), with Patchouli entry (`artificial_nature`), `zh_cn` / `en_us` / `lzh` localizations, and unit tests.
+
 - **Odin's Gambit (`miehex_revolution:eval_raven`, `EAST aweedww`, `list → many`)**:
   - Executes the given pattern list on an isolated stack initialized with the current Ravenmind (or `Null` if unset) and pushes the resulting stack back onto the caller's stack, complete with Patchouli entry (`list_patterns`) and `zh_cn` / `en_us` / `lzh` localizations.
 

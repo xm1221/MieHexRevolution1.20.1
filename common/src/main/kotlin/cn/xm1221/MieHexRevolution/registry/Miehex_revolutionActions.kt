@@ -33,6 +33,7 @@ import cn.xm1221.MieHexRevolution.casting.actions.spells.OpUseBlock
 import cn.xm1221.MieHexRevolution.casting.actions.spells.OpUseItemOn
 import cn.xm1221.MieHexRevolution.casting.actions.spells.OpUseWithItemEntity
 import cn.xm1221.MieHexRevolution.casting.actions.spells.OpWorldLoader
+import cn.xm1221.MieHexRevolution.casting.actions.spells.biome.OpArtificialNature
 import cn.xm1221.MieHexRevolution.casting.actions.spells.circle.OpCircleLengthUsed
 import cn.xm1221.MieHexRevolution.casting.actions.spells.idea.OpIdeaBlockSet
 import cn.xm1221.MieHexRevolution.casting.actions.spells.idea.OpIdeaShardWrite
@@ -142,6 +143,7 @@ object Miehex_revolutionActions : Miehex_revolutionRegistrar<ActionRegistryEntry
     val NOISE_SAMPLE = make("noise/sample", HexDir.EAST, "qdwawwdwqd", OpNoiseMapOps.Sample)
     val NOISE_BLEND = make("noise/blend", HexDir.EAST, "qdwawwdwqe", OpNoiseMapOps.Blend)
     val REALM_KEYSTONE_NOISE = make("realm/keystone_noise", HexDir.EAST, "wqaqqqqeawqwqwqwqwqwwqqeadaeqqeqqeadaeqq", OpRealmKeystoneOps.BindNoise)
+    val ARTIFICIAL_NATURE = make("biome/set", HexDir.WEST, "wedweaqqwq", OpArtificialNature())
 
     private fun make(name: String, startDir: HexDir, signature: String, action: Action) =
         make(name, startDir, signature) { action }
