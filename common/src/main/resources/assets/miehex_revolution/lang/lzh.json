@@ -42,7 +42,7 @@
   "miehex_revolution.page.eval_in": "取一列序與一串圖符，以列序之蘊蓄為棧，敷衍其圖。還施衍既罷、其棧殘餘之 Iota。",
   "miehex_revolution.page.eval_raven": "取一串圖符，於預納當今$(thing)渡鴉之思/$（若虛則為 $(thing)Null/$）之獨立棧中敷衍其圖。還施衍既罷、彼棧殘餘之 Iota。",
   "miehex_revolution.entry.artificial_nature": "人造自然",
-  "miehex_revolution.page.biome/set": "耗副手$(l:items/biome_spirit)$(item)群系精魄/$一枚與$(media)紫水玉粉/$一分，易目標向量所據之四乘四乘四群系格為精魄所定。既有與自擬皆可；空精魄則致事故。",
+  "miehex_revolution.page.biome/set": "耗副手$(l:items/biome_spirit)$(item)群系精魄/$一枚與$(media)紫水玉粉/$一分，易目標向量近處群系為精魄所定，空精魄則致事故。",
   "miehex_revolution.page.indexes": "周搜列序，以求形質契合給定 Iota 之項。受一列序與一 Iota，還一數表——即彼列序之中，凡可相合之元，悉數列其引索（肇自於零）。",
   "miehex_revolution.page.use": "跨蹈太虛而叩觸方塊，宛若躬親立於其前。受一坐標向徑，以此手驅彼手，徑用方塊之身。",
   "miehex_revolution.page.use_on": "假副手之器物，舒伸太虛之靈犀。受一坐標向徑，持副手所攜之器，叩諸目標方塊。",
