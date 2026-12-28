@@ -129,8 +129,8 @@ object Miehex_revolutionActions : Miehex_revolutionRegistrar<ActionRegistryEntry
     val ERASE_ALL_RENDER = make("erase_all_render", HexDir.EAST, "wedwewdaa", OpEraseRender.All)
 
     // IdeaWork Realms & Genesis
-    val REALM_GENESIS = make("realm/genesis", HexDir.NORTH_EAST, "qeqewwqe", OpRealmGenesis())
-    val REALM_TELEPORT = make("realm/teleport", HexDir.NORTH_EAST, "wedwewwdwew", OpRealmTeleport())
+    val REALM_GENESIS = make("realm/genesis", HexDir.EAST, "wwqaqqaeaeawqwqwqwqwqeqqwwqwwqwwqwwqwwqaeqeq", OpRealmGenesis())
+    val REALM_TELEPORT = make("realm/teleport", HexDir.NORTH_EAST, "waqawwwqaqqqqeawqwqwqwqwqw", OpRealmTeleport())
     val REALM_BANISH = make("realm/banish", HexDir.NORTH_EAST, "edwewwdwew", OpRealmBanish())
     val REALM_DESTROY = make("realm/destroy", HexDir.EAST, "wqaqqqqeawqwqwqwqw", OpRealmDestroy())
     val REALM_CONTRACT = make("realm/contract", HexDir.NORTH_EAST, "qaqqwwqaqqqqeawqwqwqwqw", OpRealmContract())
