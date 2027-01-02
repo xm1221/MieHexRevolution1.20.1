@@ -320,7 +320,7 @@
   "miehex_revolution.entry.idea_realm_ops": "Idea Realm Spells",
   "miehex_revolution.page.idea_realm_ops.intro": "Everyday spells for governing an $(l:greatwork/idea_realm)Idea Realm/$: teleporting between worlds, temporary banishment, destroying a realm, setting access permissions, and querying your current realm.",
   "miehex_revolution.page.realm/teleport": "Sends an entity to the target $(thing)Realm/$ (enforcing Ideal Ward), or returns it to the Overworld when given $(thing)Null/$.",
-  "miehex_revolution.page.realm/banish": "Seals an entity inside a temporary void pocket realm for $(thing)40–1200/$ ticks, automatically collapsing and evacuating them when time expires.",
+  "miehex_revolution.page.realm/banish": "Seals an entity inside a temporary void pocket realm for $(thing)40–1200/$ ticks (2–60 s), automatically collapsing and evacuating them when time expires. Costs $(media)15 + 0.08 × ticks/$ amethyst dust (18.2–111 dust).",
   "miehex_revolution.page.realm/destroy": "Triggers a dimensional collapse on an owned $(thing)Realm/$, safely evacuating all occupants to the Overworld before erasure.",
   "miehex_revolution.page.realm/contract": "Updates an owned $(thing)Realm/$'s access: pass a player to grant/revoke entry, or $(thing)Null/$ to toggle public/private access.",
   "miehex_revolution.page.realm/current": "Returns a $(thing)Realm/$ iota for the current dimension if it is an Idea Realm, or $(thing)Null/$ otherwise.",

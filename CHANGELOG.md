@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 1.0.3.9+0.11.4 - 2027-01-02
+
+### Fixed
+
+- Restored Fabric 1.20.1 action tag paths (`data/hexcasting/tags/action/{can_start_enlighten,per_world_pattern,requires_enlightenment}.json`) alongside Forge's `data/hexcasting/tags/hexcasting/action/*.json`, fixing `miehex_revolution:realm/genesis` (Cleave the Heavens / 开天) and `miehex_revolution:interact` losing their Great Spell / per-world tags on Fabric, and added unit-test coverage for both tag paths.
+- Documented the media cost (`15 + 0.08 × ticks` amethyst dust, 18.2–111 dust) of Embrace of the Void (`miehex_revolution:realm/banish`) across `zh_cn`, `en_us`, and `lzh` manual entries.
+
 ## 1.0.3.8+0.11.4 - 2026-12-28
 
 ### Fixed

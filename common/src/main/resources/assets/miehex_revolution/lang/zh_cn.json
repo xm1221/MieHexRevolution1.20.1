@@ -320,7 +320,7 @@
   "miehex_revolution.entry.idea_realm_ops": "理念界域法术",
   "miehex_revolution.page.idea_realm_ops.intro": "管理$(l:greatwork/idea_realm)理念界域/$的常用法术：传送往返、临时放逐、销毁维度、设置访问权限与查询当前界域。",
   "miehex_revolution.page.realm/teleport": "将实体传送到目标$(thing)理念界域/$（受门禁权限限制；消耗 5 份紫水晶粉）。若传入 $(thing)Null/$，则将其送回主世界（消耗 3 份紫水晶粉）。",
-  "miehex_revolution.page.realm/banish": "将实体临时放逐到一座虚空理念界域中，持续 $(thing)40–1200/$ 刻（2–60 秒）；到期后自动坍缩并将生灵送回主世界。",
+  "miehex_revolution.page.realm/banish": "将实体临时放逐到一座虚空理念界域中，持续 $(thing)40–1200/$ 刻（2–60 秒）；到期后自动坍缩并将生灵送回主世界。消耗 $(media)15 + 0.08 × 刻数/$ 份紫水晶粉（18.2–111 份）。",
   "miehex_revolution.page.realm/destroy": "销毁你拥有的$(thing)理念界域/$：将内部所有玩家安全送回主世界后，彻底移除该维度。",
   "miehex_revolution.page.realm/contract": "修改你拥有的$(thing)理念界域/$的访问权限（第 3 项为布尔值）：传入玩家时 $(thing)True/$ 允许进入、$(thing)False/$ 撤销许可；传入 $(thing)Null/$ 时 $(thing)True/$ 设为公开、$(thing)False/$ 设为私有。",
   "miehex_revolution.page.realm/current": "如果当前所在维度是理念界域，返回对应的$(thing)理念界域/$ iota；否则返回 $(thing)Null/$。",

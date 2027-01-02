@@ -320,7 +320,7 @@
   "miehex_revolution.entry.idea_realm_ops": "理念界域諸術",
   "miehex_revolution.page.idea_realm_ops.intro": "治$(l:greatwork/idea_realm)理念界域/$之常術：凡跨界往復、暫逐虛空、天傾銷界、立禁守疆及察域諸法。",
   "miehex_revolution.page.realm/teleport": "遷一實體入標的$(thing)理念界域/$（循理念門禁）；若傳 $(thing)Null/$，則返還主世。",
-  "miehex_revolution.page.realm/banish": "囚一實體於暫存虛空界中，歷 $(thing)40–1200/$ 刻；限期既滿，其界自潰，遣諸生靈歸主世。",
+  "miehex_revolution.page.realm/banish": "囚一實體於暫存虛空界中，歷 $(thing)40–1200/$ 刻；限期既滿，其界自潰，遣諸生靈歸主世。耗$(media)紫水玉粉（15 + 0.08 × 刻數）/$數（18.2–111 數）。",
   "miehex_revolution.page.realm/destroy": "發己有$(thing)理念界域/$之終焉坍潰，先遣界內諸戲者返主世，旋即抹除該維。",
   "miehex_revolution.page.realm/contract": "修己有$(thing)理念界域/$之契券：傳一戲者則予奪其出入之權；傳 $(thing)Null/$ 則轉公私之制。",
   "miehex_revolution.page.realm/current": "若今所處為理念界域，則返該$(thing)理念界域/$ iota；否，則返 $(thing)Null/$。",
